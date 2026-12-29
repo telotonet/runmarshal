@@ -1,3 +1,4 @@
+import { tr } from './language.ts'
 import type { Ais, Graph, GraphCrew, GraphMember, GraphSource, JournalEntry, Leg, NodeState, Resource, RoleId, Settings, TalkRow } from '../src/types.ts'
 import { crewLine, crewPhrase, doingLine, helperOf, moment, mountGraph, span, split, stateLine, type Grid, type MenuTarget, type Placed, type Places } from './graph.ts'
 import { acceptance } from './accept.ts'
@@ -36,51 +37,51 @@ import { questionCard, ticketCard } from './ticket.ts'
 
 export { plural }
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
-const teams = (count: number) => plural(count, 'команда', 'команды', 'команд')
+const teams = (count: number) => plural(count, tr('команда'), tr('команды'), tr('команд'))
 
 // The page answers "is everything all right?" before anything else.
 export function headline(graph: Graph): { title: string, sub: string } {
   const count = (...states: string[]) => graph.crews.filter(crew => states.includes(crew.state)).length
   const busy = count('working', 'checking'), paused = count('waiting', 'next'), failed = count('failed'), left = count('failed', 'you')
-  if (!graph.crews.length) return { title: 'Пока нет команд', sub: '' }
-  const works = busy ? `${teams(busy)} в работе` : ''
-  const rest = [paused && `${teams(paused)} на паузе`, failed && plural(failed, 'неудача', 'неудачи', 'неудач')].filter(Boolean)
-  if (graph.attention.length) return { title: 'Нужны вы', sub: [works, ...rest].filter(Boolean).join(', ') || 'Остальное спокойно' }
+  if (!graph.crews.length) return { title: tr('Пока нет команд'), sub: '' }
+  const works = busy ? tr`${teams(busy)} в работе` : ''
+  const rest = [paused && tr`${teams(paused)} на паузе`, failed && plural(failed, tr('неудача'), tr('неудачи'), tr('неудач'))].filter(Boolean)
+  if (graph.attention.length) return { title: tr('Нужны вы'), sub: [works, ...rest].filter(Boolean).join(', ') || tr('Остальное спокойно') }
   const stuck = graph.crews.filter(crew => crew.nobody)
-  if (stuck.length) return { title: 'Работать некому', sub: `${stuck.length < graph.crews.length ? `${stuck.map(crew => crew.name).join(', ')}: в` : 'В'}се ИИ запрещены или выключены` }
-  if (busy) return { title: works, sub: rest.join(', ') || 'От вас ничего не нужно' }
+  if (stuck.length) return { title: tr('Работать некому'), sub: tr`${stuck.length < graph.crews.length ? tr`${stuck.map(crew => crew.name).join(', ')}: в` : tr('В')}се ИИ запрещены или выключены` }
+  if (busy) return { title: works, sub: rest.join(', ') || tr('От вас ничего не нужно') }
   // Its common lead works for no single crew.
   const goals = activeGoals(graph).filter(({ state }) => state === 'running' || state === 'queued').length
-  if (goals) return { title: goals === 1 ? 'Идёт общее дело' : `Идут общие дела: ${goals}`, sub: rest.join(', ') || 'От вас ничего не нужно' }
-  if (paused) return { title: `${teams(paused)} на паузе`, sub: paused === 1 ? 'Продолжит сама, от вас ничего не нужно' : 'Продолжат сами, от вас ничего не нужно' }
+  if (goals) return { title: goals === 1 ? tr('Идёт общее дело') : tr`Идут общие дела: ${goals}`, sub: rest.join(', ') || tr('От вас ничего не нужно') }
+  if (paused) return { title: tr`${teams(paused)} на паузе`, sub: paused === 1 ? tr('Продолжит сама, от вас ничего не нужно') : tr('Продолжат сами, от вас ничего не нужно') }
   // What the owner has left alone for days is not an alarm, but it is still on the graph.
-  return { title: 'Всё спокойно', sub: left ? plural(left, 'незаконченная задача', 'незаконченные задачи', 'незаконченных задач') : 'Сейчас задач нет' }
+  return { title: tr('Всё спокойно'), sub: left ? plural(left, tr('незаконченная задача'), tr('незаконченные задачи'), tr('незаконченных задач')) : tr('Сейчас задач нет') }
 }
 
 // Only the owner ends these: everything else comes back by itself at `until`.
 export const broken = (resources: Resource[]): Resource[] => resources.filter(item => item.state === 'down' && item.until === undefined)
 
 export function checkLine({ state, doing, result }: GraphMember): string {
-  const said = state === 'checking' ? 'идёт сейчас' : result ?? doing ?? 'ещё не запускалась'
-  return `Проверка проекта: ${said.charAt(0).toLowerCase()}${said.slice(1)}`
+  const said = state === 'checking' ? tr('идёт сейчас') : result ?? doing ?? tr('ещё не запускалась')
+  return tr`Проверка проекта: ${said.charAt(0).toLowerCase()}${said.slice(1)}`
 }
 
 const DEEDS: [RegExp, string][] = [
-  [/^(edit|write|multiedit|notebookedit|patch|apply_patch|file_change)/i, 'Правит файлы'],
-  [/^(read|view|open|cat|list|ls|glob|grep|search|find)/i, 'Читает проект'],
-  [/^(bash|shell|exec|run|command)/i, 'Запускает команды'],
-  [/^(web|fetch|http|browser)/i, 'Ищет в интернете'],
-  [/^(agent|task|subagent|spawn_agent)\b/i, 'Зовёт помощника'],
+  [/^(edit|write|multiedit|notebookedit|patch|apply_patch|file_change)/i, tr('Правит файлы')],
+  [/^(read|view|open|cat|list|ls|glob|grep|search|find)/i, tr('Читает проект')],
+  [/^(bash|shell|exec|run|command)/i, tr('Запускает команды')],
+  [/^(web|fetch|http|browser)/i, tr('Ищет в интернете')],
+  [/^(agent|task|subagent|spawn_agent)\b/i, tr('Зовёт помощника')],
 ]
 
 // The answer of the lead or of the reviewer, which is meant for baton. Undefined when it is something else.
 function answerInWords(json: string): string | undefined {
   try {
     const { steps, findings, criteria = [] } = JSON.parse(json)
-    if (Array.isArray(steps)) return `План: ${steps.map(step => step.title).filter(Boolean).join(', ')}`
+    if (Array.isArray(steps)) return tr`План: ${steps.map(step => step.title).filter(Boolean).join(', ')}`
     if (!Array.isArray(findings)) return undefined
     const count = (met: string) => criteria.filter((item: { met?: string }) => item.met === met).length
-    return capital([findings.length ? `замечаний: ${findings.length}` : 'замечаний нет', count('no') && `не выполнено: ${count('no')}`, count('unknown') && `не проверено: ${count('unknown')}`].filter(Boolean).join(', '))
+    return capital([findings.length ? tr`замечаний: ${findings.length}` : tr('замечаний нет'), count('no') && tr`не выполнено: ${count('no')}`, count('unknown') && tr`не проверено: ${count('unknown')}`].filter(Boolean).join(', '))
   } catch {
     return undefined
   }
@@ -90,12 +91,12 @@ export interface Deed { at: number, text: string, count: number }
 
 // The journal of a step in plain words: speech as it is, tools only as what they are for, repeats as a number.
 export function timeline(journal: JournalEntry[], legs: Pick<Leg, 'agent' | 'startedAt'>[], nameOf: (agent: string) => string): Deed[] {
-  const deeds: Deed[] = legs.map((leg, i) => ({ at: leg.startedAt, text: `${i ? 'Работу взял' : 'Начал'} ${nameOf(leg.agent)}`, count: 1 }))
+  const deeds: Deed[] = legs.map((leg, i) => ({ at: leg.startedAt, text: `${i ? tr('Работу взял') : tr('Начал')} ${nameOf(leg.agent)}`, count: 1 }))
   for (const { at, kind, text } of journal) {
     if (kind === 'tool_end') continue
     const said = kind === 'tool'
-      ? DEEDS.find(([tool]) => tool.test(text))?.[1] ?? 'Пользуется инструментом'
-      : (kind === 'user' ? 'Вы: ' : '') + text.replace(/```(?:json)?\n([\s\S]*?)(?:```|(?![\s\S]))|^\{[\s\S]*\}$/gm, (all, inside) => answerInWords(inside ?? all) ?? '').replace(/^[ \-*_#`]*BATON:.*$/gm, '').split('\n').map(line => line.replace(/^[#>*\s-]+/, '').trim()).find(line => line && !/^```\w*$/.test(line))
+      ? DEEDS.find(([tool]) => tool.test(text))?.[1] ?? tr('Пользуется инструментом')
+      : (kind === 'user' ? tr('Вы: ') : '') + text.replace(/```(?:json)?\n([\s\S]*?)(?:```|(?![\s\S]))|^\{[\s\S]*\}$/gm, (all, inside) => answerInWords(inside ?? all) ?? '').replace(/^[ \-*_#`]*BATON:.*$/gm, '').split('\n').map(line => line.replace(/^[#>*\s-]+/, '').trim()).find(line => line && !/^```\w*$/.test(line))
     if (said && !said.endsWith('undefined')) deeds.push({ at, text: said, count: 1 })
   }
   const merged: Deed[] = []
@@ -113,13 +114,13 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 
 const OVER: string[] = ['done', 'failed', 'stopped']
 const TOKEN = 'baton-page'
-const OPEN_AGAIN = 'Скажите своему агенту: «покажи граф»'
+const OPEN_AGAIN = tr('Скажите своему агенту: «покажи граф»')
 const BUSY: NodeState[] = ['working', 'checking', 'waiting', 'you']
-const PHRASE = 'Запусти батон на этом проекте'
+const PHRASE = tr('Запусти батон на этом проекте')
 const PHONE = 720, BESIDE = 1040
 const SIGHT = 260 // so much of the height is left to the graph when the talk is opened wide
 const COARSE = globalThis.matchMedia?.('(pointer: coarse)')
-const LOOP = COARSE?.matches ? 'Проведите вокруг нужных команд и ИИ или коснитесь каждой' : 'Проведите вокруг нужных команд и ИИ'
+const LOOP = COARSE?.matches ? tr('Проведите вокруг нужных команд и ИИ или коснитесь каждой') : tr('Проведите вокруг нужных команд и ИИ')
 // Remembered in this browser only. PLACES: in this tab, what the page has arranged by itself; OLD_PLACES: from before the service kept what the owner had placed.
 const PLACES = 'baton-places-now', OLD_PLACES = 'baton-places', SPARE = 'baton-spare', LEARNT = 'baton-learnt', GRID = 'baton-grid', SHOW = 'baton-show'
 // Not an id of the graph: the list of who does not work and who is forbidden.
@@ -145,7 +146,7 @@ const TASKS = 'tasks:'
 const AREA = 'area:'
 // With the ids of the links between two crews, and after "#" the key of what was said; with the ids of crews that the owner speaks to.
 const LINK = 'link:', TELL = 'tell:'
-const ROLES: Record<string, string> = { lead: 'ведущий', builder: 'исполнитель', reviewer: 'проверяющий' }
+const ROLES: Record<string, string> = { lead: tr('ведущий'), builder: tr('исполнитель'), reviewer: tr('проверяющий') }
 const SOURCE_DOTS: Record<GraphSource['state'], NodeState> = { on: 'done', checking: 'checking', off: 'idle', locked: 'idle', error: 'failed', late: 'waiting' }
 
 class Locked extends Error {}
@@ -158,7 +159,7 @@ async function api(path: string, method = 'GET', body?: unknown): Promise<any> {
   })
   if (response.status === 401) throw new Locked()
   const answer = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(answer.error?.message ?? 'Не получилось, попробуйте ещё раз')
+  if (!response.ok) throw new Error(answer.error?.message ?? tr('Не получилось, попробуйте ещё раз'))
   return answer
 }
 
@@ -382,17 +383,17 @@ function start(): void {
       return true
     } catch (error) {
       if (error instanceof Locked) lock()
-      else toast(error instanceof TypeError ? 'Нет связи, попробуйте чуть позже' : capital((error as Error).message))
+      else toast(error instanceof TypeError ? tr('Нет связи, попробуйте чуть позже') : capital((error as Error).message))
       return false
     }
   }
 
   const task = (id: string, action: string, body?: object, done?: string) => attempt(() => api(`/api/tasks/${encodeURIComponent(id)}/${action}`, 'POST', body ?? {}), done)
-  const connect = (from: string, to: string) => attempt(() => api('/api/links', 'POST', { from, to }), `Теперь «${nameOf(from)}» и «${nameOf(to)}» в курсе друг друга`)
+  const connect = (from: string, to: string) => attempt(() => api('/api/links', 'POST', { from, to }), tr`Теперь «${nameOf(from)}» и «${nameOf(to)}» в курсе друг друга`)
   const cut = (ids: string[]) => attempt(async () => {
     for (const id of ids) await api(`/api/links/${encodeURIComponent(id)}`, 'DELETE')
-  }, 'Команды больше не связаны')
-  const heal = (key: string | undefined) => attempt(() => api('/api/heal', 'POST', { key }), 'Пауза снята, пробуем снова')
+  }, tr('Команды больше не связаны'))
+  const heal = (key: string | undefined) => attempt(() => api('/api/heal', 'POST', { key }), tr('Пауза снята, пробуем снова'))
 
   // What the owner types, for as long as the page is open: a panel may close or change under his hands.
   const drafts = new Map<string, string>()
@@ -453,18 +454,18 @@ function start(): void {
       // On a phone the keyboard would cover the examples.
       there('new-role-title', id => { if (!COARSE.matches) $(id).focus({ preventScroll: true }) })
     },
-    dropRole: (id, role) => attempt(() => api(crewPath(id), 'PATCH', { roles: { [role]: null } }), `${titleOf(id, role)}: больше не в команде`),
-    stop: ids => attempt(async () => { for (const id of ids) await api(`/api/tasks/${encodeURIComponent(id)}/stop`, 'POST', {}) }, 'Работа остановлена'),
+    dropRole: (id, role) => attempt(() => api(crewPath(id), 'PATCH', { roles: { [role]: null } }), tr`${titleOf(id, role)}: больше не в команде`),
+    stop: ids => attempt(async () => { for (const id of ids) await api(`/api/tasks/${encodeURIComponent(id)}/stop`, 'POST', {}) }, tr('Работа остановлена')),
     resume: id => task(id, 'resume'),
-    undo: id => task(id, 'undo', undefined, 'Файлы возвращены, кроме .env и ключей'),
-    ban: (ai, crew) => attempt(() => api(crew === undefined ? '/api/exclude' : crewPath(crew, '/exclude'), 'PUT', { add: [ai] }), 'Больше не используется. Вернуть можно в строке «Запрещено» сверху'),
+    undo: id => task(id, 'undo', undefined, tr('Файлы возвращены, кроме .env и ключей')),
+    ban: (ai, crew) => attempt(() => api(crew === undefined ? '/api/exclude' : crewPath(crew, '/exclude'), 'PUT', { add: [ai] }), tr('Больше не используется. Вернуть можно в строке «Запрещено» сверху')),
     crewSettings(id) { choose(id); unfold('work') },
     show: id => attempt(() => api(crewPath(id, '/show'), 'POST', {})),
-    remove: id => attempt(async () => { const { duties } = await api(crewPath(id), 'DELETE'); if (selected?.split('/')[0] === id) choose(undefined); return { message: `Команды «${nameOf(id)}» больше нет на графе. Файлы проекта на месте${duties?.length ? `, постоянные дела удалены: ${duties.join(', ')}` : ''}` } }),
+    remove: id => attempt(async () => { const { duties } = await api(crewPath(id), 'DELETE'); if (selected?.split('/')[0] === id) choose(undefined); return { message: tr`Команды «${nameOf(id)}» больше нет на графе. Файлы проекта на месте${duties?.length ? tr`, постоянные дела удалены: ${duties.join(', ')}` : ''}` } }),
     link: pairs => attempt(async () => {
       const answers = []
       for (const [from, to] of pairs) answers.push(await api('/api/links', 'POST', { from, to }))
-      return pairs.length > 1 ? { message: ['Теперь они в курсе друг друга.', ...new Set(answers.flatMap(({ bans = [] }) => bans))].join(' ') } : answers[0]
+      return pairs.length > 1 ? { message: [tr('Теперь они в курсе друг друга.'), ...new Set(answers.flatMap(({ bans = [] }) => bans))].join(' ') } : answers[0]
     }),
     ways: (links, way) => attempt(async () => {
       const [{ from, to, note }] = links as [Graph['links'][number]]
@@ -476,16 +477,16 @@ function start(): void {
     }),
     unlink: ids => cut(ids),
     note: ids => noteForm(ids),
-    talk: (ids, on) => attempt(async () => { for (const id of ids) await api(`/api/links/${encodeURIComponent(id)}`, 'PATCH', { talk: on }) }, on ? 'Снова разговаривают' : 'Больше не разговаривают: только итоги, перед планом'),
+    talk: (ids, on) => attempt(async () => { for (const id of ids) await api(`/api/links/${encodeURIComponent(id)}`, 'PATCH', { talk: on }) }, on ? tr('Снова разговаривают') : tr('Больше не разговаривают: только итоги, перед планом')),
     words(ids) { opener = document.activeElement as HTMLElement; openWords(ids); panel.focus({ preventScroll: true }) },
     tell(ids) { choose(TELL + ids.join()); begin() },
     newArea(ids) { choose(`${AREA}+${ids.join(',')}`); begin() },
     area(id) { choose(AREA + id); begin() },
     fillArea: (id, crews) => attempt(() => api(`/api/areas/${encodeURIComponent(id)}`, crews.length ? 'PATCH' : 'DELETE', crews.length ? { crews } : undefined)),
-    removeArea: id => attempt(() => api(`/api/areas/${encodeURIComponent(id)}`, 'DELETE'), 'Обводки больше нет'),
+    removeArea: id => attempt(() => api(`/api/areas/${encodeURIComponent(id)}`, 'DELETE'), tr('Обводки больше нет')),
     project,
     assign,
-    probe(id) { toast('Спрашиваю, это несколько секунд', 20_000); void attempt(() => api('/api/probe', 'POST', { ai: id })) },
+    probe(id) { toast(tr('Спрашиваю, это несколько секунд'), 20_000); void attempt(() => api('/api/probe', 'POST', { ai: id })) },
     heal,
     outline: () => outline(true),
     unpick: () => gather([]),
@@ -495,7 +496,7 @@ function start(): void {
       placing = undefined
       version++
       view.rearrange(crew)
-    }, 'Расставлено заново'),
+    }, tr('Расставлено заново')),
     grid(kind) { kept.set(GRID, grid = kind); view.grid(kind) },
     spare() {
       spare = !spare
@@ -522,7 +523,7 @@ function start(): void {
 
   const sourcePath = (id: string) => `/api/sources/${encodeURIComponent(id)}`
   function look(id: string): Promise<unknown> { return attempt(async () => ({ message: (await api(`${sourcePath(id)}/check`, 'POST', {})).message })) }
-  function pauseSource(id: string, enabled: boolean): Promise<unknown> { return attempt(async () => { await api(sourcePath(id), 'PATCH', { enabled }) }, enabled ? 'Пауза снята' : 'На паузе. Взятая задача доделается') }
+  function pauseSource(id: string, enabled: boolean): Promise<unknown> { return attempt(async () => { await api(sourcePath(id), 'PATCH', { enabled }) }, enabled ? tr('Пауза снята') : tr('На паузе. Взятая задача доделается')) }
 
   function showMenu(target: MenuTarget, at: Spot): void {
     const found = graph && itemsFor(target, graph, grid, deeds, spare)
@@ -551,14 +552,14 @@ function start(): void {
     // An agent whose model is not known has no price, but it may be put here all the same.
     const all: Ais['offers'] = [...offers, ...agents.filter(({ id, why }) => !why && !offers.some(({ ai }) => ai === id)).map(({ id, name }) => ({ ai: id, name, now: '' }))]
     const rows = all.filter(({ ai }) => !member.by || ai !== plainAi(member.by)).sort((a, b) => Number(Boolean(a.now)) - Number(Boolean(b.now)))
-    if (!rows.length) return [[{ text: 'Больше некому', off: 'Остальные ИИ запрещены или выключены' }]]
+    if (!rows.length) return [[{ text: tr('Больше некому'), off: tr('Остальные ИИ запрещены или выключены') }]]
     return [
-      ...ownQueue(settings, role) && !onlyFew(settings, role) ? [[{ text: 'Снять закрепление', hint: few ? `Снова только ${few.map(id => agents.find(agent => agent.id === id)?.name ?? id).join(', ')}` : 'RunMarshal снова подберёт сам',
-        run: () => attempt(() => api(crewPath(crewId), 'PATCH', { roles: { [role]: { agents: few } } }), few ? 'Закрепление снято' : 'RunMarshal снова подбирает сам') }]] : [],
+      ...ownQueue(settings, role) && !onlyFew(settings, role) ? [[{ text: tr('Снять закрепление'), hint: few ? tr`Снова только ${few.map(id => agents.find(agent => agent.id === id)?.name ?? id).join(', ')}` : tr('RunMarshal снова подберёт сам'),
+        run: () => attempt(() => api(crewPath(crewId), 'PATCH', { roles: { [role]: { agents: few } } }), few ? tr('Закрепление снято') : tr('RunMarshal снова подбирает сам')) }]] : [],
       rows.map(({ ai, name, now: rests, ...price }): Item => ({
-        text: name, hint: rests ? `Отдыхает, вернётся ${rests}` : capital(about(price)) || undefined,
-        ...(now && rests && { off: `Отдыхает, вернётся ${rests}` }),
-        run: () => now ? task(member.task ?? crew.task!.id, 'switch', { agent: ai }, `Работу берёт ${name}`) : assign(ai, crewId, [role]),
+        text: name, hint: rests ? tr`Отдыхает, вернётся ${rests}` : capital(about(price)) || undefined,
+        ...(now && rests && { off: tr`Отдыхает, вернётся ${rests}` }),
+        run: () => now ? task(member.task ?? crew.task!.id, 'switch', { agent: ai }, tr`Работу берёт ${name}`) : assign(ai, crewId, [role]),
       })),
     ]
   }
@@ -569,20 +570,20 @@ function start(): void {
     void attempt(async () => {
       const settings = await api(`/api/settings?crew=${encodeURIComponent(crew)}`) as Settings
       await api(crewPath(crew), 'PATCH', { roles: Object.fromEntries(roles.map(role => [role, { agents: pinned(settings, role, ai) }])) })
-    }, `${roles.length > 1 ? 'Всю работу' : capital(titleOf(crew, roles[0]!))} в команде «${nameOf(crew)}» теперь ${roles.length > 1 ? 'делает ' : ''}${name}. Если этот ИИ занят, работу возьмёт следующий`)
+    }, tr`${roles.length > 1 ? tr('Всю работу') : capital(titleOf(crew, roles[0]!))} в команде «${nameOf(crew)}» теперь ${roles.length > 1 ? tr('делает ') : ''}${name}. Если этот ИИ занят, работу возьмёт следующий`)
   }
 
   // Dropped on a person, the AI takes that part. Dropped on a crew, it is asked which one.
   function assignTo(ai: string, to: string): void {
     const [crewId, memberId] = split(to), crew = crewOf(crewId)
     if (!crew) return
-    if (crew.locked) return void toast('Проект закрыт. Сначала отметьте, кому можно отдавать код')
+    if (crew.locked) return void toast(tr('Проект закрыт. Сначала отметьте, кому можно отдавать код'))
     const member = crew.members.find(({ id }) => id === memberId)
     if (!member || member.role === 'check') {
       const box = root.querySelector(`[data-id="${CSS.escape(to)}"]`)?.getBoundingClientRect()
-      return openMenu(`${aiOf(ai)?.name ?? ai} в «${crew.name}»`, rolesFor(ai, crew.id, deeds, ownRoles(crew)), box ? { x: box.right, y: box.top } : { x: innerWidth / 2, y: innerHeight / 2 }, () => goneFrom({ kind: 'crew', ids: [crew.id] }, graph!))
+      return openMenu(tr`${aiOf(ai)?.name ?? ai} в «${crew.name}»`, rolesFor(ai, crew.id, deeds, ownRoles(crew)), box ? { x: box.right, y: box.top } : { x: innerWidth / 2, y: innerHeight / 2 }, () => goneFrom({ kind: 'crew', ids: [crew.id] }, graph!))
     }
-    if (isLive(crew) && ['working', 'waiting', 'you'].includes(member.state)) void task(member.task ?? crew.task!.id, 'switch', { agent: plainAi(ai) }, `Работу берёт ${aiOf(ai)?.name ?? ai}`)
+    if (isLive(crew) && ['working', 'waiting', 'you'].includes(member.state)) void task(member.task ?? crew.task!.id, 'switch', { agent: plainAi(ai) }, tr`Работу берёт ${aiOf(ai)?.name ?? ai}`)
     else assign(ai, crew.id, [roleKey(member)])
   }
 
@@ -593,9 +594,9 @@ function start(): void {
     if (box.hidden) return
     const found = graph && itemsFor({ kind: 'many', ids: picked, world: { x: 0, y: 0 } }, graph, grid, deeds)
     const all = found?.groups.flat() ?? [], quick = all.filter(({ quick }) => quick)
-    const more = button('Ещё', '', () => { const { left, top } = more.getBoundingClientRect(); showMenu({ kind: 'many', ids: picked, world: { x: 0, y: 0 } }, { x: left, y: top }) })
+    const more = button(tr('Ещё'), '', () => { const { left, top } = more.getBoundingClientRect(); showMenu({ kind: 'many', ids: picked, world: { x: 0, y: 0 } }, { x: left, y: top }) })
     const away = button('×', 'away', () => gather([]))
-    away.setAttribute('aria-label', 'Снять выделение')
+    away.setAttribute('aria-label', tr('Снять выделение'))
     const quickNodes = quick.flatMap(({ text, run, off }, index) => {
       const node = button(text, index ? 'next' : 'main', () => run?.())
       if (!off) return [node]
@@ -614,7 +615,7 @@ function start(): void {
   const heldBy = ({ members }: GraphCrew, { state, after = [] }: GraphMember) => state !== 'next' ? [] : after.flatMap(id => members.filter(member => member.id === id).map(({ id, title }) => [id, title] as const))
   const waitLine = (crew: GraphCrew, member: GraphMember) => {
     const held = heldBy(crew, member)
-    return held.length ? `Ждёт: ${held.map(([, title]) => title).join(', ')}` : member.state === 'next' && member.doing ? capital(member.doing) : undefined
+    return held.length ? tr`Ждёт: ${held.map(([, title]) => title).join(', ')}` : member.state === 'next' && member.doing ? capital(member.doing) : undefined
   }
 
   function choose(id: string | undefined): void {
@@ -724,7 +725,7 @@ function start(): void {
   // Stays at the top of a long panel and says there whose settings these are.
   const bar = () => {
     const node = button('×', 'close', close)
-    node.setAttribute('aria-label', 'Закрыть')
+    node.setAttribute('aria-label', tr('Закрыть'))
     return el('div', 'bar', el('span', ''), node)
   }
   panel.onscroll = () => {
@@ -772,7 +773,7 @@ function start(): void {
         const [crew, member] = find()!
         const line = stateLine(member, Date.now())
         return { key: [crew.name, member.title, member.state, line, crew.locked], build: () => [el('h2', '', member.title), button(crew.name, 'up', () => choose(crew.id)), chip(member.state, line),
-          !own && !crew.locked && role !== 'check' && button('Написать агенту', 'main', () => ask(crew.id, undefined, role as RoleId))] }
+          !own && !crew.locked && role !== 'check' && button(tr('Написать агенту'), 'main', () => ask(crew.id, undefined, role as RoleId))] }
       }),
       part('speech', () => {
         const [, member] = find()!
@@ -782,14 +783,14 @@ function start(): void {
       part('', () => {
         const [crew, member] = find()!, held = heldBy(crew, member)
         return { key: [held, member.state === 'next' && member.doing], build: () => held.length
-          ? [el('p', 'held', 'Ждёт: ', ...held.flatMap(([id, title], i) => [i > 0 && ', ', button(title, 'up', () => choose(`${crewId}/${id}`))]))]
+          ? [el('p', 'held', tr('Ждёт: '), ...held.flatMap(([id, title], i) => [i > 0 && ', ', button(title, 'up', () => choose(`${crewId}/${id}`))]))]
           : member.state === 'next' && member.doing ? [el('p', '', capital(member.doing))] : [] }
       }),
       part('', next => {
         const [crew, member] = find()!, { state, task: step } = member, apart = isApart(next, crew, member)
         const needed = next.attention.some(item => item.crew === crewId && item.task === step && item.action === 'say')
         return { key: [apart, needed, state, step], build: () => apart && !needed && (state === 'failed' || state === 'waiting')
-          ? [el('div', 'actions', act(state === 'failed' ? 'Продолжить' : 'Попробовать сейчас', 'main', () => task(step!, 'resume')))] : [] }
+          ? [el('div', 'actions', act(state === 'failed' ? tr('Продолжить') : tr('Попробовать сейчас'), 'main', () => task(step!, 'resume')))] : [] }
       }),
       part('tokens', () => {
         const [, member] = find()!
@@ -803,21 +804,21 @@ function start(): void {
       went = part('', () => ({ key: [deeds, whole], build: () => {
         if (!deeds?.length) return []
         const list = deeds.slice(0, whole ? 40 : 6).map(deed => el('li', '', el('time', '', moment(deed.at, Date.now())), el('span', '', deed.text, deed.count > 1 && el('b', '', String(deed.count)))))
-        const more = !whole && deeds.length > 6 && button('Показать раньше', 'small-button', () => { whole = true; if (graph) went(graph) })
-        return block('Как шла работа', el('ol', 'timeline', ...list), more)
+        const more = !whole && deeds.length > 6 && button(tr('Показать раньше'), 'small-button', () => { whole = true; if (graph) went(graph) })
+        return block(tr('Как шла работа'), el('ol', 'timeline', ...list), more)
       } })),
       part('', () => {
         const { skills = [] } = find()![1]
-        return { key: skills, build: () => skills.length ? block('Умения', el('p', '', skills.join(', ')), button('Изменить', 'small-button', () => unfold('role'))) : [] }
+        return { key: skills, build: () => skills.length ? block(tr('Умения'), el('p', '', skills.join(', ')), button(tr('Изменить'), 'small-button', () => unfold('role'))) : [] }
       }),
       part('', ({ ratedAt }) => {
         const [, member] = find()!
         const { duty, agent, model } = member
         const ai = aiOf(member.by)
-        const about = [model && agent && `агент ${agent}`, ai?.service && `сервис ${ai.service}`, ai?.short].filter(Boolean).join(', ')
+        const about = [model && agent && tr`агент ${agent}`, ai?.service && tr`сервис ${ai.service}`, ai?.short].filter(Boolean).join(', ')
         return { key: [duty, agent, model, about, member.pick, member.cost, ratedAt], build: () => [
-          ...block('За что отвечает', el('p', '', duty)),
-          ...agent ? block('Какой ИИ', el('p', '', model ?? agent), about && el('p', 'small', capital(about))) : [],
+          ...block(tr('За что отвечает'), el('p', '', duty)),
+          ...agent ? block(tr('Какой ИИ'), el('p', '', model ?? agent), about && el('p', 'small', capital(about))) : [],
           ...because(member, ratedAt),
         ] }
       }),
@@ -830,7 +831,7 @@ function start(): void {
       // A standing work hangs on one of the three.
       !own && part('', next => {
         const items = (next.sources ?? []).filter(({ crew, who }) => crew === crewId && who === role)
-        return { key: items, build: () => block('Постоянное дело', ...dutyList(items, {
+        return { key: items, build: () => block(tr('Постоянное дело'), ...dutyList(items, {
           open: id => choose(`${crewId}/${SOURCE}${id}`), add: () => choose(`${crewId}/${NEW_SOURCE}:${role}`),
           check: look, enable: pauseSource,
         })) }
@@ -866,14 +867,14 @@ function start(): void {
 
   function handOver(taskId: string, agents: Resource[], current?: string): HTMLElement {
     const list = el('div', 'choice', ...agents.filter(item => item.name !== current).map(item =>
-      act(item.short ? `${item.name}, ${item.short}` : item.name, 'pick', () => task(taskId, 'switch', { agent: item.id.slice('agent:'.length) }, `Работу берёт ${item.name}`))))
-    return el('details', '', el('summary', '', 'Передать другому агенту'), list)
+      act(item.short ? `${item.name}, ${item.short}` : item.name, 'pick', () => task(taskId, 'switch', { agent: item.id.slice('agent:'.length) }, tr`Работу берёт ${item.name}`))))
+    return el('details', '', el('summary', '', tr('Передать другому агенту')), list)
   }
 
   // The graph does not carry the services, so they are read when the owner wants to see them.
   function permit(id: string, closed: string | undefined): HTMLElement {
     const path = `/api/crews/${encodeURIComponent(id)}/permit`
-    const node = el('details', '', el('summary', '', closed ? 'Проект закрыт' : 'Кому можно отдавать код'))
+    const node = el('details', '', el('summary', '', closed ? tr('Проект закрыт') : tr('Кому можно отдавать код')))
     node.ontoggle = () => {
       if (node.open && node.childElementCount === 1) void attempt(async () => { node.append(permitScreen(await api(path), answer => attempt(() => api(path, 'POST', answer)), closed)) })
     }
@@ -885,42 +886,42 @@ function start(): void {
     const parts = [
       part('intro', () => {
         const crew = crewOf(id)!
-        const [state, word] = crew.task?.unproven ? ['waiting', 'Проверьте результат'] as const : [crew.state, crewLine(crew, Date.now())] as const
+        const [state, word] = crew.task?.unproven ? ['waiting', tr('Проверьте результат')] as const : [crew.state, crewLine(crew, Date.now())] as const
         return { key: [crew.name, crew.project, crew.duty, state, word], build: () => [
-          el('h2', '', crew.name), crew.project !== crew.name && el('p', 'up', `Папка ${crew.project}`), chip(state, word), crew.duty && el('p', 'duty', crew.duty),
+          el('h2', '', crew.name), crew.project !== crew.name && el('p', 'up', tr`Папка ${crew.project}`), chip(state, word), crew.duty && el('p', 'duty', crew.duty),
         ] }
       }),
       part('', () => {
         const { nobody } = crewOf(id)!, locked = closedOf(id)
-        return { key: [locked, nobody], build: () => locked ? [permit(id, locked)] : nobody ? [el('p', '', 'Работать некому: все ИИ запрещены или выключены.'),
-          el('div', 'actions', button('Снять запрет', 'main', () => panel.querySelector('.bans')!.scrollIntoView({ block: 'center' })))] : [] }
+        return { key: [locked, nobody], build: () => locked ? [permit(id, locked)] : nobody ? [el('p', '', tr('Работать некому: все ИИ запрещены или выключены.')),
+          el('div', 'actions', button(tr('Снять запрет'), 'main', () => panel.querySelector('.bans')!.scrollIntoView({ block: 'center' })))] : [] }
       }),
       part('goal-links', next => {
         const items = goalsOf(next).filter(goal => goal.one === undefined ? activeGoal(goal) && goal.crews.includes(id)
           // One crew was enough: said while its ordinary task is in the panel.
           : goal.one === id && goal.parts[0]?.task === crewOf(id)?.task?.id)
-        return { key: items.map(goal => [goal.id, goal.text, goal.line, goalPress(goal)]), build: () => items.length ? block('Общее дело', el('ul', 'rows', ...items.map(goal => {
+        return { key: items.map(goal => [goal.id, goal.text, goal.line, goalPress(goal)]), build: () => items.length ? block(tr('Общее дело'), el('ul', 'rows', ...items.map(goal => {
           const open = button(goalPress(goal), 'small-button', () => {
             choose(GOAL + goal.id)
             if (!COARSE.matches) $('goal-fix')?.focus({ preventScroll: true })
           })
-          open.setAttribute('aria-label', `${goalPress(goal)}. Общее дело: ${goal.text}`)
+          open.setAttribute('aria-label', tr`${goalPress(goal)}. Общее дело: ${goal.text}`)
           return el('li', '', el('span', '', el('b', '', goal.text), el('span', 'small', goal.line)), open)
         }))) : [] }
       }),
       part('', () => {
         // One that has stopped is the job below, with its question.
         const { inbox, task } = crewOf(id)!, items = inbox.filter(item => item.state === 'done' || item.id !== task?.id)
-        return { key: items, build: () => items.length ? block('Ждёт вас', el('ul', 'people', ...items.map(item => {
+        return { key: items, build: () => items.length ? block(tr('Ждёт вас'), el('ul', 'people', ...items.map(item => {
           const row = button('', 'person', () => item.asks === 'answer' ? answerHere(item.id) : choose((item.asks ? TICKET : ACCEPT) + item.id))
-          row.append(dot('you'), el('span', '', el('b', '', item.title), el('span', '', item.asks === 'start' ? 'Решите, брать ли' : item.asks ? item.note ?? 'Ждёт ответа' : item.report?.[1] ?? item.note ?? 'Посмотреть, что сделано')))
+          row.append(dot('you'), el('span', '', el('b', '', item.title), el('span', '', item.asks === 'start' ? tr('Решите, брать ли') : item.asks ? item.note ?? tr('Ждёт ответа') : item.report?.[1] ?? item.note ?? tr('Посмотреть, что сделано'))))
           return el('li', '', row)
         }))) : [] }
       }),
       part('job', () => {
         const { queued } = crewOf(id)!, job = open(id), question = job !== undefined && questionOf(id)?.id === job.id
         return { key: [job, queued, asks(id), waits(job?.id), question], build: () => job ? [
-          ...block('Задача', el('p', 'job-title', job.title), !question && el('p', 'long', job.note ?? job.step), came(job) && el('p', 'small', came(job)), queued > 0 && el('p', 'small', `В очереди ещё ${queued}`)), !job.undone && jobActions(job, asks(id))] : [] }
+          ...block(tr('Задача'), el('p', 'job-title', job.title), !question && el('p', 'long', job.note ?? job.step), came(job) && el('p', 'small', came(job)), queued > 0 && el('p', 'small', tr`В очереди ещё ${queued}`)), !job.undone && jobActions(job, asks(id))] : [] }
       }),
       reading(questionCard(host, () => questionOf(id), () => crewOf(id)?.task?.id)),
       reading(criteria({ api }, () => open(id))),
@@ -930,10 +931,10 @@ function start(): void {
         const crew = crewOf(id)!, { members } = crew
         const check = members.find(member => member.role === 'check')
         const about = check && checkLine(check)
-        const more = button('Добавить роль', 'quiet', () => deeds.newRole(id))
+        const more = button(tr('Добавить роль'), 'quiet', () => deeds.newRole(id))
         more.id = 'add-role'
         const lines = members.filter(member => member !== check).map(member => [member.id, member.title, member.state, doingLine(member) ?? waitLine(crew, member) ?? member.duty] as const)
-        return { key: [lines, about], build: () => block('Кто за что отвечает', el('ul', 'people', ...lines.map(([memberId, title, state, text]) => {
+        return { key: [lines, about], build: () => block(tr('Кто за что отвечает'), el('ul', 'people', ...lines.map(([memberId, title, state, text]) => {
           const row = button('', 'person', () => choose(`${id}/${memberId}`))
           row.append(dot(state), el('span', '', el('b', '', title), el('span', '', text)))
           return el('li', '', row)
@@ -942,13 +943,13 @@ function start(): void {
       part('', next => {
         const items = (next.sources ?? []).filter(({ crew }) => crew === id).map(({ id, name, words, state, note }) => ({ id, name, state, words: note ?? words }))
         return { key: items, build: () => {
-          const add = button('Добавить', 'quiet', () => choose(`${id}/${NEW_SOURCE}`))
+          const add = button(tr('Добавить'), 'quiet', () => choose(`${id}/${NEW_SOURCE}`))
           add.id = 'add-source'
-          return block('Откуда берутся задачи', items.length ? el('ul', 'people', ...items.map(item => {
+          return block(tr('Откуда берутся задачи'), items.length ? el('ul', 'people', ...items.map(item => {
             const row = button('', 'person', () => choose(`${id}/${SOURCE}${item.id}`))
             row.append(dot(SOURCE_DOTS[item.state]), el('span', '', el('b', '', item.name), el('span', '', capital(item.words))))
             return el('li', '', row)
-          })) : el('p', '', 'Пока только от вас. Можно добавить расписание, например каждое утро проверять зависимости, или брать задачи из Jira.'), el('div', 'actions', add))
+          })) : el('p', '', tr('Пока только от вас. Можно добавить расписание, например каждое утро проверять зависимости, или брать задачи из Jira.')), el('div', 'actions', add))
         } }
       }),
       reading(crewSettings(host, id)),
@@ -959,14 +960,14 @@ function start(): void {
           links: next.links.filter(link => (link.from === id && link.to === other.id) || (link.from === other.id && link.to === id)),
         }))
         const linked = pairs.filter(({ links }) => links.length), free = pairs.filter(({ links }) => links.length < 2)
-        return { key: pairs, build: () => pairs.length ? block('Связи с командами',
+        return { key: pairs, build: () => pairs.length ? block(tr('Связи с командами'),
           linked.length > 0 && el('ul', 'rows', ...linked.map(({ name, links }) => {
             const last = Math.max(0, ...links.map(link => link.at ?? 0))
-            const words = links.length > 1 ? `В курсе друг друга: «${name}»` : links[0]!.from === id ? `«${name}» знает о делах этой команды` : `Эта команда знает о делах «${name}»`
-            return el('li', '', el('span', '', words, ...links.map(link => link.note).filter(Boolean).slice(0, 1).map(note => el('span', 'small', note!)), last > 0 && el('span', 'small', `Делились итогами: ${moment(last, Date.now())}`)),
-              act('Разорвать', 'small-button', () => cut(links.map(link => link.id))))
+            const words = links.length > 1 ? tr`В курсе друг друга: «${name}»` : links[0]!.from === id ? tr`«${name}» знает о делах этой команды` : tr`Эта команда знает о делах «${name}»`
+            return el('li', '', el('span', '', words, ...links.map(link => link.note).filter(Boolean).slice(0, 1).map(note => el('span', 'small', note!)), last > 0 && el('span', 'small', tr`Делились итогами: ${moment(last, Date.now())}`)),
+              act(tr('Разорвать'), 'small-button', () => cut(links.map(link => link.id))))
           })),
-          free.length > 0 && el('details', '', el('summary', '', 'Связать с командой'),
+          free.length > 0 && el('details', '', el('summary', '', tr('Связать с командой')),
             el('div', 'choice', ...free.map(other => act(other.name, 'pick', () => connect(id, other.id))))),
         ) : [] }
       }),
@@ -977,7 +978,7 @@ function start(): void {
       part('', () => {
         const { recent } = crewOf(id)!
         const show = (task: string) => choose(RESULT + task)
-        return { key: recent, build: () => recent.length ? block('Недавно', el('ul', 'recent', ...recent.map(item => taskRow(item, show, item.accepted === 'folder' && undo(item.id, 'small-button'), item.retake && retake(item.retake)))), allTasks(host, id, show)) : [] }
+        return { key: recent, build: () => recent.length ? block(tr('Недавно'), el('ul', 'recent', ...recent.map(item => taskRow(item, show, item.accepted === 'folder' && undo(item.id, 'small-button'), item.retake && retake(item.retake)))), allTasks(host, id, show)) : [] }
       }),
       part('', () => {
         const locked = closedOf(id)
@@ -991,7 +992,7 @@ function start(): void {
   }
 
   // The text may be another one by now, so it is asked for anew. Without a description he has to say what to do.
-  const retake = ({ source, ticket }: NonNullable<GraphCrew['recent'][number]['retake']>) => act('Всё-таки взять', 'small-button', async () => {
+  const retake = ({ source, ticket }: NonNullable<GraphCrew['recent'][number]['retake']>) => act(tr('Всё-таки взять'), 'small-button', async () => {
     let shown: string | undefined
     await attempt(async () => {
       const { check, message } = await api(`/api/sources/${encodeURIComponent(source)}/check`, 'POST', { ticket })
@@ -1000,7 +1001,7 @@ function start(): void {
       shown = check.task.id
       await api(`/api/tasks/${encodeURIComponent(shown!)}/resume`, 'POST', {})
       shown = undefined
-      return { message: 'Взял. Команда начинает с плана' }
+      return { message: tr('Взял. Команда начинает с плана') }
     })
     if (shown) await load().then(() => choose(TICKET + shown), () => {})
   })
@@ -1008,14 +1009,14 @@ function start(): void {
   // Nobody has asked for it just now, so the owner sees from where it is and what it has cost.
   const came = ({ source, cost, id }: NonNullable<GraphCrew['task']>): string => {
     const plan = graph?.crews.find(({ task }) => task?.id === id)?.members.some(({ pick }) => pick?.plan)
-    return [source !== undefined && `Пришла сама: «${source}».`, cost ? `${capital(spentText(cost))}.` : source !== undefined && plan && 'Денег не потратила, работает по подписке.'].filter(Boolean).join(' ')
+    return [source !== undefined && tr`Пришла сама: «${source}».`, cost ? `${capital(spentText(cost))}.` : source !== undefined && plan && tr('Денег не потратила, работает по подписке.')].filter(Boolean).join(' ')
   }
 
   function sourcePanel(crewId: string, id: string): (graph: Graph) => void {
     const parts = [
       part('intro', () => {
         const { name, state, words, who } = sourceOf(id)!
-        return { key: [name, state, words, who, nameOf(crewId)], build: () => [el('h2', '', name), button(nameOf(crewId), 'up', () => choose(crewId)), el('p', 'duty', `Постоянное дело: ${WHO[who]}`), chip(SOURCE_DOTS[state], capital(words))] }
+        return { key: [name, state, words, who, nameOf(crewId)], build: () => [el('h2', '', name), button(nameOf(crewId), 'up', () => choose(crewId)), el('p', 'duty', tr`Постоянное дело: ${WHO[who]}`), chip(SOURCE_DOTS[state], capital(words))] }
       }),
       reading(sourceSettings(host, id, () => graph!.crews.map(({ id, name }) => ({ id, name })), () => sourceOf(id))),
     ]
@@ -1028,8 +1029,8 @@ function start(): void {
   }
 
   function newSourcePanel(crewId: string, who?: RoleId): (graph: Graph) => void {
-    const update = part('intro', () => ({ key: nameOf(crewId), build: () => [el('h2', '', who ? 'Настроить расписание вручную' : 'Откуда брать задачи'), button(nameOf(crewId), 'up', () => choose(crewId)),
-      el('p', 'duty', who ? `${WHO[who]} будет следить сам, а найденное отдавать команде.` : 'Команда будет сама находить себе работу. Как и любую другую, её проверят и покажут вам.')] }))
+    const update = part('intro', () => ({ key: nameOf(crewId), build: () => [el('h2', '', who ? tr('Настроить расписание вручную') : tr('Откуда брать задачи')), button(nameOf(crewId), 'up', () => choose(crewId)),
+      el('p', 'duty', who ? tr`${WHO[who]} будет следить сам, а найденное отдавать команде.` : tr('Команда будет сама находить себе работу. Как и любую другую, её проверят и покажут вам.'))] }))
     panel.append(newSource(host, crewId, who).node)
     return next => crewOf(crewId) ? update(next) : choose(undefined)
   }
@@ -1048,7 +1049,7 @@ function start(): void {
       }
       if (!text) {
         text = composer(host, () => graph?.crews.filter(crew => crew.id === id) ?? [], () => {})
-        const fold = el('details', 'new-task', el('summary', '', 'Дать задачу'), text.node)
+        const fold = el('details', 'new-task', el('summary', '', tr('Дать задачу')), text.node)
         fold.open = !open(id)
         node.append(fold)
       }
@@ -1069,9 +1070,9 @@ function start(): void {
       if (!now) return []
       const last = now.task?.id === id && !now.task.undone, asks = inboxed(id)?.asks
       return [
-        waits(id) && button('Посмотреть и принять', 'main', () => choose(ACCEPT + id)),
+        waits(id) && button(tr('Посмотреть и принять'), 'main', () => choose(ACCEPT + id)),
         asks && button(toDecide(asks), 'main', () => asks === 'answer' ? answerHere(id) : choose(TICKET + id)),
-        last && !asks && (state === 'failed' || state === 'stopped') && act('Продолжить', 'main', () => task(id, 'resume')),
+        last && !asks && (state === 'failed' || state === 'stopped') && act(tr('Продолжить'), 'main', () => task(id, 'resume')),
         OVER.includes(state) && !waits(id) && note !== UNDONE && (copy ? copy.end === 'accepted' && copy.to === 'folder' : last) && undo(id),
       ]
     })
@@ -1110,13 +1111,13 @@ function start(): void {
     field.id = 'link-note'
     field.rows = 3
     field.value = link.note ?? ''
-    field.placeholder = 'Например: общий список услуг и цен'
-    const label = el('label', '', 'О чём им знать друг о друге')
+    field.placeholder = tr('Например: общий список услуг и цен')
+    const label = el('label', '', tr('О чём им знать друг о друге'))
     label.htmlFor = field.id
-    const save = act('Сохранить', 'main', async () => {
-      if (await attempt(async () => { for (const id of ids) await api(`/api/links/${encodeURIComponent(id)}`, 'PATCH', { note: field.value.trim() }) }, 'Сохранено')) choose(undefined)
+    const save = act(tr('Сохранить'), 'main', async () => {
+      if (await attempt(async () => { for (const id of ids) await api(`/api/links/${encodeURIComponent(id)}`, 'PATCH', { note: field.value.trim() }) }, tr('Сохранено'))) choose(undefined)
     })
-    panel.append(bar(), el('section', '', el('h2', '', `${nameOf(link.from)} и ${nameOf(link.to)}`), el('div', 'field noted', label, field, el('p', 'small', 'Эти слова получит команда вместе с итогами другой.'), el('div', 'actions', save))))
+    panel.append(bar(), el('section', '', el('h2', '', tr`${nameOf(link.from)} и ${nameOf(link.to)}`), el('div', 'field noted', label, field, el('p', 'small', tr('Эти слова получит команда вместе с итогами другой.')), el('div', 'actions', save))))
     panel.hidden = false
     document.body.classList.add('with-panel')
     margins()
@@ -1126,15 +1127,15 @@ function start(): void {
   function jobActions(job: NonNullable<GraphCrew['task']>, answer: boolean): HTMLElement {
     const over = OVER.includes(job.state)
     return el('div', 'actions',
-      !answer && (job.state === 'waiting' || job.state === 'failed' || job.state === 'stopped') && act(job.state === 'waiting' ? 'Попробовать сейчас' : 'Продолжить', 'main', () => task(job.id, 'resume')),
-      !over && act('Остановить', 'quiet', () => task(job.id, 'stop', undefined, 'Работа остановлена')),
+      !answer && (job.state === 'waiting' || job.state === 'failed' || job.state === 'stopped') && act(job.state === 'waiting' ? tr('Попробовать сейчас') : tr('Продолжить'), 'main', () => task(job.id, 'resume')),
+      !over && act(tr('Остановить'), 'quiet', () => task(job.id, 'stop', undefined, tr('Работа остановлена'))),
       waits(job.id) ? button(toDecide(undefined), 'quiet', () => choose(ACCEPT + job.id))
         : over && !inboxed(job.id) && job.accepted !== 'branch' && !goalOfPart(graph, job.id) && undo(job.id),
-      goalOfPart(graph, job.id) && el('p', 'small', 'Часть общего дела: принять или отклонить можно только всё вместе'))
+      goalOfPart(graph, job.id) && el('p', 'small', tr('Часть общего дела: принять или отклонить можно только всё вместе')))
   }
 
   const undo = (id: string, name = 'quiet') => {
-    const node = sure('Вернуть как было', 'Точно вернуть файлы?', () => task(id, 'undo', undefined, 'Файлы возвращены, кроме .env и ключей'))
+    const node = sure(tr('Вернуть как было'), tr('Точно вернуть файлы?'), () => task(id, 'undo', undefined, tr('Файлы возвращены, кроме .env и ключей')))
     node.className = name
     return node
   }
@@ -1142,32 +1143,32 @@ function start(): void {
   function bans(id: string | undefined, exclude: string[]): Child[] {
     const change = (body: object) => attempt(() => api(id === undefined ? '/api/exclude' : `/api/crews/${encodeURIComponent(id)}/exclude`, 'PUT', body))
     const field = el('input')
-    field.placeholder = 'Название агента, сервиса или модели'
-    field.setAttribute('aria-label', 'Кого не использовать')
+    field.placeholder = tr('Название агента, сервиса или модели')
+    field.setAttribute('aria-label', tr('Кого не использовать'))
     const add = () => { if (field.value.trim()) void change({ add: [field.value.trim()] }) }
     field.onkeydown = event => { if (event.key === 'Enter') add() }
-    const quick = ['подписки', 'Claude', 'Codex'].filter(name => !exclude.some(other => other.toLowerCase() === name.toLowerCase()))
-    return block(id === undefined ? 'Кого не использовать нигде' : 'Кого не использовать',
-      exclude.length > 0 && el('ul', 'rows', ...exclude.map(name => el('li', '', el('span', '', name), act('Разрешить', 'small-button', () => change({ remove: [name] }))))),
-      el('details', '', el('summary', '', exclude.length ? 'Запретить ещё' : 'Запретить агента или модель'),
+    const quick = [tr('подписки'), 'Claude', 'Codex'].filter(name => !exclude.some(other => other.toLowerCase() === name.toLowerCase()))
+    return block(id === undefined ? tr('Кого не использовать нигде') : tr('Кого не использовать'),
+      exclude.length > 0 && el('ul', 'rows', ...exclude.map(name => el('li', '', el('span', '', name), act(tr('Разрешить'), 'small-button', () => change({ remove: [name] }))))),
+      el('details', '', el('summary', '', exclude.length ? tr('Запретить ещё') : tr('Запретить агента или модель')),
         el('div', 'choice', ...quick.map(name => act(capital(name), 'pick', () => change({ add: [name] })))),
-        el('div', 'line', field, button('Запретить', 'quiet', add))))
+        el('div', 'line', field, button(tr('Запретить'), 'quiet', add))))
   }
 
   function aiPanel(id: string): (graph: Graph) => void {
     const update = part('intro', next => {
       const item = aiOf(id)!
       const [crew, member] = next.crews.flatMap(crew => crew.members.filter(member => member.by === id).map(member => [crew, member] as const))[0] ?? []
-      const wait = item.until && item.until > Date.now() ? `Вернётся ${moment(item.until, Date.now())}, через ${span(item.until - Date.now())}` : ''
+      const wait = item.until && item.until > Date.now() ? tr`Вернётся ${moment(item.until, Date.now())}, через ${span(item.until - Date.now())}` : ''
       const state = ({ ok: member || item.busy ? 'working' : 'done', low: 'waiting', down: 'failed', off: 'idle' } as const)[item.state]
       return { key: [item, wait, crew?.name, member?.title], build: () => [
-        el('h2', '', item.name), el('p', 'up', item.kind === 'agent' ? 'Агент' : item.service ? `Сервис ${item.service}` : 'Модель'),
-        chip(state, item.state !== 'ok' ? capital(item.short || 'недоступен') : member || item.busy ? 'Работает' : 'Свободен'),
+        el('h2', '', item.name), el('p', 'up', item.kind === 'agent' ? tr('Агент') : item.service ? tr`Сервис ${item.service}` : tr('Модель')),
+        chip(state, item.state !== 'ok' ? capital(item.short || tr('недоступен')) : member || item.busy ? tr('Работает') : tr('Свободен')),
         item.detail && el('p', 'long', item.detail), wait && el('p', '', wait),
         crew && member && button(`${crew.name}: ${member.title}`, 'up', () => choose(`${crew.id}/${member.id}`)),
         el('div', 'actions',
-          item.state === 'down' && act('Проверить ещё раз', 'main', () => heal(item.key)),
-          sure('Не использовать нигде', 'Точно не использовать?', () => attempt(() => api('/api/exclude', 'PUT', { add: [item.id] })))),
+          item.state === 'down' && act(tr('Проверить ещё раз'), 'main', () => heal(item.key)),
+          sure(tr('Не использовать нигде'), tr('Точно не использовать?'), () => attempt(() => api('/api/exclude', 'PUT', { add: [item.id] })))),
       ] }
     })
     return next => aiOf(id) ? update(next) : choose(undefined)
@@ -1175,15 +1176,15 @@ function start(): void {
 
   function asidePanel(): (graph: Graph) => void {
     const parts = [
-      part('intro', () => ({ key: '', build: () => [el('h2', '', 'Кто не участвует')] })),
+      part('intro', () => ({ key: '', build: () => [el('h2', '', tr('Кто не участвует'))] })),
       part('', next => {
         const items = broken(next.resources)
-        return { key: items, build: () => items.length ? block('Не работают', el('ul', 'rows', ...items.map(item => el('li', '',
+        return { key: items, build: () => items.length ? block(tr('Не работают'), el('ul', 'rows', ...items.map(item => el('li', '',
           el('span', '', el('b', '', item.name), el('span', 'small', item.detail ?? capital(item.short))),
-          act('Проверить ещё раз', 'small-button', () => heal(item.key)))))) : [] }
+          act(tr('Проверить ещё раз'), 'small-button', () => heal(item.key)))))) : [] }
       }),
-      part('', ({ exclude }) => ({ key: exclude, build: () => exclude.length ? block('Вы запретили всем', el('ul', 'rows', ...exclude.map(name => el('li', '', el('span', '', name),
-        act('Разрешить', 'small-button', () => attempt(() => api('/api/exclude', 'PUT', { remove: [name] }))))))) : [] })),
+      part('', ({ exclude }) => ({ key: exclude, build: () => exclude.length ? block(tr('Вы запретили всем'), el('ul', 'rows', ...exclude.map(name => el('li', '', el('span', '', name),
+        act(tr('Разрешить'), 'small-button', () => attempt(() => api('/api/exclude', 'PUT', { remove: [name] }))))))) : [] })),
     ]
     return next => {
       if (!broken(next.resources).length && !next.exclude.length) return choose(undefined)
@@ -1197,7 +1198,7 @@ function start(): void {
     const parts = [
       part('intro', () => {
         const { title, state } = item()!
-        return { key: [title, state, nameOf(crew!)], build: () => [el('h2', '', title), button(nameOf(crew!), 'up', () => choose(crew)), chip('you', state === 'done' ? 'Ждёт приёмки' : 'Не закончена')] }
+        return { key: [title, state, nameOf(crew!)], build: () => [el('h2', '', title), button(nameOf(crew!), 'up', () => choose(crew)), chip('you', state === 'done' ? tr('Ждёт приёмки') : tr('Не закончена'))] }
       }),
       reading(acceptance(host, id, item, criteria({ api }, () => { const now = item(); return now && { ...now, step: '', startedAt: 0 } }))),
     ]
@@ -1214,7 +1215,7 @@ function start(): void {
     const parts = [
       part('intro', () => {
         const { title, asks } = item()!
-        return { key: [title, asks, nameOf(crew)], build: () => [el('h2', '', title), button(nameOf(crew), 'up', () => choose(crew)), chip('you', asks === 'start' ? 'Ждёт вашего слова' : 'Ждёт вашего ответа')] }
+        return { key: [title, asks, nameOf(crew)], build: () => [el('h2', '', title), button(nameOf(crew), 'up', () => choose(crew)), chip('you', asks === 'start' ? tr('Ждёт вашего слова') : tr('Ждёт вашего ответа'))] }
       }),
       reading(ticketCard(host, id, item)),
     ]
@@ -1240,12 +1241,12 @@ function start(): void {
       }),
       part('', () => {
         const now = crew()!
-        return { key: [now.task!.course, now.members.map(({ id, voice, doing }) => [id, voice, doing]), Math.floor(Date.now() / 60_000)], build: () => block('По порядку', inOrder(now, mark, Date.now(), stop =>
+        return { key: [now.task!.course, now.members.map(({ id, voice, doing }) => [id, voice, doing]), Math.floor(Date.now() / 60_000)], build: () => block(tr('По порядку'), inOrder(now, mark, Date.now(), stop =>
           stop.kind === 'accept' ? waits(root) !== undefined && (() => choose(ACCEPT + root)) : stop.member !== undefined && (() => choose(`${now.id}/${stop.member}`)))) }
       }),
       part('', () => {
         const now = crew()!, passes = passesOf(now, talk.rows(root))
-        return { key: passes, build: () => passes.length ? block('Кто что передал', passed(passes, opened, mark)) : [] }
+        return { key: passes, build: () => passes.length ? block(tr('Кто что передал'), passed(passes, opened, mark)) : [] }
       }),
       reading(queue(host, crew()!.id, () => ({ queued: crew()!.queued, task: root }), task => choose(RESULT + task))),
     ]
@@ -1258,12 +1259,12 @@ function start(): void {
 
   function settingsPanel(): (graph: Graph) => void {
     const parts = [
-      part('intro', () => ({ key: '', build: () => [el('h2', '', 'Настройки'), el('p', 'up', 'Для всех команд. Если команде задано своё, действует её')] })),
+      part('intro', () => ({ key: '', build: () => [el('h2', '', tr('Настройки')), el('p', 'up', tr('Для всех команд. Если команде задано своё, действует её'))] })),
       reading(commonSettings(host)),
       part('', ({ exclude }) => ({ key: exclude, build: () => bans(undefined, exclude) })),
       part('', ({ resources }) => {
         const names = broken(resources).map(({ name }) => name)
-        return { key: names, build: () => names.length ? block('Сейчас не могут работать', el('p', 'small', names.join(', ')), button('Почему', 'small-button', () => choose(ASIDE))) : [] }
+        return { key: names, build: () => names.length ? block(tr('Сейчас не могут работать'), el('p', 'small', names.join(', ')), button(tr('Почему'), 'small-button', () => choose(ASIDE))) : [] }
       }),
     ]
     return next => { for (const update of parts) update(next) }
@@ -1271,7 +1272,7 @@ function start(): void {
 
   // ---------- around the graph ----------
 
-  const ACTIONS: Record<string, string> = { resume: 'Продолжить', heal: 'Проверить ещё раз', say: 'Ответить', accept: 'Посмотреть', take: toDecide('start') }
+  const ACTIONS: Record<string, string> = { resume: tr('Продолжить'), heal: tr('Проверить ещё раз'), say: tr('Ответить'), accept: tr('Посмотреть'), take: toDecide('start') }
 
   let requests: Item[] = []
   function drawAttention({ attention }: Graph): void {
@@ -1280,14 +1281,14 @@ function start(): void {
     $('attention').replaceChildren(...attention.map(item => {
       const crew = crewOf(item.crew)
       const wish = inboxed(item.task)?.asks
-      const words = item.action === 'take' && inboxed(item.task) ? `Взять в работу: ${inboxed(item.task)!.title}` : item.text
+      const words = item.action === 'take' && inboxed(item.task) ? tr`Взять в работу: ${inboxed(item.task)!.title}` : item.text
       const open = item.goal !== undefined ? () => openGoal(item.goal!)
         : item.action === 'accept' ? () => choose(ACCEPT + item.task)
         : wish === 'start' ? () => choose(TICKET + item.task)
         : item.source !== undefined ? () => choose(`${item.crew}/${SOURCE}${item.source}`)
         : item.crew ? () => choose(partOf(item) ?? item.crew) : undefined
       const text = button('', 'about', () => open?.())
-      text.append(...[(crew || item.goal !== undefined) && el('b', '', crew?.name ?? 'Общее дело'), el('span', '', words)].filter(Boolean) as Node[])
+      text.append(...[(crew || item.goal !== undefined) && el('b', '', crew?.name ?? tr('Общее дело')), el('span', '', words)].filter(Boolean) as Node[])
       const run = item.action === 'heal' ? () => heal(item.key)
         : item.action === 'resume' && item.task ? () => task(item.task!, 'resume')
         : item.action === 'accept' || item.goal !== undefined || wish === 'start' ? async () => open!()
@@ -1307,13 +1308,13 @@ function start(): void {
     if (innerWidth < PHONE || !all.length) return
     const room = list.clientWidth, sizes = all.map(card => card.offsetWidth + 8), sum = (count: number) => sizes.slice(0, count).reduce((sum, size) => sum + size, 0)
     if (sum(all.length) - 8 <= room) return
-    const rest = button('', '', () => { const { left, bottom } = rest.getBoundingClientRect(); openMenu('Нужны вы', [requests.slice(count)], { x: left, y: bottom }) })
+    const rest = button('', '', () => { const { left, bottom } = rest.getBoundingClientRect(); openMenu(tr('Нужны вы'), [requests.slice(count)], { x: left, y: bottom }) })
     rest.id = 'attention-more'
     list.append(el('li', 'more', rest))
     if (held) focusOn(rest)
-    rest.textContent = `Ещё ${all.length}`
+    rest.textContent = tr`Ещё ${all.length}`
     const left = room - rest.offsetWidth, count = Math.max(1, all.findLastIndex((_, i) => sum(i + 1) <= left) + 1)
-    rest.textContent = `Ещё ${all.length - count}`
+    rest.textContent = tr`Ещё ${all.length - count}`
     all[0]!.style.maxWidth = `min(420px, ${left - 8}px)`
     all.forEach((card, i) => { card.hidden = i >= count })
   }
@@ -1328,10 +1329,10 @@ function start(): void {
 
   function cover(title: string, text: string, phrase?: string): void {
     $('cover').replaceChildren(el('h2', '', title), el('p', '', text))
-    if (phrase) $('cover').append(el('blockquote', '', `«${phrase}»`), button('Скопировать', 'quiet', async self => {
+    if (phrase) $('cover').append(el('blockquote', '', `«${phrase}»`), button(tr('Скопировать'), 'quiet', async self => {
       await navigator.clipboard.writeText(phrase)
-      self.textContent = 'Скопировано'
-      setTimeout(() => { self.textContent = 'Скопировать' }, 2500)
+      self.textContent = tr('Скопировано')
+      setTimeout(() => { self.textContent = tr('Скопировать') }, 2500)
     }))
     $('cover').hidden = false
   }
@@ -1344,10 +1345,10 @@ function start(): void {
     choose(undefined)
     document.body.classList.add('locked')
     $('link').hidden = true
-    $('headline').textContent = 'Граф закрыт'
+    $('headline').textContent = tr('Граф закрыт')
     $('sub').textContent = ''
-    cover('Откройте граф заново', OPEN_AGAIN)
-    if (current !== local) $('cover').append(button('Вернуться на этот компьютер', 'main', () => visit(local)))
+    cover(tr('Откройте граф заново'), OPEN_AGAIN)
+    if (current !== local) $('cover').append(button(tr('Вернуться на этот компьютер'), 'main', () => visit(local)))
   }
 
   // Tells the graph what is covered, so that no circle rests under the words, the card or the panel.
@@ -1391,8 +1392,8 @@ function start(): void {
       shown = look
       document.body.classList.toggle('bare', bare)
       if (bare) {
-        cover('Начните с проекта', 'Выберите папку, и RunMarshal соберёт для неё команду.', PHRASE)
-        $('cover').children[1]!.after(button('Новый проект', 'main', () => project(undefined, [])), el('p', '', 'Или скажите своему агенту в папке проекта:'))
+        cover(tr('Начните с проекта'), tr('Выберите папку, и RunMarshal соберёт для неё команду.'), PHRASE)
+        $('cover').children[1]!.after(button(tr('Новый проект'), 'main', () => project(undefined, [])), el('p', '', tr('Или скажите своему агенту в папке проекта:')))
       }
       else $('cover').hidden = true
       drawAttention(next)
@@ -1428,7 +1429,7 @@ function start(): void {
     if (gone) toast(gone)
     if (picked.length) drawPicked()
     if (before) $('news').textContent = next.crews.filter(crew => ['you', 'done', 'failed'].includes(crew.state) && before.crews.find(old => old.id === crew.id)?.state !== crew.state)
-      .map(crew => `Команда ${crew.name}. ${crewLine(crew, Date.now())}. ${crewPhrase(crew)}`).join(' ')
+      .map(crew => tr`Команда ${crew.name}. ${crewLine(crew, Date.now())}. ${crewPhrase(crew)}`).join(' ')
   }
 
   // ---------- staying up to date ----------
@@ -1438,7 +1439,7 @@ function start(): void {
     if (!value) fleet.update()
     document.body.classList.toggle('stale', !online)
     $('link').hidden = online
-    if (!online) $('link').textContent = graph ? `Нет связи. Данные устарели: последние от ${moment(graph.at, Date.now())}` : 'Нет связи. Пробую подключиться'
+    if (!online) $('link').textContent = graph ? tr`Нет связи. Данные устарели: последние от ${moment(graph.at, Date.now())}` : tr('Нет связи. Пробую подключиться')
   }
 
   function forgetOld(): void {
@@ -1615,7 +1616,7 @@ function start(): void {
     void load().then(() => {
       // What was missed is not played again, only told.
       const count = [...ready()].reduce((sum, [id, now]) => sum + Math.max(0, now - (left?.get(id) ?? now)), 0)
-      if (count) toast(`Пока вас не было: ${count % 10 === 1 && count % 100 !== 11 ? 'готов' : 'готовы'} ${plural(count, 'шаг', 'шага', 'шагов')}`)
+      if (count) toast(tr`Пока вас не было: ${count % 10 === 1 && count % 100 !== 11 ? tr('готов') : tr('готовы')} ${plural(count, tr('шаг'), tr('шага'), tr('шагов'))}`)
     }, fail)
   })
 

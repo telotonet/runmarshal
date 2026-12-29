@@ -1,3 +1,4 @@
+import { tr } from './language.ts'
 import type { Ais, Criterion, GraphCrew, NodeState, Settings, Stop, TalkRow, Task, TaskState } from '../src/types.ts'
 import { about as modelDetails, spentText } from './choice.ts'
 import { atOnce, besides, brief, courseLine, mark, nearest, underStop } from './course.ts'
@@ -12,9 +13,9 @@ import { outside } from './ticket.ts'
 // Giving a task and looking at what has come of the others.
 
 const STATES: Record<TaskState, [NodeState, string]> = {
-  queued: ['next', 'В очереди'], running: ['working', 'В работе'], waiting: ['waiting', 'Ждёт'], done: ['done', 'Готово'], failed: ['failed', 'Не получилось'], stopped: ['idle', 'Остановлена'],
+  queued: ['next', tr('В очереди')], running: ['working', tr('В работе')], waiting: ['waiting', tr('Ждёт')], done: ['done', tr('Готово')], failed: ['failed', tr('Не получилось')], stopped: ['idle', tr('Остановлена')],
 }
-export const UNDONE = 'изменения отменены'
+export const UNDONE = tr('изменения отменены')
 const MAC = /Mac|iP(?:hone|ad)/.test(globalThis.navigator?.platform ?? '')
 export const SEND_KEYS = MAC ? '⌘ Enter' : 'Ctrl Enter'
 export const isSend = (event: KeyboardEvent): boolean => event.key === 'Enter' && (MAC ? event.metaKey : event.ctrlKey)
@@ -71,8 +72,8 @@ export function composer(host: Host, crews: () => GraphCrew[], sent: () => void)
   const field = el('textarea')
   field.id = 'task-text'
   field.rows = 4
-  field.placeholder = 'Что сделать? Можно подробно: где посмотреть, что должно получиться'
-  field.setAttribute('aria-label', 'Задача')
+  field.placeholder = tr('Что сделать? Можно подробно: где посмотреть, что должно получиться')
+  field.setAttribute('aria-label', tr('Задача'))
   field.value = draft.text
   const send = act('', 'main', deliver)
   send.id = 'task-send'
@@ -82,19 +83,19 @@ export function composer(host: Host, crews: () => GraphCrew[], sent: () => void)
   const options = el('div', 'options'), about = el('span', 'small')
   const first = el('select')
   first.id = 'task-first'
-  first.append(new Option('Автоподбор', ''))
+  first.append(new Option(tr('Автоподбор'), ''))
   const hint = el('span', 'small')
   first.onchange = () => {
     draft.first = first.value || undefined
     keep()
-    hint.textContent = first.value ? 'Для этой задачи. Если модель недоступна, baton сможет её заменить.' : ''
+    hint.textContent = first.value ? tr('Для этой задачи. Если модель недоступна, baton сможет её заменить.') : ''
   }
-  const picker = el('label', 'task-first', 'Исполнитель', first, hint)
+  const picker = el('label', 'task-first', tr('Исполнитель'), first, hint)
   picker.hidden = true
   if (draft.first && ids.length === 1) {
     picker.hidden = false
     first.append(new Option(draft.first, draft.first, true, true))
-    hint.textContent = 'Исполнитель из черновика'
+    hint.textContent = tr('Исполнитель из черновика')
   }
   if (ids.length === 1) void host.api('/api/ais?crew=' + encodeURIComponent(ids[0]!)).then(({ offers }: Ais) => {
     for (const offer of offers) {
@@ -112,14 +113,14 @@ export function composer(host: Host, crews: () => GraphCrew[], sent: () => void)
 
   function draw(): void {
     options.replaceChildren(
-      oneOf('task-how', 'Как делать', draft.solo ? 'solo' : 'auto', [
-        { value: 'auto', text: 'Сначала план', about: 'Ведущий разберёт задачу, исполнители сделают, проверяющий посмотрит.' },
-        { value: 'solo', text: 'Сразу делать', about: 'Для мелочей: один исполнитель, без плана и проверяющего.' },
+      oneOf('task-how', tr('Как делать'), draft.solo ? 'solo' : 'auto', [
+        { value: 'auto', text: tr('Сначала план'), about: tr('Ведущий разберёт задачу, исполнители сделают, проверяющий посмотрит.') },
+        { value: 'solo', text: tr('Сразу делать'), about: tr('Для мелочей: один исполнитель, без плана и проверяющего.') },
       ], how => { draft.solo = how === 'solo' || undefined; keep() }),
-      copy ? el('p', 'small', 'Работа пойдёт в отдельной копии, пока вы не примете: так задано в настройках команды.')
-        : oneOf('task-where', 'Где делать', draft.apart && git ? 'copy' : 'folder', [
-          { value: 'folder', text: 'Сразу в папке', about: 'Правки появятся в проекте сразу.' },
-          { value: 'copy', text: 'В отдельной копии', about: 'Папка не изменится, пока вы не посмотрите работу и не примете.', off: git ? undefined : 'Копию сделать нельзя: папка не в git.' },
+      copy ? el('p', 'small', tr('Работа пойдёт в отдельной копии, пока вы не примете: так задано в настройках команды.'))
+        : oneOf('task-where', tr('Где делать'), draft.apart && git ? 'copy' : 'folder', [
+          { value: 'folder', text: tr('Сразу в папке'), about: tr('Правки появятся в проекте сразу.') },
+          { value: 'copy', text: tr('В отдельной копии'), about: tr('Папка не изменится, пока вы не посмотрите работу и не примете.'), off: git ? undefined : tr('Копию сделать нельзя: папка не в git.') },
         ], where => { draft.apart = where === 'copy' || undefined; keep() }))
   }
 
@@ -147,8 +148,8 @@ export function composer(host: Host, crews: () => GraphCrew[], sent: () => void)
     }
     const names = () => crews().filter(({ id }) => failed.includes(id)).map(({ name }) => `«${name}»`).join(', ')
     await host.attempt(async () => {
-      if (failed.length) throw new Error(all > 1 ? `Не взяли: ${names()}. ${why}` : why)
-      return { message: all > 1 ? `Задача отправлена, команд: ${all}` : 'Задача отправлена' }
+      if (failed.length) throw new Error(all > 1 ? tr`Не взяли: ${names()}. ${why}` : why)
+      return { message: all > 1 ? tr`Задача отправлена, команд: ${all}` : tr('Задача отправлена') }
     })
     refresh()
     if (!failed.length) sent()
@@ -156,8 +157,8 @@ export function composer(host: Host, crews: () => GraphCrew[], sent: () => void)
 
   function refresh(): void {
     const now = crews().filter(({ id }) => left.includes(id)), busy = now.filter(({ task, queued }) => queued || (task && !['done', 'failed', 'stopped'].includes(task.state))).length
-    send.textContent = now.length > 1 ? `Отправить, команд: ${now.length}` : 'Отправить'
-    about.textContent = !busy ? SEND_KEYS : now.length > 1 ? `В очередь: ${busy}` : 'Встанет в очередь'
+    send.textContent = now.length > 1 ? tr`Отправить, команд: ${now.length}` : tr('Отправить')
+    about.textContent = !busy ? SEND_KEYS : now.length > 1 ? tr`В очередь: ${busy}` : tr('Встанет в очередь')
   }
 
   keep()
@@ -177,8 +178,8 @@ export function composer(host: Host, crews: () => GraphCrew[], sent: () => void)
 export function manyTasks(host: Host, crews: () => GraphCrew[], done: () => void): (Section | HTMLElement)[] {
   const all = crews()
   return [
-    el('section', '', el('h2', '', `Задача для ${plural(all.length, 'команды', 'команд', 'команд')}`), el('p', 'up', all.map(({ name }) => name).join(', ')),
-      el('p', 'small', 'Каждая получит свою задачу с этим текстом и сделает её в своём проекте.')),
+    el('section', '', el('h2', '', tr`Задача для ${plural(all.length, tr('команды'), tr('команд'), tr('команд'))}`), el('p', 'up', all.map(({ name }) => name).join(', ')),
+      el('p', 'small', tr('Каждая получит свою задачу с этим текстом и сделает её в своём проекте.'))),
     composer(host, crews, done),
   ]
 }
@@ -192,8 +193,8 @@ export function summary(crew: GraphCrew, now: number): { line: string, tokens: s
   const { course, spent, cost } = crew.task!, { stops, open } = course!, ready = stops.filter(({ state }) => state === 'done').length
   const words = courseLine(crew, now), tokens = spent?.tokens ? tokensLine(spent) : ''
   return {
-    line: open || crew.task!.state === 'done' || crew.task!.undone ? words : `${ready} из ${stops.length} готово${atOnce(crew) ? `, ${words.charAt(0).toLowerCase()}${words.slice(1)}` : words.replace(/^Шаг \d+ из \d+/, '')}`,
-    tokens: capital([tokens && `${tokens} токенов`, cost && spentText(cost)].filter(Boolean).join(', ')),
+    line: open || crew.task!.state === 'done' || crew.task!.undone ? words : tr`${ready} из ${stops.length} готово${atOnce(crew) ? `, ${words.charAt(0).toLowerCase()}${words.slice(1)}` : words.replace(/^Шаг \d+ из \d+/, '')}`,
+    tokens: capital([tokens && tr`${tokens} токенов`, cost && spentText(cost)].filter(Boolean).join(', ')),
   }
 }
 
@@ -203,7 +204,7 @@ export function inOrder(crew: GraphCrew, lit: string | undefined, now: number, o
   return el('ol', 'order', ...stops.flatMap((stop, i) => {
     const { n, id, title, state, who, ais = [], ms, line, spent, kind } = stop, member = crew.members.find(({ id }) => id === stop.member)
     const works = state === 'working' || state === 'checking', words = works && kind !== 'check' && !stop.fixing && member ? voiceLine(member.voice) ?? doingLine(member) : undefined
-    const under = capital(underStop(stop, now, near?.[0] === i ? near.slice(1) : undefined) || (stop.after?.length === 0 && state === 'next' && member?.doing) || ''), by = [who, ais.length > 1 ? `${ais.slice(0, -1).join(', ')}, потом ${ais.at(-1)}` : ais[0]].filter(Boolean).join(', ')
+    const under = capital(underStop(stop, now, near?.[0] === i ? near.slice(1) : undefined) || (stop.after?.length === 0 && state === 'next' && member?.doing) || ''), by = [who, ais.length > 1 ? tr`${ais.slice(0, -1).join(', ')}, потом ${ais.at(-1)}` : ais[0]].filter(Boolean).join(', ')
     const run = open(stop), row = run ? button('', 'person', run) : el('div', 'person still'), tokens = spent?.tokens ? tokensLine(spent) : ''
     if (run) row.id = `order-${id}`
     row.append(mark(state, String(n)), el('span', '', el('b', '', title), by && el('span', 'by', by), (words || line) && el('span', '', words ?? line!), state !== 'done' && under && el('span', 'under', under)),
@@ -213,7 +214,7 @@ export function inOrder(crew: GraphCrew, lit: string | undefined, now: number, o
     if (!group) return [item]
     item.classList.add('beside')
     if (i === group.at(-1)) item.classList.add('last')
-    return i === group[0] ? [el('li', 'at-once', 'Одновременно'), item] : [item]
+    return i === group[0] ? [el('li', 'at-once', tr('Одновременно')), item] : [item]
   }))
 }
 
@@ -275,8 +276,8 @@ export function queue(host: Host, crew: string, count: () => { queued: number, t
       if (key !== asked) return
       const rows = all.filter(({ id }) => id !== task).reverse()
       node.hidden = !rows.length
-      node.replaceChildren(el('h3', '', 'В очереди'), el('ul', 'recent', ...rows.map(item => {
-        const away = sure('Убрать', 'Точно убрать?', () => host.attempt(() => host.api(`/api/tasks/${encodeURIComponent(item.id)}/stop`, 'POST', {}), 'Убрал из очереди'))
+      node.replaceChildren(el('h3', '', tr('В очереди')), el('ul', 'recent', ...rows.map(item => {
+        const away = sure(tr('Убрать'), tr('Точно убрать?'), () => host.attempt(() => host.api(`/api/tasks/${encodeURIComponent(item.id)}/stop`, 'POST', {}), tr('Убрал из очереди')))
         away.className = 'small-button'
         return taskRow({ ...rowOf(item), note: undefined }, open, away)
       })))
@@ -286,12 +287,12 @@ export function queue(host: Host, crew: string, count: () => { queued: number, t
 
 /** Everything the crew has ever been asked, read when the owner wants to see it. */
 export function allTasks(host: Host, crew: string, open: (id: string) => void): HTMLElement {
-  const list = el('div', '', el('p', 'small', 'Смотрю…'))
-  const node = el('details', '', el('summary', '', 'Все задачи'), list)
+  const list = el('div', '', el('p', 'small', tr('Смотрю…')))
+  const node = el('details', '', el('summary', '', tr('Все задачи')), list)
   node.ontoggle = () => {
     if (node.open) void listOf(host, crew).then(
-      all => list.replaceChildren(all.length ? el('ul', 'recent', ...all.map(task => taskRow(rowOf(task), open))) : el('p', 'small', 'Задач ещё не было.')),
-      error => list.replaceChildren(el('p', 'small', `Не получилось узнать: ${error.message}`)))
+      all => list.replaceChildren(all.length ? el('ul', 'recent', ...all.map(task => taskRow(rowOf(task), open))) : el('p', 'small', tr('Задач ещё не было.'))),
+      error => list.replaceChildren(el('p', 'small', tr`Не получилось узнать: ${error.message}`)))
   }
   return node
 }
@@ -315,32 +316,32 @@ export function result(host: Host, id: string, crews: () => GraphCrew[], actions
     of = task.crew
     undone = task.note === UNDONE
     const [dot, word] = STATES[state], crew = crewOf(), unproven = state === 'done' && answer.confirmed === false
-    const mark = el('i', 'dot'), chip = el('p', 'chip', mark, unproven ? 'Проверьте результат' : undone ? 'Отменена' : word)
+    const mark = el('i', 'dot'), chip = el('p', 'chip', mark, unproven ? tr('Проверьте результат') : undone ? tr('Отменена') : word)
     mark.dataset.state = chip.dataset.state = unproven ? 'waiting' : dot
     head.replaceChildren(...[el('h2', '', task.title), crew && button(crew.name, 'up', () => host.choose(crew.id)), chip,
-      el('p', 'small', `${moment(task.updatedAt, Date.now())}, заняла ${span(task.updatedAt - task.createdAt)}`)].filter(Boolean) as Node[])
+      el('p', 'small', tr`${moment(task.updatedAt, Date.now())}, заняла ${span(task.updatedAt - task.createdAt)}`)].filter(Boolean) as Node[])
     const buttons = actions(task).filter(Boolean)
     // Of a ticket its own words are shown, as when it is accepted: the request is made up for the AI.
     const { ticket } = task, wish = ticket ? `${ticket.title}\n\n${ticket.text}`.trim() : task.prompt.trim()
     body.replaceChildren(...[
-      wish !== task.title && el('h3', '', ticket ? `Что было в ${ticket.key}` : 'Вы просили'), wish !== task.title && el('p', 'long asked', wish), ticket && outside(ticket.url, 'Открыть в Jira'),
-      undone ? el('p', '', 'Файлы снова такие, какими были до неё.') : task.note && el('h3', '', state === 'done' ? 'Что вышло' : 'Почему так'), !undone && task.note && el('p', 'long', task.note),
+      wish !== task.title && el('h3', '', ticket ? tr`Что было в ${ticket.key}` : tr('Вы просили')), wish !== task.title && el('p', 'long asked', wish), ticket && outside(ticket.url, tr('Открыть в Jira')),
+      undone ? el('p', '', tr('Файлы снова такие, какими были до неё.')) : task.note && el('h3', '', state === 'done' ? tr('Что вышло') : tr('Почему так')), !undone && task.note && el('p', 'long', task.note),
       buttons.length > 0 && el('div', 'actions', ...buttons),
     ].filter(Boolean) as Node[])
     const { files: paths, steps, check } = answer
-    files.replaceChildren(el('h3', '', paths?.length ? `${undone ? 'Менялись' : 'Изменились'} файлы: ${paths.length}` : 'Файлы'),
+    files.replaceChildren(el('h3', '', paths?.length ? tr`${undone ? tr('Менялись') : tr('Изменились')} файлы: ${paths.length}` : tr('Файлы')),
       paths?.length ? el('ul', 'paths', ...paths.map(path => {
         const cut = path.lastIndexOf('/') + 1
         return el('li', '', el('span', '', path.slice(0, cut)), path.slice(cut))
-      })) : el('p', '', paths ? 'Файлы не менялись' : 'Что изменилось, неизвестно: папка не в git или работа ещё не начиналась'))
+      })) : el('p', '', paths ? tr('Файлы не менялись') : tr('Что изменилось, неизвестно: папка не в git или работа ещё не начиналась')))
     rest.replaceChildren(...[
-      steps.length > 0 && el('h3', '', 'Как делали'),
+      steps.length > 0 && el('h3', '', tr('Как делали')),
       steps.length > 0 && el('ul', 'recent', ...steps.map(step => {
         const mark = el('i', 'dot')
         mark.dataset.state = STATES[step.state][0]
         return el('li', '', mark, el('span', '', el('b', '', step.who ?? step.title), el('span', '', step.result ?? step.note ?? STATES[step.state][1])))
       })),
-      el('p', 'small', `Проверка проекта: ${check}`),
+      el('p', 'small', tr`Проверка проекта: ${check}`),
     ].filter(Boolean) as Node[])
     marks.refresh()
   }
@@ -356,7 +357,7 @@ export function result(host: Host, id: string, crews: () => GraphCrew[], actions
       if (held && !node.contains(document.activeElement)) focusOn(node.querySelector('button'))
     } catch (error) {
       asked = ''
-      if (!shown) head.replaceChildren(el('h2', '', 'Итог'), el('p', '', `Не получилось открыть: ${(error as Error).message}`))
+      if (!shown) head.replaceChildren(el('h2', '', tr('Итог')), el('p', '', tr`Не получилось открыть: ${(error as Error).message}`))
     }
   }
 

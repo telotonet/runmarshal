@@ -87,9 +87,19 @@ export async function order(deps: Host, input: Order, interpret?: (text: string)
   }
 
   let words = text.replace(/^(?:пожалуйста|ведущий|лид)[,:\s]+/i, '')
-  if (/^(?:статус(?: команды)?|как дела|что (?:сейчас )?(?:в работе|происходит|делаете)|чем (?:заняты|занимаетесь)|покажи статус)[?.!]*$/i.test(words)) {
+  const weekdays = /^Weekdays at (\d{2}:\d{2}), (.+)$/i.exec(words)
+  if (weekdays) words = 'по будням в ' + weekdays[1] + ' ' + weekdays[2]
+  if (/^Show the schedule[.?!]?$/i.test(words)) {
+    return { message: local.map(([id, s]) => {
+      const next = view(id).nextAt
+      return (s.name || s.task || id) + ' · ' + (next ? new Date(next).toLocaleString('en-GB') : view(id).state)
+    }).join('\n') || 'No scheduled tasks.' }
+  }
+  const status = /^What's in progress now[?]?$/i.test(words)
+  if (status || /^(?:статус(?: команды)?|как дела|что (?:сейчас )?(?:в работе|происходит|делаете)|чем (?:заняты|занимаетесь)|покажи статус)[?.!]*$/i.test(words)) {
     const tasks = store.listTasks({ top: true, crew })
     const count = (state: string) => tasks.filter(t => t.state === state).length
+    if (status) return { message: team.name + ' · ' + count('running') + ' running · ' + count('queued') + ' queued · ' + count('waiting') + ' waiting · ' + count('failed') + ' failed' }
     return { message: '«' + team.name + '». В работе ' + count('running') + ', в очереди ' + count('queued') + ', ждут ' + count('waiting') + ', ждут ответа ' + tasks.filter(t => t.asks).length + ', с ошибками ' + count('failed') + '.' }
   }
   if (/^(?:(?:покажи|какие|список|что|что у нас)\s+)?(?:у нас )?(?:по расписанию|расписание|постоянны(?:е|х) (?:задач[иа]?|дела?)|регулярные задачи|автоматизации)[?.!]*$/i.test(words)) return { message: all() }
@@ -147,5 +157,6 @@ export async function order(deps: Host, input: Order, interpret?: (text: string)
   let source = id
   if (id) await sources.change(id, patch)
   else source = (await sources.add({ ...patch, crew, type: 'schedule', task: rest })).id
+  if (weekdays) return { source, message: (id ? 'Schedule updated' : 'Scheduled') + ' for weekdays at ' + weekdays[1] + ' local time.' }
   return { source, message: (id ? 'Расписание обновлено.' : 'Постоянное дело создано.') + ' Часы машины, задачу выполняет команда.\n' + line(source) }
 }

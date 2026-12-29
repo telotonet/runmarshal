@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { english } from './language.ts'
 import type { NodeState } from '../src/types.ts'
 
 export type Child = Node | string | false | undefined | null
@@ -70,6 +71,7 @@ export function sure(text: string, question: string | (() => string), run: () =>
 }
 
 export function plural(count: number, one: string, few: string, many: string): string {
+  if (english) return count + ' ' + (count === 1 ? one : many)
   const tens = count % 100, ones = count % 10
   const word = tens > 10 && tens < 20 ? many : ones === 1 ? one : ones > 1 && ones < 5 ? few : many
   return `${count} ${word}`

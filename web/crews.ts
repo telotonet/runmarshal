@@ -1,3 +1,4 @@
+import { tr } from './language.ts'
 import type { Graph, TalkRow } from '../src/types.ts'
 import { act, el, redraw, type Child } from './parts.ts'
 import type { Host, Section } from './settings.ts'
@@ -34,13 +35,13 @@ function sayField(host: Host, label: string, crews: string[]): HTMLElement {
   const field = el('textarea'), draft = `say:${crews.toSorted().join()}`
   field.id = 'say-crews'
   field.rows = 3
-  field.placeholder = 'Например: поле total теперь называется sum'
+  field.placeholder = tr('Например: поле total теперь называется sum')
   field.value = host.drafts.get(draft) ?? ''
   field.oninput = () => { host.drafts.set(draft, field.value) }
   const name = el('label', '', label), answer = el('p', 'small')
   name.htmlFor = field.id
   answer.role = 'status'
-  const send = act('Сказать', 'main', async () => {
+  const send = act(tr('Сказать'), 'main', async () => {
     const text = field.value.trim()
     if (!text) return field.focus()
     let heard: string | undefined
@@ -58,7 +59,7 @@ function sayField(host: Host, label: string, crews: string[]): HTMLElement {
 }
 
 export const sayToAll = (host: Host, graph: Graph, crews: string[]): HTMLElement =>
-  el('section', '', el('h2', '', 'Сказать всем'), el('p', 'up', graph.crews.filter(({ id }) => crews.includes(id)).map(({ name }) => name).join(', ')), sayField(host, 'Что им сказать', crews))
+  el('section', '', el('h2', '', tr('Сказать всем')), el('p', 'up', graph.crews.filter(({ id }) => crews.includes(id)).map(({ name }) => name).join(', ')), sayField(host, tr('Что им сказать'), crews))
 
 /** What the two crews of a line have said to each other. `lit`: the message that is looked at. */
 export function wordsOf(host: Host, graph: () => Graph | undefined, ids: string[], lit?: string): Section {
@@ -72,9 +73,9 @@ export function wordsOf(host: Host, graph: () => Graph | undefined, ids: string[
     shown = now
     all ||= passes.findIndex(({ key }) => key === lit) >= FEW
     redraw(list, (): Child[] => {
-      if (!passes.length) return [el('p', '', 'Пока ничего не сообщали')]
+      if (!passes.length) return [el('p', '', tr('Пока ничего не сообщали'))]
       if (passes.length <= FEW + 1) return [passed(passes, open, lit)]
-      const summary = el('summary', '', `Раньше: ${passes.length - FEW}`), rest = el('details', '', summary, passed(passes.slice(FEW), open, lit))
+      const summary = el('summary', '', tr`Раньше: ${passes.length - FEW}`), rest = el('details', '', summary, passed(passes.slice(FEW), open, lit))
       summary.id = 'words-before'
       rest.open = all
       rest.ontoggle = () => { if (rest.isConnected) all = rest.open }
@@ -84,11 +85,11 @@ export function wordsOf(host: Host, graph: () => Graph | undefined, ids: string[
   }
 
   return {
-    node: el('section', 'between', title, el('h3', '', 'Последние сообщения'), list, sayField(host, 'Сказать обеим', [from, to])),
+    node: el('section', 'between', title, el('h3', '', tr('Последние сообщения')), list, sayField(host, tr('Сказать обеим'), [from, to])),
     refresh() {
       const now = graph()!, links = linksOf(now, ids), last = Math.max(0, ...links.map(({ last }) => last?.id ?? 0))
       const name = (id: string) => now.crews.find(crew => crew.id === id)?.name ?? id
-      title.textContent = `${name(from)} и ${name(to)}`
+      title.textContent = tr`${name(from)} и ${name(to)}`
       // Nothing tells of one that has been heard at last, so while any of them waits the list is read with every graph.
       if (at === now.at || (last === known && !rows?.some(({ mark }) => mark === 'waits'))) return
       at = now.at

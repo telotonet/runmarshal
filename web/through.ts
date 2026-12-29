@@ -1,3 +1,4 @@
+import { tr } from './language.ts'
 import type { Through, ThroughItem } from '../src/types.ts'
 import { act, el, focusOn } from './parts.ts'
 import type { Form } from './settings.ts'
@@ -20,7 +21,7 @@ export function through(form: Form): HTMLElement {
   const list = el('div', 'through')
 
   const load = (fresh = false) => asking ??= host.api(`/api/through${fresh ? '?fresh=1' : ''}`)
-    .then((answer: Through) => { known = { answer, at: Date.now() } }, error => { known = { answer: { items: [], gateway: [], error: `Не получилось узнать: ${error.message}` }, at: 0 } })
+    .then((answer: Through) => { known = { answer, at: Date.now() } }, error => { known = { answer: { items: [], gateway: [], error: tr`Не получилось узнать: ${error.message}` }, at: 0 } })
     .finally(() => { asking = undefined; draw() })
 
   async function send(item: ThroughItem, change: object): Promise<void> {
@@ -55,7 +56,7 @@ export function through(form: Form): HTMLElement {
     box.checked = on || wanted.has(id) || trying === id
     // Whoever is connected may always be switched off.
     box.disabled = trying !== undefined || (state === 'blocked' && !on)
-    const select = el('select', '', !model && el('option', '', 'Выберите модель'), ...models.map(name => {
+    const select = el('select', '', !model && el('option', '', tr('Выберите модель')), ...models.map(name => {
       const known = marks[name]
       const option = el('option', '', [name, known && String(Math.round(known.code)), known?.in !== undefined && known.out !== undefined && `${dollars(known.in)}/${dollars(known.out)}`].filter(Boolean).join(' · '))
       option.value = name
@@ -64,7 +65,7 @@ export function through(form: Form): HTMLElement {
     }))
     if (!model) (select.firstElementChild as HTMLOptionElement).value = ''
     select.id = `set-through-${id}-model`
-    select.ariaLabel = `Модель ${name}`
+    select.ariaLabel = tr`Модель ${name}`
     select.disabled = trying !== undefined
     box.onchange = () => {
       if (on) return void send(item, { on: false })
@@ -83,33 +84,33 @@ export function through(form: Form): HTMLElement {
     own.checked = apart === true
     own.disabled = trying !== undefined
     own.onchange = () => send(item, { apart: own.checked })
-    const now = trying === id ? 'Проверяю одним коротким запросом. Это до полутора минут' : refused.get(id) ?? why
-      ?? (wanted.has(id) ? 'Выберите модель, и я подключу' : on ? rests ? `Подключён, но отдыхает: вернётся ${rests}` : 'Подключён, стоит на графе и в общей очереди' : state === 'signed' ? 'Вход есть' : 'Входа не видно. Отметьте, и я проверю одним коротким запросом')
+    const now = trying === id ? tr('Проверяю одним коротким запросом. Это до полутора минут') : refused.get(id) ?? why
+      ?? (wanted.has(id) ? tr('Выберите модель, и я подключу') : on ? rests ? tr`Подключён, но отдыхает: вернётся ${rests}` : tr('Подключён, стоит на графе и в общей очереди') : state === 'signed' ? tr('Вход есть') : tr('Входа не видно. Отметьте, и я проверю одним коротким запросом'))
     return el('div', 'field', el('label', 'permit-row', box, el('span', '', name, el('span', 'small', now))),
       state !== 'blocked' && select,
-      wallet && (on || state !== 'blocked') && el('p', 'small', apart ? `Лимит считается отдельно от «${wallet}».` : `Лимит общий с «${wallet}»: кончится у одного, отдохнут оба.`),
-      wallet && on && el('label', 'permit-row', own, 'Это другая подписка'))
+      wallet && (on || state !== 'blocked') && el('p', 'small', apart ? tr`Лимит считается отдельно от «${wallet}».` : tr`Лимит общий с «${wallet}»: кончится у одного, отдохнут оба.`),
+      wallet && on && el('label', 'permit-row', own, tr('Это другая подписка')))
   }
 
   draw = () => {
-    if (!known) return list.replaceChildren(el('p', 'small', 'Спрашиваю у opencode, это несколько секунд…'))
+    if (!known) return list.replaceChildren(el('p', 'small', tr('Спрашиваю у opencode, это несколько секунд…')))
     const { items, gateway, error } = known.answer
     const held = list.contains(document.activeElement) ? document.activeElement!.id : ''
     const [unseen, rest] = [items.filter(({ state, on }) => state === 'unseen' && !on), items.filter(({ state, on }) => state !== 'unseen' || on)]
-    const again = act('Посмотреть заново', 'back', () => load(true))
+    const again = act(tr('Посмотреть заново'), 'back', () => load(true))
     again.id = 'set-through-again'
     list.replaceChildren(...[
-      error ? el('p', 'small', error) : !rest.length && el('p', 'small', 'В opencode пока никуда не вошли.'),
+      error ? el('p', 'small', error) : !rest.length && el('p', 'small', tr('В opencode пока никуда не вошли.')),
       ...rest.map(row),
-      unseen.length > 0 && form.fold('through-unseen', `Ещё ${unseen.length} без видимого входа`, () => unseen.map(row)),
-      items.some(({ marks }) => Object.keys(marks).length) && el('p', 'small', 'Рядом с моделью оценка за код и цена миллиона токенов, на входе и на выходе: Artificial Analysis, через OpenRouter.'),
-      gateway.length > 0 && el('p', 'small', `Уже работают по ключу, второй раз не нужны: ${gateway.join(', ')}.`),
-      el('p', 'small', 'Нет нужного? Скажите своему агенту «подключи ChatGPT через opencode».'),
+      unseen.length > 0 && form.fold('through-unseen', tr`Ещё ${unseen.length} без видимого входа`, () => unseen.map(row)),
+      items.some(({ marks }) => Object.keys(marks).length) && el('p', 'small', tr('Рядом с моделью оценка за код и цена миллиона токенов, на входе и на выходе: Artificial Analysis, через OpenRouter.')),
+      gateway.length > 0 && el('p', 'small', tr`Уже работают по ключу, второй раз не нужны: ${gateway.join(', ')}.`),
+      el('p', 'small', tr('Нет нужного? Скажите своему агенту «подключи ChatGPT через opencode».')),
       el('p', 'origin', again),
     ].filter(Boolean) as Node[])
     if (held) focusOn(document.getElementById(held))
   }
   draw()
   if (!known || Date.now() - known.at > FRESH) void load()
-  return el('div', 'field', el('p', 'small', 'Подписки ChatGPT, Copilot и Claude, а ещё сервисы из плагинов. Их запускает сам opencode.'), list)
+  return el('div', 'field', el('p', 'small', tr('Подписки ChatGPT, Copilot и Claude, а ещё сервисы из плагинов. Их запускает сам opencode.')), list)
 }

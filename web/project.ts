@@ -1,3 +1,4 @@
+import { tr } from './language.ts'
 import type { Ais, Clone, FoundProject, FoundProjects, Graph, Place } from '../src/types.ts'
 import { KNOBS, whoWorks } from './choice.ts'
 import { plainAi } from './deeds.ts'
@@ -9,7 +10,7 @@ import { isSend, keepDraft, oneOf } from './task.ts'
 // A new project from the graph: where the code is, who works, what to begin with. One panel, everything on it can be seen at once.
 
 type Where = 'found' | 'new' | 'link'
-const WHERE: [Where, string][] = [['found', 'На этом Маке'], ['new', 'Новая папка'], ['link', 'Ссылка на git']]
+const WHERE: [Where, string][] = [['found', tr('На этом Маке')], ['new', tr('Новая папка')], ['link', tr('Ссылка на git')]]
 const SHOWN = 40
 
 /** What is typed stays until the project is made, also when the panel was closed. */
@@ -71,7 +72,7 @@ export function projectForm(host: Host, plan: Plan, { graph, made, done }: Ways)
     return node
   }))
   tabs.role = 'group'
-  tabs.ariaLabel = 'Где код'
+  tabs.ariaLabel = tr('Где код')
 
   function take(place: Place | undefined): void {
     plan.place = place
@@ -81,13 +82,13 @@ export function projectForm(host: Host, plan: Plan, { graph, made, done }: Ways)
     focusOn(node.querySelector<HTMLElement>(matchMedia('(pointer: coarse)').matches ? 'h2' : place ? '#project-task' : '#project-search') ?? node.querySelector<HTMLElement>('h2'))
   }
   const look = (path: string) => host.attempt(async () => take(await host.api(`/api/place?path=${encodeURIComponent(path)}`)))
-  const finder = (around: boolean) => act('Выбрать в Finder', 'quiet', () => host.attempt(async () => {
+  const finder = (around: boolean) => act(tr('Выбрать в Finder'), 'quiet', () => host.attempt(async () => {
     const { path, name, place } = await host.api('/api/pick', 'POST', { around })
     if (around && path) { plan.around = { path, name }; show() } else if (place) take(place)
   }))
 
   function chosen({ name, where }: Place): HTMLElement {
-    return el('div', 'chosen', el('span', '', el('b', '', name), el('span', 'small', where)), button('Другая', 'small-button', () => { plan.clone = undefined; take(undefined) }))
+    return el('div', 'chosen', el('span', '', el('b', '', name), el('span', 'small', where)), button(tr('Другая'), 'small-button', () => { plan.clone = undefined; take(undefined) }))
   }
 
   function list(): HTMLElement {
@@ -95,8 +96,8 @@ export function projectForm(host: Host, plan: Plan, { graph, made, done }: Ways)
     const field = el('input')
     field.id = 'project-search'
     field.type = 'search'
-    field.placeholder = 'Найти проект'
-    field.setAttribute('aria-label', 'Найти проект')
+    field.placeholder = tr('Найти проект')
+    field.setAttribute('aria-label', tr('Найти проект'))
     field.value = plan.word
     const row = ({ path, name, where, at }: FoundProject) => {
       const node = button('', 'person', () => look(path))
@@ -106,8 +107,8 @@ export function projectForm(host: Host, plan: Plan, { graph, made, done }: Ways)
     const draw = () => {
       const words = plan.word.toLowerCase().split(/\s+/).filter(Boolean)
       const all = found?.items.filter(({ name, where }) => words.every(word => `${where}/${name}`.toLowerCase().includes(word))) ?? []
-      rows.replaceChildren(...!found ? [el('li', 'small', failed || 'Ищу проекты на этом Маке…')] : all.length ? all.slice(0, SHOWN).map(row) : [el('li', 'small', words.length ? 'Ничего не нашлось. Выберите папку в Finder' : 'Проектов не нашлось. Выберите папку в Finder')],
-        ...all.length > SHOWN ? [el('li', 'small', `И ещё ${all.length - SHOWN}. Уточните поиск`)] : [])
+      rows.replaceChildren(...!found ? [el('li', 'small', failed || tr('Ищу проекты на этом Маке…'))] : all.length ? all.slice(0, SHOWN).map(row) : [el('li', 'small', words.length ? tr('Ничего не нашлось. Выберите папку в Finder') : tr('Проектов не нашлось. Выберите папку в Finder'))],
+        ...all.length > SHOWN ? [el('li', 'small', tr`И ещё ${all.length - SHOWN}. Уточните поиск`)] : [])
     }
     field.oninput = () => { plan.word = field.value; draw() }
     field.onkeydown = event => { if (event.key === 'Enter') rows.querySelector('button')?.click() }
@@ -138,19 +139,19 @@ export function projectForm(host: Host, plan: Plan, { graph, made, done }: Ways)
         else bar.value = percent
       }
       progress()
-      return [el('div', 'field', el('p', 'label', plan.url), bar, text, el('div', 'actions', act('Отменить', 'quiet', () => host.attempt(() => host.api(`/api/clones/${clone.id}`, 'DELETE')))))]
+      return [el('div', 'field', el('p', 'label', plan.url), bar, text, el('div', 'actions', act(tr('Отменить'), 'quiet', () => host.attempt(() => host.api(`/api/clones/${clone.id}`, 'DELETE')))))]
     }
-    const start = act('Скачать', 'main', () => host.attempt(async () => {
+    const start = act(tr('Скачать'), 'main', () => host.attempt(async () => {
       plan.clone = await host.api('/api/clones', 'POST', { url: plan.url, where: plan.around?.path, gb: plan.gb, ...(plan.folder.trim() && { name: plan.folder }) }).catch(async error => { await rejoin(); throw error })
       show()
       watch()
     }))
     const bounds = () => { start.disabled = !plan.url.trim() || !plan.around }
-    const address = line('project-url', 'Ссылка', plan.url, 'https://github.com/…', text => { plan.url = text; bounds() }, el('p', 'small', 'https или ssh. Вход git берёт тот, что уже есть на этом Маке'))
+    const address = line('project-url', tr('Ссылка'), plan.url, 'https://github.com/…', text => { plan.url = text; bounds() }, el('p', 'small', tr('https или ssh. Вход git берёт тот, что уже есть на этом Маке')))
     address.querySelector('input')!.onkeydown = event => { if (event.key === 'Enter' && !start.disabled) start.click() }
-    const size = line('project-gb', 'Не больше, ГБ', String(plan.gb), '', text => { plan.gb = Number(text.replace(',', '.')) })
+    const size = line('project-gb', tr('Не больше, ГБ'), String(plan.gb), '', text => { plan.gb = Number(text.replace(',', '.')) })
     size.classList.add('short')
-    const node = [address, around('Куда скачать'), size, clone?.error && el('p', 'wrong', clone.error), el('div', 'actions', start)]
+    const node = [address, around(tr('Куда скачать')), size, clone?.error && el('p', 'wrong', clone.error), el('div', 'actions', start)]
     bounds()
     return node
   }
@@ -177,7 +178,7 @@ export function projectForm(host: Host, plan: Plan, { graph, made, done }: Ways)
       } catch (error) {
         plan.clone = { id, url: plan.url, state: 'failed', stage: '', error: (error as Error).message }
       }
-      if (plan.clone!.state === 'done' && plan.place) host.say(`«${plan.clone!.place!.name}» скачан и лежит в ${plan.clone!.place!.where}`)
+      if (plan.clone!.state === 'done' && plan.place) host.say(tr`«${plan.clone!.place!.name}» скачан и лежит в ${plan.clone!.place!.where}`)
       else if (plan.clone!.state === 'done') take(plan.clone!.place)
       else if (plan.clone!.state === 'failed') show()
       else progress?.()
@@ -197,9 +198,9 @@ export function projectForm(host: Host, plan: Plan, { graph, made, done }: Ways)
       const answer: Ais = await host.api(`/api/ais${query && `?${query}`}`)
       if (query !== asked) return
       if (!plan.choice) press(answer.choice)
-      who.replaceChildren(answer.closed ? el('p', 'small', 'Кто возьмётся, станет видно, когда вы откроете проект.') : whoWorks(answer))
+      who.replaceChildren(answer.closed ? el('p', 'small', tr('Кто возьмётся, станет видно, когда вы откроете проект.')) : whoWorks(answer))
     } catch (error) {
-      if (query === asked) who.replaceChildren(el('p', 'small', `Не получилось узнать, кто свободен: ${(error as Error).message}`))
+      if (query === asked) who.replaceChildren(el('p', 'small', tr`Не получилось узнать, кто свободен: ${(error as Error).message}`))
     }
   }
   let press = (_: Ais['choice']) => {}
@@ -207,17 +208,17 @@ export function projectForm(host: Host, plan: Plan, { graph, made, done }: Ways)
   function workers(): Child[] {
     const chosen = only()
     if (chosen.length) {
-      return [el('div', 'field', el('p', 'label', 'Кто работает'), el('p', '', `Только ${chosen.join(', ')}`),
-        el('p', 'small', chosen.length > 1 ? 'Работу берёт первый свободный по порядку, других baton сюда не позовёт.' : 'Других baton сюда не позовёт, даже если он устанет.'),
-        button('Разрешить всех', 'small-button', () => { plan.only = []; asked = undefined; show() }))]
+      return [el('div', 'field', el('p', 'label', tr('Кто работает')), el('p', '', tr`Только ${chosen.join(', ')}`),
+        el('p', 'small', chosen.length > 1 ? tr('Работу берёт первый свободный по порядку, других baton сюда не позовёт.') : tr('Других baton сюда не позовёт, даже если он устанет.')),
+        button(tr('Разрешить всех'), 'small-button', () => { plan.only = []; asked = undefined; show() }))]
     }
-    const knobs = oneOf('project-choice', 'Как подбирать ИИ', plan.choice ?? 'wise', (Object.keys(KNOBS) as Ais['choice'][]).map(value => ({ value, text: KNOBS[value][0], about: KNOBS[value][1] })), value => { plan.choice = value; void preview() })
+    const knobs = oneOf('project-choice', tr('Как подбирать ИИ'), plan.choice ?? 'wise', (Object.keys(KNOBS) as Ais['choice'][]).map(value => ({ value, text: KNOBS[value][0], about: KNOBS[value][1] })), value => { plan.choice = value; void preview() })
     press = value => {
       for (const node of knobs.querySelectorAll('.pick')) node.setAttribute('aria-pressed', String(node.id === `project-choice-${value}`))
       knobs.querySelector('.small')!.textContent = KNOBS[value][1]
     }
-    knobs.prepend(el('p', 'label', 'Кто работает'))
-    if (!who.childNodes.length) who.append(el('p', 'small', 'Смотрю, кто свободен…'))
+    knobs.prepend(el('p', 'label', tr('Кто работает')))
+    if (!who.childNodes.length) who.append(el('p', 'small', tr('Смотрю, кто свободен…')))
     void preview()
     return [knobs, who]
   }
@@ -226,8 +227,8 @@ export function projectForm(host: Host, plan: Plan, { graph, made, done }: Ways)
     const { place } = plan
     if (!place) return undefined
     const usual = place.check ?? place.checks[0] ?? ''
-    const box = line('project-check', 'Проверка', plan.check ?? usual, 'Команда, например npm test', text => { plan.check = text },
-      el('p', 'small', usual ? 'Нашлась в проекте. Запускается на вашем Маке, когда работа сдана' : 'В проекте такой команды не нашлось. Можно оставить пустым: ведущий попробует подобрать её сам'))
+    const box = line('project-check', tr('Проверка'), plan.check ?? usual, tr('Команда, например npm test'), text => { plan.check = text },
+      el('p', 'small', usual ? tr('Нашлась в проекте. Запускается на вашем Маке, когда работа сдана') : tr('В проекте такой команды не нашлось. Можно оставить пустым: ведущий попробует подобрать её сам')))
     const others = place.checks.filter(command => command !== usual)
     if (others.length) box.append(el('div', 'choice', ...[usual, ...others].map(command => button(command, 'pick', () => { plan.check = box.querySelector('input')!.value = command }))))
     return box
@@ -244,7 +245,7 @@ export function projectForm(host: Host, plan: Plan, { graph, made, done }: Ways)
       node.setAttribute('aria-pressed', String(plan.links.has(id)))
       return node
     })
-    const box = el('details', '', el('summary', '', 'Связать с другими командами'), el('p', 'small', 'Они будут знать, что делают друг у друга. Запреты одной начнут действовать и в другой.'), el('div', 'choice', ...picks))
+    const box = el('details', '', el('summary', '', tr('Связать с другими командами')), el('p', 'small', tr('Они будут знать, что делают друг у друга. Запреты одной начнут действовать и в другой.')), el('div', 'choice', ...picks))
     box.open = plan.links.size > 0
     return box
   }
@@ -266,10 +267,10 @@ export function projectForm(host: Host, plan: Plan, { graph, made, done }: Ways)
       if (text) {
         const keep = () => keepDraft(crew!, { text })
         if (answer.locked) keep()
-        else await host.api('/api/tasks', 'POST', { crew, prompt: text }).catch(error => { keep(); wrong.push(`задача не отправилась (${error.message}), её текст ждёт в панели команды`) })
+        else await host.api('/api/tasks', 'POST', { crew, prompt: text }).catch(error => { keep(); wrong.push(tr`задача не отправилась (${error.message}), её текст ждёт в панели команды`) })
       }
-      for (const other of plan.links) await host.api('/api/links', 'POST', { from: crew, to: other }).catch(error => wrong.push(`не связал с «${graph().crews.find(({ id }) => id === other)?.name ?? other}»: ${error.message}`))
-      const said = wrong.length ? `Команда есть, но ${wrong.join('; ')}` : answer.locked ? `Команда создана и закрыта. Отметьте, кому можно отдавать код${text ? ', и отправьте задачу' : ''}` : text ? 'Команда создана и взялась за задачу' : 'Команда создана'
+      for (const other of plan.links) await host.api('/api/links', 'POST', { from: crew, to: other }).catch(error => wrong.push(tr`не связал с «${graph().crews.find(({ id }) => id === other)?.name ?? other}»: ${error.message}`))
+      const said = wrong.length ? tr`Команда есть, но ${wrong.join('; ')}` : answer.locked ? tr`Команда создана и закрыта. Отметьте, кому можно отдавать код${text ? tr(', и отправьте задачу') : ''}` : text ? tr('Команда создана и взялась за задачу') : tr('Команда создана')
       return { message: [said, answer.mates].filter(Boolean).join('. ') }
     })
     if (crew) done(crew)
@@ -282,43 +283,43 @@ export function projectForm(host: Host, plan: Plan, { graph, made, done }: Ways)
     const { place, where } = plan
     source.replaceChildren(...[
       place ? chosen(place) : tabs,
-      ...place ? [] : where === 'found' ? [list()] : where === 'link' ? link() : [line('project-folder', 'Имя папки', plan.folder, 'Например: shop', text => { plan.folder = text; bounds() }), around('Где её создать')],
+      ...place ? [] : where === 'found' ? [list()] : where === 'link' ? link() : [line('project-folder', tr('Имя папки'), plan.folder, tr('Например: shop'), text => { plan.folder = text; bounds() }), around(tr('Где её создать'))],
     ].filter(Boolean) as Node[])
     const ready = place !== undefined || where === 'new'
     rest.hidden = !ready
     if (!ready) return void rest.replaceChildren()
 
-    const task = el('textarea'), label = el('label', '', 'Первая задача')
+    const task = el('textarea'), label = el('label', '', tr('Первая задача'))
     task.id = label.htmlFor = 'project-task'
     task.rows = 3
-    task.placeholder = 'Можно оставить пустым и дать её потом'
+    task.placeholder = tr('Можно оставить пустым и дать её потом')
     task.value = plan.task
-    const go = act('Создать', 'main', create)
+    const go = act(tr('Создать'), 'main', create)
     go.id = 'project-go'
     const bounds = () => {
-      go.textContent = plan.task.trim() && !place?.closed ? 'Создать и начать' : 'Создать'
+      go.textContent = plan.task.trim() && !place?.closed ? tr('Создать и начать') : tr('Создать')
       go.disabled = place ? Boolean(place.refused) : !plan.folder.trim() || !plan.around
     }
     task.oninput = () => { plan.task = task.value; bounds() }
     task.onkeydown = event => { if (isSend(event) && !go.disabled) { event.preventDefault(); go.click() } }
     rest.replaceChildren(...[
-      place?.refused ? el('p', 'wrong', 'Компания просит не давать этот репозиторий агентам, поэтому команду здесь не создать.')
-        : place?.closed && el('p', 'wrong', 'Это рабочий проект. Команда появится закрытой: никто не начнёт, пока вы не отметите, кому можно отдавать код.'),
-      place?.inside?.length && el('p', 'wrong', `Внутри этой папки ${place.inside.length > 1 ? 'лежат рабочие проекты' : 'лежит рабочий проект'} ${place.inside.map(name => `«${name}»`).join(', ')}. Команда увидит и ${place.inside.length > 1 ? 'их' : 'его'} код. Лучше выбрать папку одного проекта.`),
-      place && place.crews.length > 0 && el('p', 'small', `В этой папке уже есть ${place.crews.length > 1 ? 'команды' : 'команда'} ${place.crews.map(name => `«${name}»`).join(', ')}. Новую назовите иначе.`),
+      place?.refused ? el('p', 'wrong', tr('Компания просит не давать этот репозиторий агентам, поэтому команду здесь не создать.'))
+        : place?.closed && el('p', 'wrong', tr('Это рабочий проект. Команда появится закрытой: никто не начнёт, пока вы не отметите, кому можно отдавать код.')),
+      place?.inside?.length && el('p', 'wrong', tr`Внутри этой папки ${place.inside.length > 1 ? tr('лежат рабочие проекты') : tr('лежит рабочий проект')} ${place.inside.map(name => `«${name}»`).join(', ')}. Команда увидит и ${place.inside.length > 1 ? tr('их') : tr('его')} код. Лучше выбрать папку одного проекта.`),
+      place && place.crews.length > 0 && el('p', 'small', tr`В этой папке уже есть ${place.crews.length > 1 ? tr('команды') : tr('команда')} ${place.crews.map(name => `«${name}»`).join(', ')}. Новую назовите иначе.`),
       ...place?.refused ? [] : [
-        place && line('project-name', 'Имя на графе', plan.name ?? place.name, place.name, text => { plan.name = text }),
+        place && line('project-name', tr('Имя на графе'), plan.name ?? place.name, place.name, text => { plan.name = text }),
         el('div', 'field', label, task), ...workers(), checks(), links(), el('div', 'actions decision', go),
       ],
     ].filter(Boolean) as Node[])
     bounds()
   }
 
-  node.append(el('section', 'intro', el('h2', '', 'Новый проект')), source, rest)
+  node.append(el('section', 'intro', el('h2', '', tr('Новый проект'))), source, rest)
   show()
   watch()
   void rejoin()
-  void host.api('/api/projects').then((answer: FoundProjects) => { found = answer }, error => { failed = `Не получилось найти: ${error.message}` }).then(() => {
+  void host.api('/api/projects').then((answer: FoundProjects) => { found = answer }, error => { failed = tr`Не получилось найти: ${error.message}` }).then(() => {
     // Only the part that waited for the list: a text being typed stays.
     if (plan.place || (plan.where === 'link' && plan.clone?.state === 'running')) return
     const held = document.activeElement?.id, word = document.activeElement as HTMLInputElement | null

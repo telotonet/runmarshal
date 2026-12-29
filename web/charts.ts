@@ -1,19 +1,20 @@
+import { english, tr } from './language.ts'
 import type { Chart, ChartRow } from '../src/charts.ts'
 import type { Graph, GraphCrew } from '../src/types.ts'
 import { button, el, sure } from './parts.ts'
 
 type Kind = Chart['kind']
-const names: Record<Kind, string> = { bar: 'Столбцы', line: 'Линия', flow: 'Связи' }
-const number = new Intl.NumberFormat('ru', { maximumSignificantDigits: 8 })
+const names: Record<Kind, string> = { bar: tr('Столбцы'), line: tr('Линия'), flow: tr('Связи') }
+const number = new Intl.NumberFormat(english ? 'en-GB' : 'ru', { maximumSignificantDigits: 8 })
 const short = (s: string, n: number) => s.length <= n ? s : s.slice(0, n - 1) + '…'
 const fail = (why: string): never => { throw new Error(why) }
 
 // The first column holds labels. Tab-separated rows round-trip even when names contain commas.
 export function parseRows(kind: Kind, raw: string): ChartRow[] {
   const lines = raw.split(/\r?\n/).filter(s => s.trim())
-  if (!lines.length) return fail('Добавьте данные для предпросмотра')
+  if (!lines.length) return fail(tr('Добавьте данные для предпросмотра'))
   const limit = kind === 'flow' ? 16 : 40
-  if (lines.length > limit) return fail('Максимум строк — ' + limit)
+  if (lines.length > limit) return fail(tr('Максимум строк — ') + limit)
   const rows = lines.map((s, i): ChartRow => {
     if (kind === 'flow') {
       const [label, ...to] = s.includes('\t') ? s.split('\t') : s.split(/->|→|;/)
@@ -21,15 +22,15 @@ export function parseRows(kind: Kind, raw: string): ChartRow[] {
     }
     const match = /^(.+?)[\s;=]+([-+]?(?:\d+[.,]?\d*|[.,]\d+)(?:e[-+]?\d+)?)$/i.exec(s.trim())
     const value = Number(match?.[2].replace(',', '.'))
-    if (!match || !Number.isFinite(value)) return fail(`В строке ${i + 1} нужны подпись и число`)
+    if (!match || !Number.isFinite(value)) return fail(tr`В строке ${i + 1} нужны подпись и число`)
     return { label: match[1].trim(), value }
   })
   if (kind === 'flow') {
     const labels = new Set(rows.map(r => r.label))
-    if (labels.size !== rows.length || labels.has('')) return fail('Дайте каждому блоку своё имя')
+    if (labels.size !== rows.length || labels.has('')) return fail(tr('Дайте каждому блоку своё имя'))
     for (const row of rows) for (const target of row.to!) {
-      if (!labels.has(target)) return fail(`Добавьте блок «${short(target, 44)}» отдельной строкой`)
-      if (target === row.label) return fail('Проведите стрелку к другому блоку')
+      if (!labels.has(target)) return fail(tr`Добавьте блок «${short(target, 44)}» отдельной строкой`)
+      if (target === row.label) return fail(tr('Проведите стрелку к другому блоку'))
     }
   }
   return rows
@@ -111,11 +112,11 @@ function loadOf(crews: GraphCrew[]) {
     const helpers = c.members.flatMap(m => m.helpers ?? []).filter(h => h.state === 'working').length
     return { c, values: [agents, helpers, c.queued, c.inbox.length], work: agents + helpers + c.queued + c.inbox.length }
   }).sort((a, b) => b.work - a.work)
-  const totals = ['Агенты в работе', 'Помощники', 'В очереди', 'Ждут решения'].map((name, i) =>
+  const totals = [tr('Агенты в работе'), tr('Помощники'), tr('В очереди'), tr('Ждут решения')].map((name, i) =>
     el('div', '', el('strong', '', String(all.reduce((sum, item) => sum + item.values[i], 0))), name))
   const max = Math.max(...all.map(i => i.work), 1)
   const bars = all.filter(item => item.work).map(({ c, values }) => {
-    const title = values.map((n, i) => ['Агенты', 'Помощники', 'В очереди', 'Ждут решения'][i] + ' ' + n).join(' · ')
+    const title = values.map((n, i) => [tr('Агенты'), tr('Помощники'), tr('В очереди'), tr('Ждут решения')][i] + ' ' + n).join(' · ')
     const line = el('div', 'chart-load-row', el('span', '', c.name), el('div', '', ...values.map(n => {
       const part = el('i')
       part.style.width = n / max * 100 + '%'
@@ -129,17 +130,17 @@ function loadOf(crews: GraphCrew[]) {
 
 export function mountCharts(api: (path: string, method?: string, body?: unknown) => Promise<any>, graph: () => Graph | undefined) {
   const box = el('dialog', 'charts')
-  box.ariaLabel = 'Диаграммы'
+  box.ariaLabel = tr('Диаграммы')
   const close = button('×', 'chart-close', () => box.close())
-  close.ariaLabel = 'Закрыть'
+  close.ariaLabel = tr('Закрыть')
   const picker = el('select')
-  picker.ariaLabel = 'Команда'
-  const add = button('+ Диаграмма', 'main', () => edit())
+  picker.ariaLabel = tr('Команда')
+  const add = button(tr('+ Диаграмма'), 'main', () => edit())
   const live = el('div'), cards = el('div', 'chart-cards'), form = el('form', 'chart-editor'), warning = el('p', 'chart-warning')
   warning.role = 'alert'
   form.hidden = true
   const body = el('div', 'chart-body', warning, form, live, cards)
-  box.append(el('div', 'chart-head', el('h2', '', 'Диаграммы'), picker, add, close), body)
+  box.append(el('div', 'chart-head', el('h2', '', tr('Диаграммы')), picker, add, close), body)
   document.body.append(box)
   let data: Chart[] = [], last = '', version = 0
   const teams = () => (graph()?.crews ?? []).filter(c => !c.locked)
@@ -147,7 +148,7 @@ export function mountCharts(api: (path: string, method?: string, body?: unknown)
 
   function draw() {
     const crews = teams(), selected = picker.value
-    const options = [['', 'Все команды'], ...crews.map(c => [c.id, c.name])]
+    const options = [['', tr('Все команды')], ...crews.map(c => [c.id, c.name])]
     if (JSON.stringify(options) !== last) {
       last = JSON.stringify(options)
       picker.replaceChildren(...options.map(([id, name]) => new Option(name, id)))
@@ -162,48 +163,48 @@ export function mountCharts(api: (path: string, method?: string, body?: unknown)
     cards.dataset.key = key
     cards.replaceChildren(...visible.map(item => {
       const team = shown.find(c => c.id === item.crew)!
-      const time = new Date(item.updatedAt).toLocaleString('ru', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-      const del = sure('Удалить', 'Точно удалить?', async () => {
+      const time = new Date(item.updatedAt).toLocaleString(english ? 'en-GB' : 'ru', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+      const del = sure(tr('Удалить'), tr('Точно удалить?'), async () => {
         try {
           await api('/api/charts/' + encodeURIComponent(item.id), 'DELETE')
           data = data.filter(c => c.id !== item.id)
           draw()
         } catch (e) { message(e) }
       })
-      const note = el('details', '', el('summary', '', 'Данные'), ...item.rows.map(r => el('p', '', r.label, ' · ', r.value !== undefined ? String(r.value) : r.to?.join(', ') || 'Конец')))
+      const note = el('details', '', el('summary', '', tr('Данные')), ...item.rows.map(r => el('p', '', r.label, ' · ', r.value !== undefined ? String(r.value) : r.to?.join(', ') || tr('Конец'))))
       return el('article', '', el('small', '', team.name + ' · ' + time), el('h3', '', item.title + (item.unit ? ', ' + item.unit : '')),
         plot(item.kind, item.rows), item.note && el('p', '', item.note), note,
-        el('div', 'chart-actions', button('Изменить', 'quiet', () => edit(item)), del))
+        el('div', 'chart-actions', button(tr('Изменить'), 'quiet', () => edit(item)), del))
     }))
-    if (!visible.length) cards.append(el('p', 'chart-empty', crews.length ? 'Попросите агента построить диаграмму или вставьте данные из таблицы.' : 'Сначала добавьте команду или откройте доступ к проекту.'))
+    if (!visible.length) cards.append(el('p', 'chart-empty', crews.length ? tr('Попросите агента построить диаграмму или вставьте данные из таблицы.') : tr('Сначала добавьте команду или откройте доступ к проекту.')))
   }
   picker.onchange = draw
 
   function edit(item?: Chart) {
     const crew = el('select'), kind = el('select'), title = el('input'), unit = el('input'), note = el('input'), rows = el('textarea')
-    crew.ariaLabel = 'Команда диаграммы'
-    kind.ariaLabel = 'Вид диаграммы'
+    crew.ariaLabel = tr('Команда диаграммы')
+    kind.ariaLabel = tr('Вид диаграммы')
     crew.append(...teams().map(c => new Option(c.name, c.id)))
     if (item || picker.value) crew.value = item?.crew ?? picker.value
     crew.disabled = Boolean(item)
     kind.append(...Object.entries(names).map(([v, n]) => new Option(n, v)))
     kind.value = item?.kind ?? 'bar'
-    title.placeholder = title.ariaLabel = 'Название'
+    title.placeholder = title.ariaLabel = tr('Название')
     title.value = item?.title ?? ''
     title.required = true
-    unit.placeholder = unit.ariaLabel = 'Единицы'
+    unit.placeholder = unit.ariaLabel = tr('Единицы')
     unit.value = item?.unit ?? ''
-    note.placeholder = note.ariaLabel = 'Пояснение или источник данных'
+    note.placeholder = note.ariaLabel = tr('Пояснение или источник данных')
     note.value = item?.note ?? ''
-    rows.ariaLabel = 'Данные'
+    rows.ariaLabel = tr('Данные')
     rows.rows = 6
     rows.value = item?.rows.map(r => [r.label, ...(r.to ?? [r.value])].join('\t')).join('\n') ?? ''
-    const tip = el('p'), preview = el('div', 'chart-preview'), save = el('button', 'main', 'Сохранить')
+    const tip = el('p'), preview = el('div', 'chart-preview'), save = el('button', 'main', tr('Сохранить'))
     const update = () => {
       const flow = kind.value === 'flow'
       unit.hidden = flow
-      tip.textContent = flow ? 'По блоку на строку. После стрелки укажите следующие блоки.' : 'Вставьте два столбца из таблицы или напишите подпись и число на каждой строке.'
-      rows.placeholder = flow ? 'План → Код, Тесты\nКод → Релиз\nТесты → Релиз\nРелиз' : 'Январь  12\nФевраль  18\nМарт  24'
+      tip.textContent = flow ? tr('По блоку на строку. После стрелки укажите следующие блоки.') : tr('Вставьте два столбца из таблицы или напишите подпись и число на каждой строке.')
+      rows.placeholder = flow ? tr('План → Код, Тесты\nКод → Релиз\nТесты → Релиз\nРелиз') : tr('Январь  12\nФевраль  18\nМарт  24')
       try {
         preview.replaceChildren(plot(kind.value as Kind, parseRows(kind.value as Kind, rows.value)))
         save.disabled = false
@@ -215,7 +216,7 @@ export function mountCharts(api: (path: string, method?: string, body?: unknown)
     rows.oninput = kind.onchange = update
     const finish = () => { form.hidden = true; live.hidden = cards.hidden = add.hidden = picker.hidden = false; form.replaceChildren() }
     const fields = el('div', 'chart-fields', crew, kind, title, unit, tip, rows, note)
-    form.replaceChildren(fields, preview, el('div', 'chart-actions', button('Отмена', 'quiet', finish), save))
+    form.replaceChildren(fields, preview, el('div', 'chart-actions', button(tr('Отмена'), 'quiet', finish), save))
     form.onsubmit = async event => {
       event.preventDefault()
       if (save.disabled) return
@@ -224,7 +225,7 @@ export function mountCharts(api: (path: string, method?: string, body?: unknown)
       try {
         const { chart } = await api('/api/charts', 'POST', { id: item?.id, updatedAt: item?.updatedAt, crew: crew.value, title: title.value,
           kind: kind.value, rows: parseRows(kind.value as Kind, rows.value), note: note.value, unit: unit.value })
-        if (!chart) throw new Error('Служба не поддерживает сохранение диаграмм')
+        if (!chart) throw new Error(tr('Служба не поддерживает сохранение диаграмм'))
         version++
         data = [chart, ...data.filter(c => c.id !== chart.id)]
         if (picker.value) picker.value = chart.crew

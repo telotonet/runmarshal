@@ -1,3 +1,4 @@
+import { tr } from './language.ts'
 import type { GoalFinding, GoalHandoverPart, GoalPartView, GoalView } from '../src/goal.ts'
 import type { Graph, Handover, NodeState, Stop, TaskState } from '../src/types.ts'
 import { factList, fileList, lostList, plainFacts } from './accept.ts'
@@ -13,22 +14,22 @@ export { activeGoal, activeGoals, GOAL_NAME, goalCrewIds, goalLinkIds, goalOfPar
 // With "+" and the ids of the crews: a new common thing; with its id: the common thing itself.
 export const GOAL = 'goal:'
 export const GOAL_WHY = {
-  few: 'Выберите хотя бы две команды',
-  many: 'В одно дело можно объединить не больше четырёх команд',
-  onlyCrews: 'Для общего дела выберите только команды',
-  work: (name: string) => `Команда «${name}» из рабочего проекта. Общее дело для рабочих проектов недоступно`,
-  apart: (a: string, b: string) => `Команды «${a}» и «${b}» не связаны. Сначала свяжите их`,
+  few: tr('Выберите хотя бы две команды'),
+  many: tr('В одно дело можно объединить не больше четырёх команд'),
+  onlyCrews: tr('Для общего дела выберите только команды'),
+  work: (name: string) => tr`Команда «${name}» из рабочего проекта. Общее дело для рабочих проектов недоступно`,
+  apart: (a: string, b: string) => tr`Команды «${a}» и «${b}» не связаны. Сначала свяжите их`,
 } as const
 
 const NODE_WORD: Record<NodeState, string> = {
-  idle: 'Остановлено', next: 'Ждёт очереди', working: 'В работе', checking: 'Проверяется',
-  waiting: 'Пауза', you: 'Ждёт вас', failed: 'Не получилось', done: 'Готово',
+  idle: tr('Остановлено'), next: tr('Ждёт очереди'), working: tr('В работе'), checking: tr('Проверяется'),
+  waiting: tr('Пауза'), you: tr('Ждёт вас'), failed: tr('Не получилось'), done: tr('Готово'),
 }
 const NODE: Record<TaskState, NodeState> = { queued: 'next', running: 'working', waiting: 'waiting', done: 'done', failed: 'failed', stopped: 'idle' }
 const nodeOf = ({ state, asks }: { state: TaskState, asks?: 'answer' }): NodeState => asks ? 'you' : NODE[state]
 
 /** What the owner opens the panel of a goal for right now. */
-export const goalPress = ({ asks, agreement }: GoalView): string => asks ? 'Ответить' : agreement ? 'Договорённость' : 'Открыть'
+export const goalPress = ({ asks, agreement }: GoalView): string => asks ? tr('Ответить') : agreement ? tr('Договорённость') : tr('Открыть')
 /** He has to do something, or it does not go on. */
 const waitsOwner = (graph: Graph, { id }: GoalView): boolean => graph.attention.some(({ goal }) => goal === id)
 
@@ -57,7 +58,7 @@ export function goalAvailability(graph: Graph, crews: string[], ais: string[] = 
 }
 
 const errorText = (error: unknown): string =>
-  error instanceof TypeError ? 'Нет связи, попробуйте чуть позже' : (error as Error)?.message || 'Не получилось, попробуйте ещё раз'
+  error instanceof TypeError ? tr('Нет связи, попробуйте чуть позже') : (error as Error)?.message || tr('Не получилось, попробуйте ещё раз')
 
 export interface GoalForm {
   node: HTMLElement
@@ -69,12 +70,12 @@ export function goalForm(host: Host, crews: string[], made: (id: string) => Prom
   const ids = [...new Set(crews)]
   const node = el('section', 'goal goal-form')
   const names = el('p', 'goal-crews')
-  const label = el('label', '', 'Что сделать вместе')
+  const label = el('label', '', tr('Что сделать вместе'))
   label.htmlFor = 'goal-text'
   const field = el('textarea')
   field.id = 'goal-text'
   field.rows = 4
-  field.placeholder = 'Например: скидка видна и в магазине, и в сообщении бота'
+  field.placeholder = tr('Например: скидка видна и в магазине, и в сообщении бота')
   const draft = `goal:${ids.join(',')}`
   field.value = host.drafts.get(draft) ?? ''
   const why = el('p', 'goal-why')
@@ -85,7 +86,7 @@ export function goalForm(host: Host, crews: string[], made: (id: string) => Prom
   error.role = 'alert'
   error.setAttribute('aria-live', 'assertive')
   error.hidden = true
-  const send = button('Начать общее дело', 'main', () => { void submit() })
+  const send = button(tr('Начать общее дело'), 'main', () => { void submit() })
   send.id = 'goal-create'
   async function submit(): Promise<void> {
     if (send.disabled) return
@@ -114,7 +115,7 @@ export function goalForm(host: Host, crews: string[], made: (id: string) => Prom
       send.click()
     }
   }
-  node.append(el('h2', '', 'Общее дело'), names, el('div', 'field', label, field), why, error, el('div', 'actions', send))
+  node.append(el('h2', '', tr('Общее дело')), names, el('div', 'field', label, field), why, error, el('div', 'actions', send))
 
   let graph: Graph | undefined
   function bounds(): void {
@@ -178,7 +179,7 @@ const waitStop = (part: GoalPartView): Stop | undefined => {
 export function mountGoal(node: HTMLElement, options: GoalRouteOptions): GoalRoute {
   const route = el('section', 'goal-route')
   route.id = 'goal-route'
-  route.ariaLabel = 'Общее дело'
+  route.ariaLabel = tr('Общее дело')
   node.insertBefore(route, node.querySelector('.others'))
   let drawn = ''
 
@@ -191,7 +192,7 @@ export function mountGoal(node: HTMLElement, options: GoalRouteOptions): GoalRou
     const words = stop.line ?? NODE_WORD[stop.state]
     item.append(mark(stop.state, String(stop.n)), el('span', 'goal-step-title', stop.title))
     if (current && words) item.append(el('small', 'goal-step-line', words))
-    item.setAttribute('aria-label', [`Шаг ${stop.n}`, stop.title, words && capital(words)].filter(Boolean).join('. '))
+    item.setAttribute('aria-label', [tr`Шаг ${stop.n}`, stop.title, words && capital(words)].filter(Boolean).join('. '))
     if (current) item.setAttribute('aria-current', 'step')
     else if (words) item.title = `${stop.title}. ${capital(words)}`
     return item
@@ -204,14 +205,14 @@ export function mountGoal(node: HTMLElement, options: GoalRouteOptions): GoalRou
     titleNode.title = name
     item.append(titleNode)
     if (!part) {
-      item.append(el('p', 'goal-track-empty', 'Ждёт договорённости'))
+      item.append(el('p', 'goal-track-empty', tr('Ждёт договорённости')))
       return item
     }
     const stops = part.stops ?? [], state = nodeOf(part)
     item.dataset.state = state
     // What is over takes one line, the place is for those who work.
     if (state === 'done') titleNode.prepend(mark(state), ' ')
-    else if (!stops.length) item.append(el('p', 'goal-track-empty', part.task ? 'План ещё пишется' : part.line ?? NODE_WORD[state]))
+    else if (!stops.length) item.append(el('p', 'goal-track-empty', part.task ? tr('План ещё пишется') : part.line ?? NODE_WORD[state]))
     else {
       const now = waitStop(part)
       item.append(el('ol', 'goal-stops', ...stops.map(stop => stopNode(stop, stop === now))))
@@ -222,14 +223,14 @@ export function mountGoal(node: HTMLElement, options: GoalRouteOptions): GoalRou
   }
 
   function jointRow({ joint, error }: GoalView): HTMLElement {
-    const found = joint?.findings?.length ?? 0, count = found && plural(found, 'замечание', 'замечания', 'замечаний'), outcome = joint?.outcome
+    const found = joint?.findings?.length ?? 0, count = found && plural(found, tr('замечание'), tr('замечания'), tr('замечаний')), outcome = joint?.outcome
     const passed = outcome === 'passed' || outcome === 'partly', failed = outcome === 'failed' || (found > 0 && error !== undefined)
     const state = passed ? 'done' : failed ? 'failed' : !joint || found ? 'next' : NODE[joint.state]
-    const circle = joint && joint.round > 1 ? `, круг ${joint.round}` : ''
-    const words = passed ? [`Прошла${circle}`, outcome === 'partly' && 'не всё удалось проверить', count].filter(Boolean).join(', ')
-      : count ? `${count}${circle}, ${failed ? 'дальше решаете вы' : 'команды исправляют'}`
-      : failed ? `Не прошла${circle}` : !joint ? 'После всех частей' : state === 'done' ? `Закончена${circle}` : `${joint.line ?? NODE_WORD[state]}${circle}`
-    const row = el('p', 'goal-joint', mark(state), el('b', '', 'Общая проверка'), el('span', 'goal-joint-line', words))
+    const circle = joint && joint.round > 1 ? tr`, круг ${joint.round}` : ''
+    const words = passed ? [tr`Прошла${circle}`, outcome === 'partly' && tr('не всё удалось проверить'), count].filter(Boolean).join(', ')
+      : count ? `${count}${circle}, ${failed ? tr('дальше решаете вы') : tr('команды исправляют')}`
+      : failed ? tr`Не прошла${circle}` : !joint ? tr('После всех частей') : state === 'done' ? tr`Закончена${circle}` : `${joint.line ?? NODE_WORD[state]}${circle}`
+    const row = el('p', 'goal-joint', mark(state), el('b', '', tr('Общая проверка')), el('span', 'goal-joint-line', words))
     row.dataset.state = state
     return row
   }
@@ -238,10 +239,10 @@ export function mountGoal(node: HTMLElement, options: GoalRouteOptions): GoalRou
     const title = el('p', 'goal-route-text', goal.text)
     title.id = 'goal-route-text'
     title.title = goal.text
-    title.setAttribute('aria-label', `Общее дело: ${goal.text}`)
+    title.setAttribute('aria-label', tr`Общее дело: ${goal.text}`)
     const open = button(goalPress(goal), 'quiet goal-route-button', () => options.onAgreement(goal.id))
     open.id = 'goal-agreement-open'
-    open.setAttribute('aria-label', `${goalPress(goal)}. Общее дело: ${goal.text}`)
+    open.setAttribute('aria-label', tr`${goalPress(goal)}. Общее дело: ${goal.text}`)
 
     // What the tracks do not say: the agreement is being written, or the whole thing stands.
     const why = goal.asks || goal.error || goal.accept?.error || goal.phase === 'agree' || (goal.phase !== 'accept' && goal.parts.some(({ state }) => state === 'failed' || state === 'stopped'))
@@ -249,13 +250,13 @@ export function mountGoal(node: HTMLElement, options: GoalRouteOptions): GoalRou
     if (line) line.dataset.state = goal.asks ? 'you' : goal.error || goal.accept?.error ? 'failed' : goal.state === 'waiting' ? 'waiting' : 'working'
 
     const ready = Boolean(goal.accept?.ready), acceptState: NodeState = ready ? 'you' : 'next'
-    const words = ready ? goal.accept?.error ? 'Не прошла, можно повторить' : 'Ждёт вас' : 'После общей проверки'
-    const accept = button('Приёмка', 'quiet goal-route-button', () => options.onAccept(goal.id))
+    const words = ready ? goal.accept?.error ? tr('Не прошла, можно повторить') : tr('Ждёт вас') : tr('После общей проверки')
+    const accept = button(tr('Приёмка'), 'quiet goal-route-button', () => options.onAccept(goal.id))
     accept.id = 'goal-accept-open'
     accept.disabled = !ready
     accept.title = ready ? '' : words
-    accept.setAttribute('aria-label', ready ? `Приёмка общего дела: ${goal.text}` : `Приёмка недоступна: ${words}`)
-    const acceptRow = el('p', 'goal-accept-row', mark(acceptState), el('b', '', 'Общая приёмка'), el('span', 'goal-accept-line', words), accept)
+    accept.setAttribute('aria-label', ready ? tr`Приёмка общего дела: ${goal.text}` : tr`Приёмка недоступна: ${words}`)
+    const acceptRow = el('p', 'goal-accept-row', mark(acceptState), el('b', '', tr('Общая приёмка')), el('span', 'goal-accept-line', words), accept)
     acceptRow.dataset.state = acceptState
 
     const others = othersOf(graph, goal)
@@ -264,7 +265,7 @@ export function mountGoal(node: HTMLElement, options: GoalRouteOptions): GoalRou
       el('ul', 'goal-tracks', ...goal.crews.map(crewId => track(goal, graph, crewId))),
       el('div', 'goal-route-foot', jointRow(goal), acceptRow),
       others.length > 0 && el('p', 'goal-others', ...others.map(other => {
-        const press = button(`${waitsOwner(graph, other) ? 'Ещё ждёт вас' : 'Ещё общее дело'}: ${other.text}`, 'goal-other', () => options.onGoal(other.id))
+        const press = button(`${waitsOwner(graph, other) ? tr('Ещё ждёт вас') : tr('Ещё общее дело')}: ${other.text}`, 'goal-other', () => options.onGoal(other.id))
         press.title = other.text
         return press
       })),
@@ -308,7 +309,7 @@ export function goalPanel(host: Host, id: string, options: GoalPanelOptions): Go
 
   const agreement = el('div', 'goal-agreement'), agreementText = el('div', 'goal-agreement-text'), agreementMore = el('div', 'goal-agreement-more')
   agreementText.id = 'goal-agreement-text'
-  agreement.append(el('h3', '', 'Договорённость'), agreementText, agreementMore)
+  agreement.append(el('h3', '', tr('Договорённость')), agreementText, agreementMore)
 
   const findings = el('div', 'goal-findings')
 
@@ -326,7 +327,7 @@ export function goalPanel(host: Host, id: string, options: GoalPanelOptions): Go
   done.id = 'goal-done'
   done.role = 'status'
   done.hidden = true
-  const send = button('Отправить', 'main', () => { void submit() })
+  const send = button(tr('Отправить'), 'main', () => { void submit() })
   send.id = 'goal-send'
   const editor = el('div', 'goal-edit', el('div', 'field', label, fix, hint), el('div', 'actions', send))
 
@@ -334,22 +335,22 @@ export function goalPanel(host: Host, id: string, options: GoalPanelOptions): Go
   const acceptSection = el('section', 'goal-acceptance'), preview = el('div', 'goal-preview')
   acceptSection.id = 'goal-acceptance'
   preview.id = 'goal-preview'
-  const remarks = el('p', 'goal-accept-state', 'Общая проверка осталась недовольна, почему, сказано выше. Работу можно принять и такой.')
-  acceptSection.append(el('h3', '', 'Общая приёмка'), remarks, el('p', 'goal-accept-state', 'Изменения всех частей появятся в папках проектов вместе, коммитов не будет. Если хоть одну перенести не получится, папки останутся как были.'), preview)
+  const remarks = el('p', 'goal-accept-state', tr('Общая проверка осталась недовольна, почему, сказано выше. Работу можно принять и такой.'))
+  acceptSection.append(el('h3', '', tr('Общая приёмка')), remarks, el('p', 'goal-accept-state', tr('Изменения всех частей появятся в папках проектов вместе, коммитов не будет. Если хоть одну перенести не получится, папки останутся как были.')), preview)
   const error = el('p', 'goal-error')
   error.id = 'goal-error'
   error.role = 'alert'
   error.setAttribute('aria-live', 'assertive')
   error.hidden = true
-  const acceptButton = button('Принять всё', 'main', () => { void decide('accept') })
+  const acceptButton = button(tr('Принять всё'), 'main', () => { void decide('accept') })
   acceptButton.id = 'goal-accept'
-  const rejectButton = sure('Отклонить всё', 'Точно удалить работу всех команд?', () => decide('reject'))
+  const rejectButton = sure(tr('Отклонить всё'), tr('Точно удалить работу всех команд?'), () => decide('reject'))
   rejectButton.id = 'goal-reject'
-  const resumeButton = button('Продолжить', 'main', () => { void decide('resume') })
+  const resumeButton = button(tr('Продолжить'), 'main', () => { void decide('resume') })
   resumeButton.id = 'goal-resume'
   const decision = el('div', 'actions goal-accept-actions', resumeButton, acceptButton, rejectButton)
 
-  const body = el('div', 'goal-body', el('h2', '', 'Общее дело'), title, status, who, one, agreement, findings, editor, done, acceptSection)
+  const body = el('div', 'goal-body', el('h2', '', tr('Общее дело')), title, status, who, one, agreement, findings, editor, done, acceptSection)
   const node = el('section', 'goal goal-panel', body, el('div', 'goal-foot', error, decision))
 
   let goal: GoalView | undefined, work: Handover | undefined, asked = '', shown = '', sending = false, deciding = false, wanted = false, rewriting = false
@@ -379,7 +380,7 @@ export function goalPanel(host: Host, id: string, options: GoalPanelOptions): Go
       sent = true
       fix.value = ''
       host.drafts.delete(draft)
-      say(done, answer ? 'Ответ передан общему ведущему' : 'Отправлено. Общий ведущий перепишет договорённость')
+      say(done, answer ? tr('Ответ передан общему ведущему') : tr('Отправлено. Общий ведущий перепишет договорённость'))
     } catch (failure) {
       say(error, errorText(failure))
     } finally {
@@ -418,10 +419,10 @@ export function goalPanel(host: Host, id: string, options: GoalPanelOptions): Go
     const { crew, crewName, project, to, branch, files, unknown, along, lost, facts } = part
     const box = el('section', 'goal-part',
       el('h4', 'goal-part-name', crewName),
-      el('p', 'goal-part-to', to === 'branch' ? `Куда пойдут изменения: ветка ${branch ?? ''} в ${project}` : `Куда пойдут изменения: папка ${project}`),
+      el('p', 'goal-part-to', to === 'branch' ? tr`Куда пойдут изменения: ветка ${branch ?? ''} в ${project}` : tr`Куда пойдут изменения: папка ${project}`),
       files && el('div', 'files', fileList(files, opened, crew, openedBlocks)),
-      unknown !== undefined && el('p', 'goal-unknown', `Точно не известно, что изменилось, поэтому принять всё дело нельзя. Мешает: ${unknown}`),
-      along.length > 0 && el('p', 'goal-along', `Ещё перейдёт в папку, хотя git этого не хранит: ${along.join(', ')}`),
+      unknown !== undefined && el('p', 'goal-unknown', tr`Точно не известно, что изменилось, поэтому принять всё дело нельзя. Мешает: ${unknown}`),
+      along.length > 0 && el('p', 'goal-along', tr`Ещё перейдёт в папку, хотя git этого не хранит: ${along.join(', ')}`),
       lost.length > 0 && lostList(lost.map(item => ({ ...item, path: pathOf(part, item.path) }))),
       facts && plainFacts(facts))
     box.dataset.crew = crew
@@ -435,7 +436,7 @@ export function goalPanel(host: Host, id: string, options: GoalPanelOptions): Go
       work = answer
       const remarks = Boolean(goal?.error), now = JSON.stringify([answer, remarks])
       if (now !== shown) preview.replaceChildren(...[
-        el('h4', 'goal-preview-title', 'Что показала общая проверка'), factList(answer.facts, openedFacts, remarks),
+        el('h4', 'goal-preview-title', tr('Что показала общая проверка')), factList(answer.facts, openedFacts, remarks),
         ...(answer.goal?.parts ?? []).map(partNode),
       ].filter(Boolean) as Node[])
       shown = now
@@ -470,10 +471,10 @@ export function goalPanel(host: Host, id: string, options: GoalPanelOptions): Go
     if (key !== drawn) {
       drawn = key
       const its = goal.one
-      one.replaceChildren(...its === undefined ? [] : [button('Открыть задачу команды', 'main', () => options.onCrew(its))])
+      one.replaceChildren(...its === undefined ? [] : [button(tr('Открыть задачу команды'), 'main', () => options.onCrew(its))])
       agreementText.textContent = words?.text ?? ''
-      agreementMore.replaceChildren(...[list('Например', words?.examples), list('Готово, когда', words?.done)].filter(Boolean) as Node[])
-      findings.replaceChildren(...[list('Замечания общей проверки', joint?.findings?.map(item => findingText(graph, item)))].filter(Boolean) as Node[])
+      agreementMore.replaceChildren(...[list(tr('Например'), words?.examples), list(tr('Готово, когда'), words?.done)].filter(Boolean) as Node[])
+      findings.replaceChildren(...[list(tr('Замечания общей проверки'), joint?.findings?.map(item => findingText(graph, item)))].filter(Boolean) as Node[])
     }
     one.hidden = goal.one === undefined
     agreement.hidden = !words
@@ -483,10 +484,10 @@ export function goalPanel(host: Host, id: string, options: GoalPanelOptions): Go
     const mayFix = Boolean(goal.fix && (words || goal.error))
     editor.hidden = !active || !(asks || mayFix || words)
     for (const part of [label, fix, send]) part.hidden = !asks && !mayFix
-    label.textContent = asks ? 'Ваш ответ' : words ? 'Что поправить в договорённости' : 'Что подсказать общему ведущему'
-    fix.placeholder = asks ? '' : words ? 'Например: бот не спрашивает подтверждение, если цена не изменилась' : ''
-    hint.textContent = asks ? '' : !mayFix ? `Договорённость уже исправляли, больше её менять нельзя. Если надо что-то доделать, напишите самой команде.`
-      : words ? 'Поправить можно один раз: договорённость перепишут, и команды начнут свои части заново.' : ''
+    label.textContent = asks ? tr('Ваш ответ') : words ? tr('Что поправить в договорённости') : tr('Что подсказать общему ведущему')
+    fix.placeholder = asks ? '' : words ? tr('Например: бот не спрашивает подтверждение, если цена не изменилась') : ''
+    hint.textContent = asks ? '' : !mayFix ? tr(`Договорённость уже исправляли, больше её менять нельзя. Если надо что-то доделать, напишите самой команде.`)
+      : words ? tr('Поправить можно один раз: договорённость перепишут, и команды начнут свои части заново.') : ''
     hint.hidden = !hint.textContent
 
     // It is written, and what was said about sending it is not true any more.

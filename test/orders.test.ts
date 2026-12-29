@@ -104,3 +104,14 @@ test('a normalised phrase must still describe a schedule', async () => {
   assert.deepEqual(read(answer.source).when, { at: ['09:00'], days: [1] })
   assert.deepEqual(tasks(), [])
 })
+
+test('English dashboard shortcuts never submit one-off jobs', async () => {
+  const { ask, tasks } = office()
+  assert.match((await ask("What's in progress now?")).message, /0 running/)
+  assert.equal((await ask('Show the schedule')).message, 'No scheduled tasks.')
+  const { source } = await ask('Weekdays at 09:00, check the build and report errors')
+  assert.ok(source)
+  assert.deepEqual(read(source).when, daily.when)
+  assert.equal(read(source).task, 'check the build and report errors')
+  assert.equal(tasks().length, 0)
+})

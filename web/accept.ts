@@ -1,3 +1,4 @@
+import { english, tr } from './language.ts'
 import type { FileDiff, GraphCrew, Handover } from '../src/types.ts'
 import { spentText } from './choice.ts'
 import { act, button, el, plural, sure, type Child } from './parts.ts'
@@ -8,13 +9,13 @@ import { outside } from './ticket.ts'
 
 type Waiting = GraphCrew['inbox'][number]
 
-const KIND: Record<FileDiff['kind'], string> = { added: 'новый', changed: '', deleted: 'удалён' }
-const JOIN = 'Соедини эту работу с моими правками в папке'
-const date = (at: number) => new Date(at).toLocaleDateString('ru', { day: 'numeric', month: 'long' })
+const KIND: Record<FileDiff['kind'], string> = { added: tr('новый'), changed: '', deleted: tr('удалён') }
+const JOIN = tr('Соедини эту работу с моими правками в папке')
+const date = (at: number) => new Date(at).toLocaleDateString(english ? 'en-GB' : 'ru', { day: 'numeric', month: 'long' })
 const total = (files: FileDiff[], key: 'added' | 'removed') => files.reduce((sum, file) => sum + (file[key] ?? 0), 0)
 const counts = (added = 0, removed = 0) => el('span', 'counts',
   added > 0 && el('span', 'plus', `+${added}`), removed > 0 && el('span', 'minus', `−${removed}`),
-  el('span', 'unseen', ` добавлено строк ${added}, удалено строк ${removed}`))
+  el('span', 'unseen', tr` добавлено строк ${added}, удалено строк ${removed}`))
 
 // ---------- what the common check has said ----------
 
@@ -36,10 +37,10 @@ const isPoint = (fact: Fact): fact is Point => fact.item !== undefined && fact.m
 /** One line above the points: how many were checked and whether everything came together. `remarks`: the check has ended dissatisfied all the same. */
 export function factSummary(facts: Fact[], remarks = false): { state: 'ok' | 'bad' | 'empty', text: string } {
   const points = facts.filter(isPoint), of = (met: Point['met']) => points.filter(point => point.met === met).length
-  const failed = of('no'), unknown = of('unknown'), head = `Проверено ${plural(points.length, 'пункт', 'пункта', 'пунктов')}`
-  if (!points.length) return { state: remarks ? 'bad' : 'empty', text: remarks ? `${head}, есть замечания` : head }
-  if (!failed && !unknown) return remarks ? { state: 'bad', text: `${head}: сошлись, но есть замечания` } : { state: 'ok', text: `${head}: всё сошлось` }
-  return { state: 'bad', text: `${head}: не всё сошлось — ${[failed && `не выполнено: ${failed}`, unknown && `не проверено: ${unknown}`].filter(Boolean).join(', ')}` }
+  const failed = of('no'), unknown = of('unknown'), head = tr`Проверено ${plural(points.length, tr('пункт'), tr('пункта'), tr('пунктов'))}`
+  if (!points.length) return { state: remarks ? 'bad' : 'empty', text: remarks ? tr`${head}, есть замечания` : head }
+  if (!failed && !unknown) return remarks ? { state: 'bad', text: tr`${head}: сошлись, но есть замечания` } : { state: 'ok', text: tr`${head}: всё сошлось` }
+  return { state: 'bad', text: tr`${head}: не всё сошлось — ${[failed && tr`не выполнено: ${failed}`, unknown && tr`не проверено: ${unknown}`].filter(Boolean).join(', ')}` }
 }
 
 function markOf(state: Point['met']): HTMLElement {
@@ -52,7 +53,7 @@ function markOf(state: Point['met']): HTMLElement {
 export function diffLines(lines: string[]): { kind: 'place' | 'plus' | 'minus' | 'same', text: string }[] {
   return lines.filter(line => !line.startsWith('\\')).map(line => {
     const place = /^@@ -\d+(?:,\d+)? \+(\d+)/.exec(line)
-    if (place) return { kind: 'place', text: `Строка ${place[1]}` }
+    if (place) return { kind: 'place', text: tr`Строка ${place[1]}` }
     return { kind: line[0] === '+' ? 'plus' : line[0] === '-' ? 'minus' : 'same', text: line.slice(1) }
   })
 }
@@ -69,7 +70,7 @@ export function file({ path, kind, added, removed, lines, cut }: FileDiff, open:
   const fill = () => {
     if (!node.open || node.childElementCount > 1) return
     if (lines?.length) node.append(code(lines))
-    const why = cut ? 'Дальше не показано: изменений слишком много.' : lines ? !lines.length && 'Строк в нём не прибавилось и не убавилось.' : added === undefined ? 'Это не текст, показать нечего.' : 'Изменений слишком много, чтобы показать их здесь.'
+    const why = cut ? tr('Дальше не показано: изменений слишком много.') : lines ? !lines.length && tr('Строк в нём не прибавилось и не убавилось.') : added === undefined ? tr('Это не текст, показать нечего.') : tr('Изменений слишком много, чтобы показать их здесь.')
     if (why) node.append(el('p', 'small', why))
   }
   node.ontoggle = () => { open[node.open ? 'add' : 'delete'](key); fill() }
@@ -80,11 +81,11 @@ export function file({ path, kind, added, removed, lines, cut }: FileDiff, open:
 
 /** Many files behind one line: how many and how many lines, the list opens on a press. `blocks` remembers which are open. */
 export function fileList(files: FileDiff[], open: Set<string>, keyPrefix = '', blocks?: Set<string>): HTMLElement {
-  if (!files.length) return el('p', 'sum', 'Файлы не менялись')
+  if (!files.length) return el('p', 'sum', tr('Файлы не менялись'))
   const added = total(files, 'added'), removed = total(files, 'removed')
-  const plus = el('span', 'plus', `+${added}`), minus = el('span', 'minus', `−${removed}`), all = `Файлов: ${files.length}, +${added} −${removed}`
-  const summary = el('summary', '', el('span', 'files-sum', `Файлов: ${files.length}, `), el('span', 'counts', plus, ' ', minus))
-  summary.setAttribute('aria-label', `${all}. Добавлено строк ${added}, удалено строк ${removed}. Показать список файлов`)
+  const plus = el('span', 'plus', `+${added}`), minus = el('span', 'minus', `−${removed}`), all = tr`Файлов: ${files.length}, +${added} −${removed}`
+  const summary = el('summary', '', el('span', 'files-sum', tr`Файлов: ${files.length}, `), el('span', 'counts', plus, ' ', minus))
+  summary.setAttribute('aria-label', tr`${all}. Добавлено строк ${added}, удалено строк ${removed}. Показать список файлов`)
   const key = `${keyPrefix}:files`
   const node = el('details', 'files-block', summary, el('div', 'files-list',
     ...files.map(item => file(item, open, keyPrefix ? `${keyPrefix}:${item.path}` : item.path))))
@@ -102,7 +103,7 @@ export function factList(facts: Handover['facts'], open = new Set<string>(), rem
   sum.dataset.state = state
   const items = facts.filter(isPoint).map(({ item, met, text }) => {
     const node = el('details', 'fact', el('summary', '', markOf(met), el('span', 'fact-item', decodePercents(item)),
-      met !== 'yes' && el('span', 'fact-state', met === 'no' ? 'не выполнено' : 'не проверено')))
+      met !== 'yes' && el('span', 'fact-state', met === 'no' ? tr('не выполнено') : tr('не проверено'))))
     node.dataset.state = met
     const fill = () => {
       if (!node.open || node.childElementCount > 1) return
@@ -123,13 +124,13 @@ export const plainFacts = (facts: Handover['facts']): HTMLElement => el('ul', 'f
   return el('li', '', mark, el('span', '', text))
 }))
 export const lostList = (lost: Handover['lost']): HTMLElement =>
-  el('div', 'lost', el('p', '', 'Сохранить не получится'), el('ul', '', ...lost.map(({ path, why }) => el('li', '', el('b', '', path), `: ${why}`))))
+  el('div', 'lost', el('p', '', tr('Сохранить не получится')), el('ul', '', ...lost.map(({ path, why }) => el('li', '', el('b', '', path), `: ${why}`))))
 export const sumLine = (files: FileDiff[]): HTMLElement =>
-  el('p', 'sum', files.length ? `Файлов: ${files.length}` : 'Файлы не менялись', files.length > 0 && counts(total(files, 'added'), total(files, 'removed')))
+  el('p', 'sum', files.length ? tr`Файлов: ${files.length}` : tr('Файлы не менялись'), files.length > 0 && counts(total(files, 'added'), total(files, 'removed')))
 
 const consequence = ({ to, base }: Handover): string => to === 'folder'
-  ? 'Изменения появятся в вашей папке, коммита не будет. Потом можно вернуть как было.'
-  : `Работа сохранится одним коммитом в новой ветке${base ? ` от ${base.name}, какой она была ${date(base.at)}` : ''}. Папка не изменится, на сервер ничего не уйдёт. Проверки git этого проекта не запустятся.`
+  ? tr('Изменения появятся в вашей папке, коммита не будет. Потом можно вернуть как было.')
+  : tr`Работа сохранится одним коммитом в новой ветке${base ? tr` от ${base.name}, какой она была ${date(base.at)}` : ''}. Папка не изменится, на сервер ничего не уйдёт. Проверки git этого проекта не запустятся.`
 
 /** `criteria` is the list of the task made by the page. */
 export function acceptance({ api, attempt, drafts }: Host, id: string, waiting: () => Waiting | undefined, criteria: Section): Section {
@@ -145,17 +146,17 @@ export function acceptance({ api, attempt, drafts }: Host, id: string, waiting: 
   function draw(work: Handover): void {
     const { files, unknown, facts, along, lost, said, asked, title, why, cost, ticket, report } = work
     about.replaceChildren(...[
-      report && block('Коротко', ...report.slice(1).map(line => el('p', '', line))),
-      why && block('Почему остановилась', el('p', 'long', why)),
-      asked !== title && block(ticket ? `Что было в ${ticket.key}` : 'Вы просили', el('p', 'long asked', asked), ticket && outside(ticket.url, 'Открыть в Jira')),
-      !report && said.length > 0 && block('Что вышло', ...said.map(text => el('p', '', text))),
+      report && block(tr('Коротко'), ...report.slice(1).map(line => el('p', '', line))),
+      why && block(tr('Почему остановилась'), el('p', 'long', why)),
+      asked !== title && block(ticket ? tr`Что было в ${ticket.key}` : tr('Вы просили'), el('p', 'long asked', asked), ticket && outside(ticket.url, tr('Открыть в Jira'))),
+      !report && said.length > 0 && block(tr('Что вышло'), ...said.map(text => el('p', '', text))),
     ].filter(Boolean) as Node[])
     notes.hidden = !facts.length && !cost
-    notes.replaceChildren(el('h3', '', 'Что стоит знать'), cost ? el('p', 'small', `Деньги: ${spentText(cost)}`) : '', plainFacts(facts))
+    notes.replaceChildren(el('h3', '', tr('Что стоит знать')), cost ? el('p', 'small', tr`Деньги: ${spentText(cost)}`) : '', plainFacts(facts))
     changes.replaceChildren(...[
-      el('h3', '', 'Что изменилось'),
-      files ? fileList(files, opened, '', openedFiles) : el('p', 'long', `Точно не известно, поэтому принять эту работу нельзя. Верните её с замечанием, и команда уберёт помеху.\nМешает: ${unknown}`),
-      along.length > 0 && el('p', 'small', `Ещё перейдёт в папку, хотя git этого не хранит: ${along.join(', ')}. «Вернуть как было» это не уберёт`),
+      el('h3', '', tr('Что изменилось')),
+      files ? fileList(files, opened, '', openedFiles) : el('p', 'long', tr`Точно не известно, поэтому принять эту работу нельзя. Верните её с замечанием, и команда уберёт помеху.\nМешает: ${unknown}`),
+      along.length > 0 && el('p', 'small', tr`Ещё перейдёт в папку, хотя git этого не хранит: ${along.join(', ')}. «Вернуть как было» это не уберёт`),
       lost.length > 0 && lostList(lost),
     ].filter(Boolean) as Node[])
     decide(work)
@@ -164,30 +165,30 @@ export function acceptance({ api, attempt, drafts }: Host, id: string, waiting: 
   function decide(work: Handover): void {
     const post = (action: string, body: object, done: string) => attempt(() => api(`${path}/${action}`, 'POST', body), done)
     // A refusal may have changed what the owner has to decide.
-    const accept = async () => { if (!await post('accept', { agreed: work.lost.map(({ path }) => path) }, work.to === 'folder' ? 'Принято, изменения в папке' : 'Принято, работа сохранена веткой')) void read(asked) }
-    const back = button('Вернуть с замечанием', 'quiet', () => { returning = !returning; decide(work); if (returning) decision.querySelector('textarea')!.focus() })
+    const accept = async () => { if (!await post('accept', { agreed: work.lost.map(({ path }) => path) }, work.to === 'folder' ? tr('Принято, изменения в папке') : tr('Принято, работа сохранена веткой'))) void read(asked) }
+    const back = button(tr('Вернуть с замечанием'), 'quiet', () => { returning = !returning; decide(work); if (returning) decision.querySelector('textarea')!.focus() })
     back.setAttribute('aria-expanded', String(returning))
     const field = el('textarea')
     field.id = 'note'
     field.rows = 2
-    field.placeholder = 'Что исправить'
-    field.setAttribute('aria-label', 'Что исправить')
+    field.placeholder = tr('Что исправить')
+    field.setAttribute('aria-label', tr('Что исправить'))
     field.value = drafts.get(draft) ?? ''
     field.oninput = () => { drafts.set(draft, field.value) }
-    const send = act('Отправить команде', 'main', async () => {
+    const send = act(tr('Отправить команде'), 'main', async () => {
       const text = field.value.trim()
       if (!text) return field.focus()
-      if (await post('say', { text }, 'Передал. Работа придёт сюда снова')) drafts.delete(draft)
+      if (await post('say', { text }, tr('Передал. Работа придёт сюда снова'))) drafts.delete(draft)
     })
     const can = Boolean(work.files?.length || (work.to === 'folder' && work.along.length))
     decision.replaceChildren(...[
-      ...work.behind ? [el('p', '', 'Пока работа ждала, в папке изменились те же места. Команда соединит обе правки, и работа придёт сюда снова.')]
+      ...work.behind ? [el('p', '', tr('Пока работа ждала, в папке изменились те же места. Команда соединит обе правки, и работа придёт сюда снова.'))]
         : returning ? [field] : can ? [el('p', 'small', consequence(work))] : [],
       el('div', 'actions',
-        work.behind ? act('Соединить правки', 'main', () => post('say', { text: JOIN }, 'Передал. Работа придёт сюда снова'))
-          : returning ? send : can && act(work.state === 'done' ? 'Принять' : 'Принять как есть', 'main', accept),
-        !work.behind && (returning ? button('Отмена', 'quiet', () => { returning = false; drafts.delete(draft); decide(work) }) : back),
-        !returning && sure('Отклонить', 'Точно удалить эту работу?', () => post('reject', {}, 'Работа отклонена, папка не менялась'))),
+        work.behind ? act(tr('Соединить правки'), 'main', () => post('say', { text: JOIN }, tr('Передал. Работа придёт сюда снова')))
+          : returning ? send : can && act(work.state === 'done' ? tr('Принять') : tr('Принять как есть'), 'main', accept),
+        !work.behind && (returning ? button(tr('Отмена'), 'quiet', () => { returning = false; drafts.delete(draft); decide(work) }) : back),
+        !returning && sure(tr('Отклонить'), tr('Точно удалить эту работу?'), () => post('reject', {}, tr('Работа отклонена, папка не менялась')))),
     ].filter(Boolean) as Node[])
   }
 
@@ -200,7 +201,7 @@ export function acceptance({ api, attempt, drafts }: Host, id: string, waiting: 
       draw(work)
     } catch (error) {
       asked = '' // the next change of the graph asks again
-      if (!shown) about.replaceChildren(el('p', '', `Не получилось открыть работу: ${(error as Error).message}`))
+      if (!shown) about.replaceChildren(el('p', '', tr`Не получилось открыть работу: ${(error as Error).message}`))
     }
   }
 

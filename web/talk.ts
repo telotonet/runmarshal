@@ -1,3 +1,4 @@
+import { tr } from './language.ts'
 import { kept } from './kept.ts'
 import type { Party, TalkRow } from '../src/types.ts'
 import { moment } from './graph.ts'
@@ -30,14 +31,14 @@ const FILES = 4
 function together(last: string, next: string): string | undefined {
   const [verb, names] = parted(last), [again, name] = parted(next)
   if (!/^(?:читает|правит)$/i.test(verb) || verb !== again) return undefined
-  const all = [...new Set([...names.split(', '), name])].filter((one, _, them) => one !== 'проект' || them.length === 1)
+  const all = [...new Set([...names.split(', '), name])].filter((one, _, them) => one !== tr('проект') || them.length === 1)
   return `${verb} ${all.join(', ')}`
 }
 const parted = (text: string): [verb: string, rest: string] => [text.slice(0, text.indexOf(' ')), text.slice(text.indexOf(' ') + 1)]
 /** Of a long row of files the last ones. */
 function fewer(text: string): string {
   const [verb, rest] = parted(text), names = rest.split(', ')
-  return names.length > FILES ? `${verb} ${names.slice(-FILES).join(', ')} и ещё ${names.length - FILES}` : text
+  return names.length > FILES ? tr`${verb} ${names.slice(-FILES).join(', ')} и ещё ${names.length - FILES}` : text
 }
 
 /** The same thing done by the same one again and again is one line with a number. */
@@ -66,17 +67,17 @@ export function joined(old: TalkRow[], fresh: TalkRow[]): TalkRow[] {
 /** Said by one crew to another, see `newsRow` in src/talk.ts: rows carry the ids of crews, old ones only the names. */
 export const ofCrews = ({ key }: Pick<TalkRow, 'key'>): boolean => /^n\d/.test(key)
 /** Before the words of a crew: what they are. */
-export const howSaid = (kind: TalkRow['kind']): string => kind === 'asks' ? 'Спрашивает: ' : kind === 'answers' ? 'Отвечает: ' : ''
-export const FATE = { waits: 'ждёт следующую задачу', held: 'сверх предела, никого не отвлекло' } as const satisfies Record<NonNullable<TalkRow['mark']>, string>
+export const howSaid = (kind: TalkRow['kind']): string => kind === 'asks' ? tr('Спрашивает: ') : kind === 'answers' ? tr('Отвечает: ') : ''
+export const FATE = { waits: tr('ждёт следующую задачу'), held: tr('сверх предела, никого не отвлекло') } as const satisfies Record<NonNullable<TalkRow['mark']>, string>
 
 /** Who speaks, to whom, and what, for one line. */
 export function told(row: TalkRow): { who: string, to?: string, how?: string, text: string, fate?: string } {
   const { who, to, kind, text, mark } = row
   if (ofCrews(row)) return { who: who.name, ...(to && { to: to.name }), text: howSaid(kind) + text, ...(mark && { fate: FATE[mark] }) }
-  if (kind === 'owner') return { who: 'Вы', text }
+  if (kind === 'owner') return { who: tr('Вы'), text }
   if (kind === 'note') return { who: 'baton', text: capital(text) }
-  if (kind === 'thinks') return text ? { who: who.name, how: 'думает', text } : { who: who.name, text: 'Думает' }
-  return { who: who.name, ...(to && { to: to.name }), text: kind === 'does' ? capital(text) : kind === 'asks' ? `Просит: ${/^.[а-яё ]/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text}` : text }
+  if (kind === 'thinks') return text ? { who: who.name, how: tr('думает'), text } : { who: who.name, text: tr('Думает') }
+  return { who: who.name, ...(to && { to: to.name }), text: kind === 'does' ? capital(text) : kind === 'asks' ? tr`Просит: ${/^.[а-яё ]/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text}` : text }
 }
 
 // ---------- page ----------
@@ -93,12 +94,12 @@ export function mountTalk(node: HTMLElement, options: TalkOptions): TalkBlock {
   let hidden = false, sheet = false, stuck = true, unread = 0
   let mode = (kept.get(MODE) ?? (LOW?.matches ? 'line' : 'some')) as Mode
 
-  const title = el('h2', '', 'Разговор'), whose = el('span', 'whose')
+  const title = el('h2', '', tr('Разговор')), whose = el('span', 'whose')
   const last = button('', 'last', () => set(PHONE.matches ? 'wide' : 'some'))
   const less = button('', 'fold', () => set(PHONE.matches ? 'line' : mode === 'line' ? 'some' : 'line'))
   const wide = button('', 'fold', () => set(mode === 'wide' ? 'some' : 'wide'))
   const list = el('ol', 'said'), fresh = button('', 'fresh', () => { down(); list.querySelector<HTMLElement>('li:last-child button')?.focus({ preventScroll: true }) })
-  list.ariaLabel = 'Что сказано по задаче'
+  list.ariaLabel = tr('Что сказано по задаче')
   last.id = 'talk-last'
   less.id = 'talk-less'
   const empty = el('p', 'quiet-words')
@@ -115,8 +116,8 @@ export function mountTalk(node: HTMLElement, options: TalkOptions): TalkBlock {
   function frame(): void {
     const now = PHONE.matches ? sheet ? 'sheet' : 'line' : mode
     node.dataset.mode = now
-    less.textContent = now === 'sheet' ? 'Закрыть' : now === 'line' ? 'Показать' : 'Свернуть'
-    wide.textContent = now === 'wide' ? 'Меньше' : 'Развернуть'
+    less.textContent = now === 'sheet' ? tr('Закрыть') : now === 'line' ? tr('Показать') : tr('Свернуть')
+    wide.textContent = now === 'wide' ? tr('Меньше') : tr('Развернуть')
     less.setAttribute('aria-expanded', String(now !== 'line'))
   }
 
@@ -128,7 +129,7 @@ export function mountTalk(node: HTMLElement, options: TalkOptions): TalkBlock {
   }
   function count(): void {
     fresh.hidden = !unread
-    fresh.textContent = `Новое: ${unread}`
+    fresh.textContent = tr`Новое: ${unread}`
   }
 
   const known = new Map<string, { node: HTMLElement, was: string }>()
@@ -169,11 +170,11 @@ export function mountTalk(node: HTMLElement, options: TalkOptions): TalkBlock {
     // One stop of the Tab key for the whole list, the arrows go on from there.
     if (!list.querySelector('button[tabindex="0"]')) nodes.at(-1)?.firstElementChild?.setAttribute('tabindex', '0')
     // One line has no room for the name of a crew, so it does not show the words of another one for long.
-    const other = wanted !== root && (slow || failed || !root), waits = failed ? 'Не удалось загрузить разговор, попробую ещё раз' : 'Загружаю…'
+    const other = wanted !== root && (slow || failed || !root), waits = failed ? tr('Не удалось загрузить разговор, попробую ещё раз') : tr('Загружаю…')
     const newest = other ? undefined : all.at(-1), words = newest && told(newest)
-    last.replaceChildren(...words ? [el('b', '', [words.who, words.how].filter(Boolean).join(' ') + (words.to ? ` → ${words.to}` : '')), ` ${words.text}`] : [other ? waits : 'Пока тихо'])
+    last.replaceChildren(...words ? [el('b', '', [words.who, words.how].filter(Boolean).join(' ') + (words.to ? ` → ${words.to}` : '')), ` ${words.text}`] : [other ? waits : tr('Пока тихо')])
     empty.hidden = Boolean(all.length) || !(read || !root)
-    empty.textContent = wanted !== undefined && !root ? waits : 'Пока тихо. Здесь будет видно, кто что говорит и кому передаёт работу.'
+    empty.textContent = wanted !== undefined && !root ? waits : tr('Пока тихо. Здесь будет видно, кто что говорит и кому передаёт работу.')
     if (stuck) down()
     count()
   }

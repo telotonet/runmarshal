@@ -41,6 +41,7 @@
 #desk .d-status i, #desk .d-state i { background: var(--state); width: 6px; height: 6px; border-radius: 50%; flex: none }
 #desk .d-status i { background: var(--done); box-shadow: 0 0 0 4px color-mix(in srgb, var(--done) 12%, transparent) }
 .stale #desk .d-status i { background: var(--failed); box-shadow: none }
+:lang(en).stale #desk .d-status::after { content: ' · offline'; color: var(--failed) }
 .stale #desk .d-status::after { content: ' · нет связи'; color: var(--failed) }
 #desk .d-intro p { margin-left: auto; font-size: 13px; white-space: pre-wrap; color: var(--d-muted) }
 #desk .d-grid { display: grid; align-items: start; grid-template-columns: minmax(0, 1fr) clamp(315px,29%,390px); gap: 24px }

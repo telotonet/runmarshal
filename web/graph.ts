@@ -7,9 +7,77 @@
 import type { GoalView } from '../src/goal.ts'
 import type { Area, Graph, GraphCrew, GraphMember, GraphSource, Helper, LiveNode, NodeState, Resource, Spent, Voice } from '../src/types.ts'
 
+// This module must also run by itself inside the Telegram graph.
+const english = typeof document === 'undefined' ? process.env.RUNMARSHAL_LANG !== 'ru' : document.documentElement.lang !== 'ru'
+const labels: Record<string, string> = {
+  "общее дело": "shared goal",
+  "Отдыхает": "Idle",
+  "Ждёт очереди": "Queued",
+  "Работает": "Working",
+  "Проверяет": "Reviewing",
+  "Пауза": "Paused",
+  "Нужны вы": "Needs attention",
+  "Не получилось": "Failed",
+  "Готово": "Done",
+  "меньше минуты": "under a minute",
+  "мин": "min",
+  "дн": "d",
+  "ч": "h",
+  "до": "until",
+  "Молчит": "No activity for",
+  "Остановлено": "Stopped",
+  "Нет задач": "No tasks",
+  "Последнее:": "Latest:",
+  "тыс.": "K",
+  "млн": "M",
+  "не меньше": "at least",
+  "Думает:": "Thinking:",
+  "Думает": "Thinking",
+  "Ждёт": "Waiting",
+  "Говорит:": "Says:",
+  "Не вышло": "Failed",
+  "Не дождались": "Timed out",
+  "Не рассказывает, что делает": "No activity reported",
+  "от": "≥",
+  "Команда": "Team",
+  "Общее дело:": "Shared goal:",
+  "Задачи приходят отсюда:": "Tasks come from here:",
+  "Токенов:": "Tokens:",
+  "Отвечает:": "Responds:",
+  ". Помогает:": ". Helping:",
+  "Свободен": "Available",
+  "Связь.": "Linked.",
+  "Область": "Scope",
+  "» знает итоги «": "» knows the results of «",
+  "» и «": "» and «",
+  "» в курсе друг друга": "» are in sync",
+  "Связь команд": "Link teams",
+  "Разорвать связь": "Unlink",
+  "Эти команды уже связаны": "These teams are already linked",
+  "Отпустите, чтобы связать с": "Drop to link with",
+  "Отпустите, чтобы отдать ему": "Drop to hand off to it",
+  "роль «": "role «",
+  "работу": "work",
+  "в": "at"
+}
+
+function translate(text: string): string {
+  if (!english) return text
+  const key = text.trim()
+  return Object.hasOwn(labels, key) ? text.replace(key, () => labels[key]!) : text
+}
+
+// Translate the static parts of a template, never a project name, prompt or tool output.
+function tr(text: string | TemplateStringsArray, ...values: unknown[]): string {
+  if (typeof text === 'string') return translate(text)
+  let line = translate(text[0]!)
+  for (let i = 0; i < values.length; i++) line += String(values[i]) + translate(text[i + 1]!)
+  return line
+}
+
 // A common thing of several crews, as far as the graph needs it. The Telegram page takes this file as plain code,
 // so it imports nothing but types: the pure rules live here and web/goal.ts builds on them.
-export const GOAL_NAME = 'общее дело'
+export const GOAL_NAME = tr('общее дело')
 export const goalsOf = (graph: Graph | undefined): GoalView[] => graph?.goals ?? []
 /** Neither accepted nor rejected. When one crew was enough, it is an ordinary task of that crew by now. */
 export const activeGoal = ({ phase, one }: Pick<GoalView, 'phase' | 'one'>): boolean => phase !== 'accepted' && phase !== 'rejected' && one === undefined
@@ -82,34 +150,34 @@ export interface Placed { placed: Record<string, [number, number]>, stood: Recor
 // ---------- words ----------
 
 export const STATE_WORDS: Record<NodeState, string> = {
-  idle: 'Отдыхает', next: 'Ждёт очереди', working: 'Работает', checking: 'Проверяет',
-  waiting: 'Пауза', you: 'Нужны вы', failed: 'Не получилось', done: 'Готово',
+  idle: tr('Отдыхает'), next: tr('Ждёт очереди'), working: tr('Работает'), checking: tr('Проверяет'),
+  waiting: tr('Пауза'), you: tr('Нужны вы'), failed: tr('Не получилось'), done: tr('Готово'),
 }
 
 const SILENT = 5 * 60_000
 
 export function span(ms: number): string {
   const minutes = Math.floor(ms / 60_000)
-  if (minutes < 1) return 'меньше минуты'
-  if (minutes < 60) return `${minutes} мин`
+  if (minutes < 1) return tr('меньше минуты')
+  if (minutes < 60) return tr`${minutes} мин`
   const hours = Math.floor(minutes / 60)
-  if (hours >= 24) return `${Math.floor(hours / 24)} дн`
-  return minutes % 60 ? `${hours} ч ${minutes % 60} мин` : `${hours} ч`
+  if (hours >= 24) return tr`${Math.floor(hours / 24)} дн`
+  return minutes % 60 ? tr`${hours} ч ${minutes % 60} мин` : tr`${hours} ч`
 }
 
 export function moment(at: number, now: number): string {
   const date = new Date(at)
   const near = date.toDateString() === new Date(now).toDateString() || Math.abs(at - now) < 12 * 3600_000
   return near
-    ? date.toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' })
-    : date.toLocaleDateString('ru', { day: 'numeric', month: 'short' }).replace('.', '')
+    ? date.toLocaleTimeString(english ? 'en-GB' : 'ru', { hour: '2-digit', minute: '2-digit' })
+    : date.toLocaleDateString(english ? 'en-GB' : 'ru', { day: 'numeric', month: 'short' }).replace('.', '')
 }
 
 export function stateLine(node: { state: NodeState, since?: number, until?: number, signalAt?: number }, now: number): string {
   const word = STATE_WORDS[node.state]
-  if (node.state === 'waiting' && node.until && node.until > now) return `${word} до ${moment(node.until, now)}`
+  if (node.state === 'waiting' && node.until && node.until > now) return tr`${word} до ${moment(node.until, now)}`
   if (node.state !== 'working' && node.state !== 'checking') return word
-  if (node.signalAt && now - node.signalAt > SILENT) return `Молчит ${span(now - node.signalAt)}`
+  if (node.signalAt && now - node.signalAt > SILENT) return tr`Молчит ${span(now - node.signalAt)}`
   return node.since && now - node.since >= 60_000 ? `${word} ${span(now - node.since)}` : word
 }
 
@@ -124,14 +192,14 @@ export function doingLine(member: GraphMember): string | undefined {
 export const dutyLine = ({ name, words }: GraphSource): string => `${name}: ${words}`
 
 export function crewLine(crew: GraphCrew, now: number): string {
-  if (crew.state === 'idle') return crew.task ? 'Остановлено' : 'Нет задач'
+  if (crew.state === 'idle') return crew.task ? tr('Остановлено') : tr('Нет задач')
   return stateLine({ state: crew.state, until: crew.task?.wakeAt }, now)
 }
 
 // What matters about a crew when there is room for one phrase only.
 export function crewPhrase(crew: GraphCrew): string {
   const { task, state } = crew
-  if (!task) return crew.recent[0] ? `Последнее: ${crew.recent[0].title}` : ''
+  if (!task) return crew.recent[0] ? tr`Последнее: ${crew.recent[0].title}` : ''
   if (state === 'working' || state === 'checking') {
     const busy = crew.members.find(member => member.state === state)
     if (busy) return busy.doing ? `${busy.title}: ${busy.doing}` : busy.title
@@ -150,30 +218,30 @@ export function helperOf(id: string): [member: string, helper: string] | undefin
   return at < 0 ? undefined : [id.slice(0, at), id.slice(at + 1)]
 }
 
-const decimal = (value: number): string => (value < 10 ? value.toFixed(1).replace('.0', '') : String(Math.round(value))).replace('.', ',')
+const decimal = (value: number): string => (value < 10 ? value.toFixed(1).replace('.0', '') : String(Math.round(value))).replace('.', english ? '.' : ',')
 
 /** Without the word "токенов". Empty when nothing is known yet. */
 export function tokensLine(spent: Spent | undefined): string {
   if (!spent) return ''
   const { tokens, about, partial } = spent
-  const count = tokens < 1000 ? String(tokens) : tokens < 999_500 ? `${decimal(tokens / 1000)} тыс.` : `${decimal(tokens / 1e6)} млн`
-  return `${partial ? 'не меньше ' : about ? '≈ ' : ''}${count}`
+  const count = tokens < 1000 ? String(tokens) : tokens < 999_500 ? tr`${decimal(tokens / 1000)} тыс.` : tr`${decimal(tokens / 1e6)} млн`
+  return `${partial ? tr('не меньше ') : about ? '≈ ' : ''}${count}`
 }
 
 /** What an agent or its helper does this moment. */
 export function voiceLine(voice: Voice | undefined): string | undefined {
   if (!voice) return undefined
   const { kind, text } = voice
-  if (kind === 'thinks') return text ? `Думает: ${text}` : 'Думает'
-  if (kind === 'waits') return text ? text.charAt(0).toUpperCase() + text.slice(1) : 'Ждёт'
-  return text && (kind === 'says' ? `Говорит: ${text}` : text.charAt(0).toUpperCase() + text.slice(1))
+  if (kind === 'thinks') return text ? tr`Думает: ${text}` : tr('Думает')
+  if (kind === 'waits') return text ? text.charAt(0).toUpperCase() + text.slice(1) : tr('Ждёт')
+  return text && (kind === 'says' ? tr`Говорит: ${text}` : text.charAt(0).toUpperCase() + text.slice(1))
 }
 
-const ENDS: Partial<Record<Helper['state'], string>> = { done: 'Готово', failed: 'Не вышло', lost: 'Не дождались' }
+const ENDS: Partial<Record<Helper['state'], string>> = { done: tr('Готово'), failed: tr('Не вышло'), lost: tr('Не дождались') }
 
 /** What a helper is doing, or how it has ended. */
 export function helperLine({ state, voice, mute }: Helper): string {
-  return ENDS[state] ?? (mute ? 'Не рассказывает, что делает' : voiceLine(voice) ?? (state === 'waiting' ? 'Ждёт' : 'Работает'))
+  return ENDS[state] ?? (mute ? tr('Не рассказывает, что делает') : voiceLine(voice) ?? (state === 'waiting' ? tr('Ждёт') : tr('Работает')))
 }
 
 // ---------- circles and lines ----------
@@ -864,7 +932,7 @@ type Play = { kind: 'pass' | 'ring' | 'fly', from: Dot, to: Dot, start?: number,
 export function mountGraph(root: HTMLElement, options: GraphOptions = {}): GraphView {
   const readonly = options.readonly ?? false
   root.classList.add('graph')
-  root.lang = 'ru'
+  root.lang = english ? 'en' : 'ru'
   root.tabIndex = 0
   root.replaceChildren()
   const canvas = html('canvas', '', root)
@@ -998,10 +1066,10 @@ export function mountGraph(root: HTMLElement, options: GraphOptions = {}): Graph
   }
 
   function wordsOf({ member, source, duty, ai }: Circle): { title: string, words: string, whole?: string, more: string, colour: string } {
-    if (ai) return { title: ai.name, words: ai.short || (ai.busy ? 'Работает' : ''), more: ai.service ?? '', colour: 'ink-3' }
+    if (ai) return { title: ai.name, words: ai.short || (ai.busy ? tr('Работает') : ''), more: ai.service ?? '', colour: 'ink-3' }
     if (source) return { title: source.name, words: source.words, whole: source.note ?? source.words, more: '', colour: source.state === 'error' ? 'failed' : source.state === 'late' ? 'waiting' : 'ink-3' }
     const now = Date.now(), state = duty && member!.state === 'idle' ? dutyLine(duty) : stateLine(member!, now)
-    const busy = (member!.state === 'working' || member!.state === 'checking') && !state.startsWith('Молчит')
+    const busy = (member!.state === 'working' || member!.state === 'checking') && !state.startsWith(tr('Молчит'))
     return {
       title: member!.title, words: busy ? doingLine(member!) ?? state : state,
       whole: [state, doingLine(member!)].filter(Boolean).join('. '), more: member!.model?.startsWith(member!.agent ?? '') ? member!.model : [member!.model, member!.agent].filter(Boolean).join(' · '),
@@ -2023,7 +2091,7 @@ export function mountGraph(root: HTMLElement, options: GraphOptions = {}): Graph
 
   // «не меньше 84 тыс.» is two short lines inside a circle: «от 84» and «тыс.»
   function halve(count: string): [number: string, unit: string] {
-    const [, number = '', unit = ''] = /^(.*\d) ?(\D*)$/.exec(count.replace('не меньше', 'от'))!
+    const [, number = '', unit = ''] = /^(.*\d) ?(\D*)$/.exec(count.replace(tr('не меньше'), tr('от')))!
     return [number, unit]
   }
 
@@ -2667,7 +2735,7 @@ export function mountGraph(root: HTMLElement, options: GraphOptions = {}): Graph
   function newsOf(dot: Dot, now: number): ReturnType<typeof wordsOf> & { long?: string, live?: boolean } {
     const text = wordsOf(dot.node), { member, duty } = dot.node
     if (!member) return text
-    const state = stateLine({ ...member, signalAt: heardOf(member) || undefined }, Date.now()), busy = isBusy(member) && !state.startsWith('Молчит'), voice = busy ? voiceLine(member.voice) : undefined
+    const state = stateLine({ ...member, signalAt: heardOf(member) || undefined }, Date.now()), busy = isBusy(member) && !state.startsWith(tr('Молчит')), voice = busy ? voiceLine(member.voice) : undefined
     const before = dot.phrase
     if (voice) dot.phrase = steady(before, voice, READ, now)
     else delete dot.phrase
@@ -2821,19 +2889,19 @@ export function mountGraph(root: HTMLElement, options: GraphOptions = {}): Graph
     const goalsByCrew = new Map(activeGoals(graph).flatMap(goal => goal.crews.map(crew => [crew, goal] as const)))
     for (const crew of graph!.crews) {
       const goal = goalsByCrew.get(crew.id)
-      wanted.push([crew.id, [`Команда ${crew.name}`, crewLine(crew, now), crewPhrase(crew), goal && `Общее дело: ${goal.text}`].filter(Boolean).join('. ')])
+      wanted.push([crew.id, [tr`Команда ${crew.name}`, crewLine(crew, now), crewPhrase(crew), goal && tr`Общее дело: ${goal.text}`].filter(Boolean).join('. ')])
       for (const { id, member, source } of net.nodes) {
         if (split(id)[0] !== crew.id) continue
-        if (source) wanted.push([id, [`Задачи приходят отсюда: ${source.name}`, source.words, source.note].filter(Boolean).join('. ')])
+        if (source) wanted.push([id, [tr`Задачи приходят отсюда: ${source.name}`, source.words, source.note].filter(Boolean).join('. ')])
         if (!member) continue
         const spent = spentBy(member)
-        wanted.push([id, [member.title, stateLine(member, now), (lively && isBusy(member) && voiceLine(member.voice)) || doingLine(member), spent && `Токенов: ${spent.replace(/\.$/, '')}`, `Отвечает: ${member.duty}`, [member.agent, member.model].filter(Boolean).join(', ')].filter(Boolean).join('. ')])
-        for (const { id: name, helper, gone } of dots.get(id)?.moons.values() ?? []) if (helper && !gone) wanted.push([name, `${helper.name}. ${helperLine(helper)}. Помогает: ${member.title}`])
+        wanted.push([id, [member.title, stateLine(member, now), (lively && isBusy(member) && voiceLine(member.voice)) || doingLine(member), spent && tr`Токенов: ${spent.replace(/\.$/, '')}`, tr`Отвечает: ${member.duty}`, [member.agent, member.model].filter(Boolean).join(', ')].filter(Boolean).join('. ')])
+        for (const { id: name, helper, gone } of dots.get(id)?.moons.values() ?? []) if (helper && !gone) wanted.push([name, tr`${helper.name}. ${helperLine(helper)}. Помогает: ${member.title}`])
       }
     }
-    for (const { id, ai } of net.nodes) if (ai) wanted.push([id, [ai.name, ai.service, ai.short || (ai.busy ? 'Работает' : 'Свободен')].filter(Boolean).join('. ')])
-    if (!readonly) for (const line of net.edges) if (line.links) wanted.push([line.id, `Связь. ${linkWords(line).title}`])
-    if (asks) for (const { area } of fences.values()) wanted.push([AREA + area.id, `Область ${area.name}`])
+    for (const { id, ai } of net.nodes) if (ai) wanted.push([id, [ai.name, ai.service, ai.short || (ai.busy ? tr('Работает') : tr('Свободен'))].filter(Boolean).join('. ')])
+    if (!readonly) for (const line of net.edges) if (line.links) wanted.push([line.id, tr`Связь. ${linkWords(line).title}`])
+    if (asks) for (const { area } of fences.values()) wanted.push([AREA + area.id, tr`Область ${area.name}`])
 
     for (const [id, button] of buttons) if (!wanted.some(([other]) => other === id)) { button.remove(); buttons.delete(id) }
     wanted.forEach(([id, label], i) => {
@@ -2881,19 +2949,19 @@ export function mountGraph(root: HTMLElement, options: GraphOptions = {}): Graph
   function linkWords({ a, b, oneWay, links }: Line): { title: string, notes: string[] } {
     const [one, two] = [a, b].map(id => graph!.crews.find(crew => crew.id === split(id)[0])?.name ?? '')
     const notes = graph!.links.filter(({ id }) => links!.includes(id)).flatMap(({ note }) => note ?? [])
-    return { title: oneWay ? `«${two}» знает итоги «${one}»` : `«${one}» и «${two}» в курсе друг друга`, notes: [...new Set(notes)] }
+    return { title: oneWay ? tr`«${two}» знает итоги «${one}»` : tr`«${one}» и «${two}» в курсе друг друга`, notes: [...new Set(notes)] }
   }
 
   function openBubble(line: Line): void {
     closeBubble()
     const box = html('div', 'bubble', root), { title, notes } = linkWords(line)
     box.setAttribute('role', 'dialog')
-    box.setAttribute('aria-label', 'Связь команд')
+    box.setAttribute('aria-label', tr('Связь команд'))
     html('p', 'title', box).textContent = title
     for (const note of notes) html('p', 'note', box).textContent = note
     const button = html('button', '', box)
     button.type = 'button'
-    button.textContent = 'Разорвать связь'
+    button.textContent = tr('Разорвать связь')
     button.addEventListener('click', () => {
       const { links } = wires.get(line.id)?.line ?? {}
       closeBubble()
@@ -3172,8 +3240,8 @@ export function mountGraph(root: HTMLElement, options: GraphOptions = {}): Graph
     hint.hidden = !over
     if (over) {
       const target = dots.get(over), project = `«${names.get(crewOf(over)!)!.group.name}»`
-      hint.textContent = known ? 'Эти команды уже связаны' : !gift ? `Отпустите, чтобы связать с ${project}`
-        : `Отпустите, чтобы отдать ему ${target ? `роль «${target.node.member!.title}»` : 'работу'} в ${project}`
+      hint.textContent = known ? tr('Эти команды уже связаны') : !gift ? tr`Отпустите, чтобы связать с ${project}`
+        : tr`Отпустите, чтобы отдать ему ${target ? tr`роль «${target.node.member!.title}»` : tr('работу')} в ${project}`
       const name = names.get(crewOf(over)!)!.box, box = target ? boxOf(target) : name, gap = 14 + box.w * 0.13
       const above = Math.min(box.y - gap, name.y < box.y && name.y > box.y - 90 ? name.y - 6 : Infinity) - hint.offsetHeight
       hint.style.transform = `translate(${between(box.x + box.w / 2 - hint.offsetWidth / 2, 8, root.clientWidth - hint.offsetWidth - 8)}px, ${above > 8 ? above : box.y + box.h + gap}px)`

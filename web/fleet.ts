@@ -1,3 +1,4 @@
+import { tr } from './language.ts'
 import { monitor } from './outside.ts'
 import type { Graph, GraphCrew, GraphMember } from '../src/types.ts'
 import { crewLine, doingLine, helperLine, mountGraph, stateLine, tokensLine, voiceLine, type GraphView } from './graph.ts'
@@ -7,13 +8,13 @@ import { current, disconnect, local, machines, pair, snapshot, visit, type Machi
 
 type Entry = { machine: Machine, crew: GraphCrew }
 type Reading = { graph?: Graph, error?: string, pending?: boolean }
-const filters: [FleetFilter, string][] = [['all', 'Все'], ['owner', 'Ждут меня'], ['active', 'В работе'], ['failed', 'Сбои']]
+const filters: [FleetFilter, string][] = [['all', tr('Все')], ['owner', tr('Ждут меня')], ['active', tr('В работе')], ['failed', tr('Сбои')]]
 
 // A projection for the canvas only. The original ids are used for every request.
 export function combined(rows: Entry[], readings: Map<Machine, Reading>): Graph {
   const many = new Set(rows.map(row => row.machine)).size > 1
   const crews = rows.map(({ crew, machine }) => ({ ...crew, id: machine.id + '~' + crew.id,
-    name: many ? (machine === local ? 'Здесь' : machine.name) + ' · ' + crew.name : crew.name }))
+    name: many ? (machine === local ? tr('Здесь') : machine.name) + ' · ' + crew.name : crew.name }))
   const ids = new Set(crews.map(c => c.id))
   const links: Graph['links'] = []
   for (const [machine, { graph }] of readings) {
@@ -29,30 +30,30 @@ export function combined(rows: Entry[], readings: Map<Machine, Reading>): Graph 
 export function mountFleet(open: (target: string) => void) {
   const launcher = document.getElementById('fleet')!
   const dialog = el('dialog', 'fleet')
-  dialog.setAttribute('aria-label', 'Все агенты')
-  const title = el('h2', '', 'Все агенты'), total = el('span', 'fleet-total')
+  dialog.setAttribute('aria-label', tr('Все агенты'))
+  const title = el('h2', '', tr('Все агенты')), total = el('span', 'fleet-total')
   const search = el('input')
   search.type = 'search'
-  search.placeholder = 'Проект, агент, модель…'
-  search.ariaLabel = 'Найти команду или агента'
+  search.placeholder = tr('Проект, агент, модель…')
+  search.ariaLabel = tr('Найти команду или агента')
   const close = button('×', 'fleet-close', () => dialog.close())
-  close.ariaLabel = 'Закрыть'
+  close.ariaLabel = tr('Закрыть')
   const hosts = el('div', 'fleet-hosts'), list = el('div', 'fleet-list'), map = el('div', 'fleet-map')
-  const add = button('＋ Машина', 'quiet', () => {
+  const add = button(tr('＋ Машина'), 'quiet', () => {
     form.hidden = !form.hidden
     if (!form.hidden) name.focus()
     else link.value = ''
   })
-  const name = el('input'), link = el('input'), error = el('p', 'fleet-error'), submit = el('button', 'main', 'Подключить')
-  name.placeholder = name.ariaLabel = 'Имя машины'
+  const name = el('input'), link = el('input'), error = el('p', 'fleet-error'), submit = el('button', 'main', tr('Подключить'))
+  name.placeholder = name.ariaLabel = tr('Имя машины')
   name.maxLength = 32
-  link.placeholder = link.ariaLabel = 'Одноразовая ссылка'
+  link.placeholder = link.ariaLabel = tr('Одноразовая ссылка')
   link.type = 'password'
   link.autocomplete = 'off'
   name.required = link.required = true
   const form = el('form', 'fleet-pair',
-    el('p', '', 'Для доверенной машины откройте туннель на этом компьютере ', el('code', '', 'ssh -N -L 127.0.0.1:4142:127.0.0.1:4141 user@host'),
-      '. На той машине выполните ', el('code', '', 'baton pair 4142'), ' и вставьте ссылку в течение двух минут. Подключение действует в этой вкладке.'),
+    el('p', '', tr('Для доверенной машины откройте туннель на этом компьютере '), el('code', '', 'ssh -N -L 127.0.0.1:4142:127.0.0.1:4141 user@host'),
+      tr('. На той машине выполните '), el('code', '', 'baton pair 4142'), tr(' и вставьте ссылку в течение двух минут. Подключение действует в этой вкладке.')),
     name, link, submit, error)
   form.hidden = true
   error.role = 'alert'
@@ -69,7 +70,7 @@ export function mountFleet(open: (target: string) => void) {
       refreshPeer(machine)
       drawHosts()
     } catch (e) {
-      error.textContent = e instanceof TypeError || e instanceof DOMException ? 'Проверьте туннель и версию baton на другой машине' : (e as Error).message
+      error.textContent = e instanceof TypeError || e instanceof DOMException ? tr('Проверьте туннель и версию baton на другой машине') : (e as Error).message
     } finally { submit.disabled = false }
   }
 
@@ -78,7 +79,7 @@ export function mountFleet(open: (target: string) => void) {
   let external = false
   const observer = monitor(() => { if (external) draw() })
   const targets = () => scope ? [scope] : machines
-  const outside = button('Внешние агенты', 'outside-tab', () => {
+  const outside = button(tr('Внешние агенты'), 'outside-tab', () => {
     external = !external
     if (external) mapping = false
     if (external) targets().forEach(observer.refresh)
@@ -90,12 +91,12 @@ export function mountFleet(open: (target: string) => void) {
     node.dataset.filter = key
     return node
   })
-  const toggle = button('Граф', 'quiet', () => {
+  const toggle = button(tr('Граф'), 'quiet', () => {
     mapping = !mapping
-    toggle.textContent = mapping ? 'Список' : 'Граф'
+    toggle.textContent = mapping ? tr('Список') : tr('Граф')
     draw(true)
   })
-  const fit = button('Вписать', 'quiet', () => canvas?.fit())
+  const fit = button(tr('Вписать'), 'quiet', () => canvas?.fit())
   const toolbar = el('div', 'fleet-tools', ...tabs, outside, toggle, fit)
   const bar = el('div', 'fleet-head', title, total, search, add, close)
   dialog.append(bar, form, hosts, toolbar, list, map)
@@ -113,17 +114,17 @@ export function mountFleet(open: (target: string) => void) {
     const state = JSON.stringify([scope?.id, machines.map(m => [m.id, readings.get(m)?.error, !!readings.get(m)?.graph])])
     if (lastHosts === state) return
     lastHosts = state
-    const all = button('Все машины', '', () => select())
+    const all = button(tr('Все машины'), '', () => select())
     all.setAttribute('aria-pressed', String(!scope))
     hosts.replaceChildren(all, ...machines.map(m => {
       const { error, graph } = readings.get(m) ?? {}
       const pick = button('', '', () => select(m))
-      pick.append(mark(error ? 'failed' : graph ? 'done' : 'waiting'), m.name, error ? ' · ' + error : graph ? '' : ' · Подключение…')
+      pick.append(mark(error ? 'failed' : graph ? 'done' : 'waiting'), m.name, error ? ' · ' + error : graph ? '' : tr(' · Подключение…'))
       pick.setAttribute('aria-pressed', String(scope === m))
       pick.title = '127.0.0.1:' + m.port
-      const enter = button('Открыть', '', () => go(m))
+      const enter = button(tr('Открыть'), '', () => go(m))
       enter.disabled = !graph
-      return el('div', '', pick, enter, m !== local && sure('Отключить', 'Отключить?', async () => {
+      return el('div', '', pick, enter, m !== local && sure(tr('Отключить'), tr('Отключить?'), async () => {
         readings.delete(m)
         disconnect(m)
         select(scope === m ? undefined : scope)
@@ -159,13 +160,13 @@ export function mountFleet(open: (target: string) => void) {
     const { machine, crew } = row, task = crew.task
     const header = button('', 'fleet-team', () => go(machine, crew.id))
     header.append(mark(crew.state), el('strong', '', crew.name), el('span', '', machine.name), el('small', '', crewLine(crew, Date.now())))
-    const send = button('＋ Задача', 'quiet', () => go(machine, 'compose:' + crew.id))
-    const info = [crew.queued && 'В очереди ' + crew.queued, task?.spent && tokensLine(task.spent) + ' токенов'].filter(Boolean).join(' · ')
-    const inbox = crew.inbox.map(item => button((item.asks === 'answer' ? 'Ответить' : item.asks === 'start' ? 'Решить' : 'Проверить') + (item.id === task?.id ? '' : ' · ' + item.title),
+    const send = button(tr('＋ Задача'), 'quiet', () => go(machine, 'compose:' + crew.id))
+    const info = [crew.queued && tr('В очереди ') + crew.queued, task?.spent && tokensLine(task.spent) + tr(' токенов')].filter(Boolean).join(' · ')
+    const inbox = crew.inbox.map(item => button((item.asks === 'answer' ? tr('Ответить') : item.asks === 'start' ? tr('Решить') : tr('Проверить')) + (item.id === task?.id ? '' : ' · ' + item.title),
       'fleet-inbox', () => go(machine, 'inbox:' + item.id)))
     const visible = crew.members.filter(m => !['idle', 'next', 'done'].includes(m.state) || m.helpers?.length)
     const people = search.value.trim() ? crew.members : visible
-    const details = el('details', '', el('summary', '', 'Остальные роли'), ...crew.members.filter(m => !people.includes(m)).map(m => person(row, m)))
+    const details = el('details', '', el('summary', '', tr('Остальные роли')), ...crew.members.filter(m => !people.includes(m)).map(m => person(row, m)))
     const box = el('article', 'fleet-card',
       el('div', 'fleet-row', header, !crew.locked && send),
       el('div', 'fleet-task', el('span', '', task?.title || crew.duty || crew.project), info && el('small', '', info)),
@@ -178,7 +179,7 @@ export function mountFleet(open: (target: string) => void) {
   function draw(reset = false) {
     if (!dialog.open) return
     outside.setAttribute('aria-pressed', String(external))
-    outside.textContent = external ? '← Команды' : 'Внешние агенты'
+    outside.textContent = external ? tr('← Команды') : tr('Внешние агенты')
     for (const tab of tabs) tab.hidden = external
     toggle.hidden = external
     if (external) {
@@ -186,8 +187,8 @@ export function mountFleet(open: (target: string) => void) {
       canvas = undefined
       map.hidden = fit.hidden = true
       list.hidden = false
-      total.textContent = 'Внешние сессии · Только просмотр'
-      toggle.textContent = 'Граф'
+      total.textContent = tr('Внешние сессии · Только просмотр')
+      toggle.textContent = tr('Граф')
       mapping = false
       list.replaceChildren(...targets().map(m => observer.render(m, search.value)))
       if (reset) list.scrollTop = 0
@@ -198,8 +199,8 @@ export function mountFleet(open: (target: string) => void) {
     const agents = rows.flatMap(({ crew }) => crew.members.filter(m => m.role !== 'check'))
     const busy = agents.filter(m => m.state === 'working' || m.state === 'checking').length
     const helpers = agents.flatMap(m => m.helpers ?? []).filter(h => h.state === 'working').length
-    total.textContent = [plural(rows.length, 'команда', 'команды', 'команд'), busy && plural(busy, 'агент в работе', 'агента в работе', 'агентов в работе'),
-      helpers && plural(helpers, 'помощник', 'помощника', 'помощников')].filter(Boolean).join(' · ')
+    total.textContent = [plural(rows.length, tr('команда'), tr('команды'), tr('команд')), busy && plural(busy, tr('агент в работе'), tr('агента в работе'), tr('агентов в работе')),
+      helpers && plural(helpers, tr('помощник'), tr('помощника'), tr('помощников'))].filter(Boolean).join(' · ')
     const match = (key: FleetFilter) => rows.filter(({ crew, machine }) => matchesCrew(crew, key, '', machine.name))
     tabs.forEach((tab, i) => {
       const [key, label] = filters[i]!
@@ -244,7 +245,7 @@ export function mountFleet(open: (target: string) => void) {
       }
       return next
     })
-    if (!nodes.length) list.replaceChildren(el('p', 'fleet-empty', search.value || filter !== 'all' ? 'Нет совпадений' : 'Нет доступных команд'))
+    if (!nodes.length) list.replaceChildren(el('p', 'fleet-empty', search.value || filter !== 'all' ? tr('Нет совпадений') : tr('Нет доступных команд')))
     else {
       nodes.forEach((node, i) => {
         if (list.children[i] !== node) list.insertBefore(node, list.children[i] ?? null)
@@ -264,7 +265,7 @@ export function mountFleet(open: (target: string) => void) {
       state.error = undefined
     } catch (e) {
       state.graph = undefined
-      state.error = e instanceof TypeError || e instanceof DOMException ? 'Нет связи' : (e as Error).message
+      state.error = e instanceof TypeError || e instanceof DOMException ? tr('Нет связи') : (e as Error).message
     } finally {
       state.pending = false
       if (dialog.open && readings.get(m) === state) { drawHosts(); draw() }
@@ -311,7 +312,7 @@ export function mountFleet(open: (target: string) => void) {
     show,
     showOutside() { external = true; search.value = ''; scope = undefined; show() },
     update(graph?: Graph) {
-      readings.set(current, graph ? { graph } : { error: 'Нет связи' })
+      readings.set(current, graph ? { graph } : { error: tr('Нет связи') })
       if (dialog.open) { drawHosts(); draw() }
     },
   }

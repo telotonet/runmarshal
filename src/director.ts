@@ -38,11 +38,12 @@ export async function dispatch(deps: Deps, input: Order): Promise<Reply & { char
     const saved = changeCanvas(deps.store, { crew, title, text: note[2] })
     if ('id' in saved) return { card: saved.id, message: 'На холсте команды «' + team.name + '» появился документ «' + title + '».' }
   }
-  if (/^(?:покажи|построй|нарисуй|сделай) (?:график|диаграмму) (?:задач|работ)(?: по (?:статусам|состояниям))?[!.]?$/i.test(text)) {
+  const chartRequest = /^Build a chart of tasks by status[.!]?$/i.test(text)
+  if (chartRequest || /^(?:покажи|построй|нарисуй|сделай) (?:график|диаграмму) (?:задач|работ)(?: по (?:статусам|состояниям))?[!.]?$/i.test(text)) {
     const tasks = deps.store.listTasks({ top: true, crew })
-    const rows = Object.entries(states).map(([state, label]) => ({ label, value: tasks.filter(t => t.state === state).length }))
-    const chart = saveChart({ crew, rows, title: 'Задачи по статусам', note: 'Снимок на момент запроса · ' + team.name, kind: 'bar' })
-    return { chart: chart.id, message: 'Готово. На диаграмме задач — ' + tasks.length + '.' }
+    const rows = Object.entries(chartRequest ? { running: 'Running', queued: 'Queued', waiting: 'Waiting', failed: 'Failed', done: 'Done', stopped: 'Stopped' } : states).map(([state, label]) => ({ label, value: tasks.filter(t => t.state === state).length }))
+    const chart = saveChart({ crew, rows, title: chartRequest ? 'Tasks by status' : 'Задачи по статусам', note: (chartRequest ? 'Snapshot · ' : 'Снимок на момент запроса · ') + team.name, kind: 'bar' })
+    return { chart: chart.id, message: chartRequest ? 'Tasks by status · ' + tasks.length : 'Готово. На диаграмме задач — ' + tasks.length + '.' }
   }
   const draw = /^(?:построй|нарисуй|сделай) (график|диаграмму|схему)\s*([^:\n]*?)[:\n]\s*([\s\S]+)$/i.exec(text)
   if (draw && !/кажд|ежедн|будням|по расписанию/i.test(text)) {
@@ -56,10 +57,11 @@ export async function dispatch(deps: Deps, input: Order): Promise<Reply & { char
       return { chart: chart.id, message: 'Опубликовано в диаграммах команды · ' + chart.title }
     }
   }
-  const tell = /^(?:передай|скажи|напиши)\s+(агенту|ведущему|исполнителю|проверяющему|команде|в текущую задачу)[,: ]+\s*([\s\S]+)$/i.exec(text)
+  const pass = /^Pass to the team[,: ]+\s*([\s\S]+)$/i.exec(text)
+  const tell = pass ? [text, 'команде', pass[1]] : /^(?:передай|скажи|напиши)\s+(агенту|ведущему|исполнителю|проверяющему|команде|в текущую задачу)[,: ]+\s*([\s\S]+)$/i.exec(text)
   if (tell) {
     const active = deps.store.listTasks({ crew, top: true }).filter(t => t.state === 'running' || t.state === 'waiting')
-    if (active.length !== 1) return { clarify: true, message: 'Выберите конкретную работу в списке задач. Сейчас в работе — ' + active.length + '.' }
+    if (active.length !== 1) return { clarify: true, message: pass ? 'Select a task in All tasks.' : 'Выберите конкретную работу в списке задач. Сейчас в работе — ' + active.length + '.' }
     const task = active[0].id
     const role = ({ ведущему: 'lead', исполнителю: 'builder', проверяющему: 'reviewer', агенту: who } as Record<string, string | undefined>)[tell[1].toLowerCase()]
     const steps = deps.store.steps(task).filter(s => s.role === role && ['running', 'waiting'].includes(s.state))
@@ -67,7 +69,7 @@ export async function dispatch(deps: Deps, input: Order): Promise<Reply & { char
       return { clarify: true, message: 'Сейчас этой роли нельзя написать напрямую. Выберите работающего агента на графе или начните сообщение с «Передай команде». Вся команда увидит уточнение.' }
     }
     await deps.runner.say(role ? steps[0].id : task, tell[2])
-    return { task, message: role ? 'Передано агенту. Уточнение останется в истории работы.' : 'Передано в текущую работу команды.' }
+    return { task, message: pass ? 'Message sent to the team.' : role ? 'Передано агенту. Уточнение останется в истории работы.' : 'Передано в текущую работу команды.' }
   }
   const stop = /^останови (?:текущую )?(?:работу|задачу)[.!]?$/i.test(text)
   const resume = /^(?:продолжи|возобнови) (?:остановленную )?(?:работу|задачу)[.!]?$/i.test(text)

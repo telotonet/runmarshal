@@ -6,11 +6,11 @@
 
 Codex · Claude Code · OpenCode
 
-[Quick start](#quick-start) · [Screenshots](#inside-runmarshal) · [MCP & API](docs/API.md) · [Русский](README.ru.md)
+[Quick start](#quick-start) · [Screenshots](#inside-runmarshal) · [MCP & API](docs/API.md) · [Russian guide](README.ru.md)
 
 </div>
 
-![A live checkout task split across parallel agents, with subagents, review stages and a team conversation](docs/screenshots/team.png)
+![A live checkout task split across parallel agents, with subagents, review stages and a team conversation](docs/screenshots/team.png?v=en)
 
 ## Quick start
 
@@ -33,24 +33,24 @@ To connect your own tools, run these commands from the same directory.
 ~/.local/bin/baton open
 ```
 
-The installer starts a local launchd service and backs up supported clients’ settings before connecting them. The CLI and MCP server retain the name `baton`. The current UI is in Russian.
+The installer starts a local launchd service and backs up supported clients’ settings before connecting them. The CLI and MCP server retain the name `baton`. The dashboard opens in English by default. Set `RUNMARSHAL_LANG=ru` before starting the server for Russian.
 
 ## Inside RunMarshal
 
 ### Find sessions you started elsewhere
 
-Open **Агенты ↗** to see local Codex, Claude Code and OpenCode sessions, their subagents and the last tool used. External sessions are read-only.
+Open **Agents ↗** to see local Codex, Claude Code and OpenCode sessions, their subagents and the last tool used. External sessions are read-only.
 
-![OpenCode parent session and two subagents alongside independent Codex and Claude Code sessions](docs/screenshots/sessions.png)
+![OpenCode parent session and two subagents alongside independent Codex and Claude Code sessions](docs/screenshots/sessions.png?v=en)
 
 ### Follow a single agent
 
 Select a node to see recent actions, helpers and token usage. Send a correction while the rest of the team keeps working.
 
-![Agent inspector showing two active helpers, one finished helper and the split in token usage](docs/screenshots/agent.png)
+![Agent inspector showing two active helpers, one finished helper and the split in token usage](docs/screenshots/agent.png?v=en)
 
 ### Decide what happens next
 
 Review questions, failures and scheduled work across projects. Use MCP to delegate from your coding assistant with `baton_submit`, check progress with `baton_status` and steer a running task with `baton_say`.
 
-![Project dashboard showing a checkout task in progress, a review and two decisions awaiting input](docs/screenshots/overview.png)
+![Project dashboard showing a checkout task in progress, a review and two decisions awaiting input](docs/screenshots/overview.png?v=en)

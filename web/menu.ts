@@ -1,3 +1,4 @@
+import { tr } from './language.ts'
 import { el } from './parts.ts'
 
 // One menu for the whole graph: at the pointer in a wide window, a sheet from below on a phone.
@@ -95,7 +96,7 @@ export function openMenu(title: string, groups: Item[][], at: Spot, lost?: () =>
       }
       const mine = ++turn
       node.classList.add('busy')
-      const next = await Promise.resolve(item.more()).catch((error: Error): Item[][] => [[{ text: 'Не получилось узнать', off: error.message }]])
+      const next = await Promise.resolve(item.more()).catch((error: Error): Item[][] => [[{ text: tr('Не получилось узнать'), off: error.message }]])
       if (mine !== turn) return
       path.push({ title: item.text, groups: next, from: index, again: item.more })
       draw()
@@ -118,14 +119,14 @@ export function openMenu(title: string, groups: Item[][], at: Spot, lost?: () =>
     const head = path.length > 1 ? el('button', 'menu-title menu-up', title) : el('p', 'menu-title', title)
     if (path.length > 1) {
       (head as HTMLButtonElement).type = 'button'
-      head.ariaLabel = `Назад: ${title}`
+      head.ariaLabel = tr`Назад: ${title}`
       head.onclick = up
     }
     const search = index >= MANY && path.length > 1 && el('input')
     if (search) {
       search.type = 'search'
-      search.placeholder = 'Найти'
-      search.setAttribute('aria-label', 'Найти')
+      search.placeholder = tr('Найти')
+      search.setAttribute('aria-label', tr('Найти'))
       search.oninput = () => {
         const word = search.value.trim().toLowerCase()
         for (const node of body.querySelectorAll<HTMLElement>('.menu-item')) node.hidden = !node.textContent!.toLowerCase().includes(word)

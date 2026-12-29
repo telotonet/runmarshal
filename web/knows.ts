@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { tr } from './language.ts'
 import { act, button, el, focusOn, redraw, sure, type Child } from './parts.ts'
 import type { Host, Section } from './settings.ts'
 
@@ -51,9 +52,9 @@ export const KNOWS = {
 }
 
 const FRESH = 5000
-const RULE_PLACEHOLDER = 'Папку legacy не трогать'
-const NO_LINK = 'Нет связи с baton. Проверьте, что он запущен, и попробуйте ещё раз.'
-const KIND = { file: 'Файл', folder: 'Папка', link: 'Ссылка' } as const
+const RULE_PLACEHOLDER = tr('Папку legacy не трогать')
+const NO_LINK = tr('Нет связи с baton. Проверьте, что он запущен, и попробуйте ещё раз.')
+const KIND = { file: tr('Файл'), folder: tr('Папка'), link: tr('Ссылка') } as const
 
 type Part = 'rules' | 'materials' | 'memory'
 type Kind = keyof typeof KIND
@@ -65,7 +66,7 @@ const blank = () => ({ rule: '', title: '', where: '', when: '' })
 function failure(error: unknown): string {
   if (error instanceof TypeError) return NO_LINK
   const text = error instanceof Error ? error.message : ''
-  return text || 'Не получилось. Попробуйте ещё раз.'
+  return text || tr('Не получилось. Попробуйте ещё раз.')
 }
 
 function answerOf(raw: any): KnowsAnswer {
@@ -200,7 +201,7 @@ export function knowsBlock(host: Host, crew: string): Section {
     if (!edit || edit.part !== 'rules') return
     const text = draft.rule.trim()
     if (!text) {
-      wrong = { part: 'rules', text: 'Напишите правило' }
+      wrong = { part: 'rules', text: tr('Напишите правило') }
       draw()
       focus('knows-rule-input')
       return
@@ -244,7 +245,7 @@ export function knowsBlock(host: Host, crew: string): Section {
     if (!edit || edit.part !== 'materials') return
     const [title, where, when] = [draft.title.trim(), draft.where.trim(), draft.when.trim()]
     if (!title || !where) {
-      wrong = { part: 'materials', text: title ? 'Напишите, где лежит: файл, папка или ссылка' : 'Напишите название материала' }
+      wrong = { part: 'materials', text: title ? tr('Напишите, где лежит: файл, папка или ссылка') : tr('Напишите название материала') }
       draw()
       focus(title ? 'knows-material-where' : 'knows-material-title')
       return
@@ -318,42 +319,42 @@ export function knowsBlock(host: Host, crew: string): Section {
       if (event.key === 'Enter') { event.preventDefault(); void saveRule() }
       else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancel() }
     }
-    const label = el('label', '', 'Правило')
+    const label = el('label', '', tr('Правило'))
     label.htmlFor = input.id
-    const save = act('Сохранить', 'main', saveRule)
+    const save = act(tr('Сохранить'), 'main', saveRule)
     save.id = 'knows-rule-save'
-    const back = button('Отмена', 'back', cancel)
+    const back = button(tr('Отмена'), 'back', cancel)
     back.id = 'knows-rule-cancel'
     return el('div', 'knows-form', label, input, el('div', 'knows-acts', save, back))
   }
 
   function ruleRow(text: string, index: number): HTMLElement {
     if (edit?.part === 'rules' && edit.kind === 'edit' && edit.index === index) return el('li', 'knows-row editing', ruleForm())
-    const change = button('Изменить', 'small-button', () => startEdit('rules', index))
+    const change = button(tr('Изменить'), 'small-button', () => startEdit('rules', index))
     change.id = `knows-rule-edit-${index}`
-    change.setAttribute('aria-label', `Изменить правило: ${text}`)
-    const drop = sure('Убрать', 'Точно убрать?', () => dropRule(index))
+    change.setAttribute('aria-label', tr`Изменить правило: ${text}`)
+    const drop = sure(tr('Убрать'), tr('Точно убрать?'), () => dropRule(index))
     drop.id = `knows-rule-drop-${index}`
     drop.className = 'small-button knows-drop'
-    drop.setAttribute('aria-label', `Убрать правило: ${text}`)
+    drop.setAttribute('aria-label', tr`Убрать правило: ${text}`)
     return el('li', 'knows-row', el('p', 'knows-text', text), el('div', 'knows-acts', change, drop))
   }
 
   function rulesPart(): HTMLElement {
     const rules = data!.rules, adding = edit?.part === 'rules' && edit.kind === 'add'
-    const part = el('div', 'knows-part', el('h4', '', 'Правила'))
+    const part = el('div', 'knows-part', el('h4', '', tr('Правила')))
     part.id = 'knows-rules'
     const list = el('ul', 'knows-list')
     list.id = 'knows-rules-list'
     if (!rules.length && !adding) {
-      const add = button('Добавить', 'main', () => startAdd('rules'))
+      const add = button(tr('Добавить'), 'main', () => startAdd('rules'))
       add.id = 'knows-rules-add'
-      list.append(el('li', 'knows-empty', el('p', '', 'Правил пока нет. Например: «Папку legacy не трогать».'), add))
+      list.append(el('li', 'knows-empty', el('p', '', tr('Правил пока нет. Например: «Папку legacy не трогать».')), add))
     } else {
       rules.forEach((text, index) => list.append(ruleRow(text, index)))
       if (adding) list.append(el('li', 'knows-row editing', ruleForm()))
       else {
-        const add = button('Добавить', 'quiet', () => startAdd('rules'))
+        const add = button(tr('Добавить'), 'quiet', () => startAdd('rules'))
         add.id = 'knows-rules-add'
         list.append(el('li', 'knows-add-row', add))
       }
@@ -382,22 +383,22 @@ export function knowsBlock(host: Host, crew: string): Section {
   }
 
   function materialForm(): HTMLElement {
-    const save = act('Сохранить', 'main', saveMaterial)
+    const save = act(tr('Сохранить'), 'main', saveMaterial)
     save.id = 'knows-material-save'
-    const back = button('Отмена', 'back', cancel)
+    const back = button(tr('Отмена'), 'back', cancel)
     back.id = 'knows-material-cancel'
     return el('div', 'knows-form',
-      materialField('knows-material-title', 'Название', 'title', 'Например, правила корзины'),
-      materialField('knows-material-where', 'Где лежит', 'where', 'Файл, папка или ссылка', 'Например, ~/shop/src/cart.ts, /Users/me/docs/ или https://…'),
-      materialField('knows-material-when', 'Когда смотреть', 'when', 'По желанию: перед правкой скидок'),
+      materialField('knows-material-title', tr('Название'), 'title', tr('Например, правила корзины')),
+      materialField('knows-material-where', tr('Где лежит'), 'where', tr('Файл, папка или ссылка'), tr('Например, ~/shop/src/cart.ts, /Users/me/docs/ или https://…')),
+      materialField('knows-material-when', tr('Когда смотреть'), 'when', tr('По желанию: перед правкой скидок')),
       el('div', 'knows-acts', save, back))
   }
 
   function troubleLines(item: KnowledgeItem): HTMLElement[] {
     const lines: HTMLElement[] = []
     // Its place stands in the line above.
-    if (item.missing) lines.push(el('p', 'knows-missing', 'На диске этого больше нет'))
-    if (item.forbidden) lines.push(el('p', 'knows-forbidden', `Нельзя открыть: ${item.forbidden}`))
+    if (item.missing) lines.push(el('p', 'knows-missing', tr('На диске этого больше нет')))
+    if (item.forbidden) lines.push(el('p', 'knows-forbidden', tr`Нельзя открыть: ${item.forbidden}`))
     return lines
   }
 
@@ -405,36 +406,36 @@ export function knowsBlock(host: Host, crew: string): Section {
     if (edit?.part === 'materials' && edit.kind === 'edit' && edit.index === index) return el('li', 'knows-row editing', materialForm())
     // Of what is gone only the name is left: nobody can say whether it was a file or a folder.
     const kind = kindOf(item), named = !(item.missing && kind === 'file')
-    const change = button('Изменить', 'small-button', () => startEdit('materials', index))
+    const change = button(tr('Изменить'), 'small-button', () => startEdit('materials', index))
     change.id = `knows-material-edit-${index}`
-    change.setAttribute('aria-label', `Изменить материал: ${item.name}`)
-    const drop = sure('Убрать', 'Точно убрать?', () => dropMaterial(index))
+    change.setAttribute('aria-label', tr`Изменить материал: ${item.name}`)
+    const drop = sure(tr('Убрать'), tr('Точно убрать?'), () => dropMaterial(index))
     drop.id = `knows-material-drop-${index}`
     drop.className = 'small-button knows-drop'
-    drop.setAttribute('aria-label', `Убрать материал: ${item.name}`)
+    drop.setAttribute('aria-label', tr`Убрать материал: ${item.name}`)
     return el('li', `knows-row knows-material${item.missing ? ' missing' : ''}${item.forbidden ? ' forbidden' : ''}`,
       el('p', 'knows-text', el('b', '', item.name)),
       el('p', 'knows-where', named && el('span', 'knows-kind', KIND[kind]), named && ' ', item.where),
       ...troubleLines(item),
-      item.when && el('p', 'small knows-when', `Когда смотреть: ${item.when}`),
+      item.when && el('p', 'small knows-when', tr`Когда смотреть: ${item.when}`),
       el('div', 'knows-acts', change, drop))
   }
 
   function materialsPart(): HTMLElement {
     const items = data!.knowledge, adding = edit?.part === 'materials' && edit.kind === 'add'
-    const part = el('div', 'knows-part', el('h4', '', 'Материалы'))
+    const part = el('div', 'knows-part', el('h4', '', tr('Материалы')))
     part.id = 'knows-materials'
     const list = el('ul', 'knows-list')
     list.id = 'knows-materials-list'
     if (!items.length && !adding) {
-      const add = button('Добавить', 'main', () => startAdd('materials'))
+      const add = button(tr('Добавить'), 'main', () => startAdd('materials'))
       add.id = 'knows-materials-add'
-      list.append(el('li', 'knows-empty', el('p', '', 'Материалов пока нет. Можно добавить файл, папку или ссылку и по желанию указать, когда смотреть.'), add))
+      list.append(el('li', 'knows-empty', el('p', '', tr('Материалов пока нет. Можно добавить файл, папку или ссылку и по желанию указать, когда смотреть.')), add))
     } else {
       items.forEach((item, index) => list.append(materialRow(item, index)))
       if (adding) list.append(el('li', 'knows-row editing', materialForm()))
       else {
-        const add = button('Добавить', 'quiet', () => startAdd('materials'))
+        const add = button(tr('Добавить'), 'quiet', () => startAdd('materials'))
         add.id = 'knows-materials-add'
         list.append(el('li', 'knows-add-row', add))
       }
@@ -445,26 +446,26 @@ export function knowsBlock(host: Host, crew: string): Section {
   }
 
   function deedRow(deed: RememberedTask, index: number): HTMLElement {
-    const outcome = [deed.outcome, deed.hidden && 'скрыта'].filter(Boolean).join(' · ')
+    const outcome = [deed.outcome, deed.hidden && tr('скрыта')].filter(Boolean).join(' · ')
     const line = el('p', 'knows-one', el('b', '', deed.title),
       outcome && el('span', 'knows-outcome', ` — ${outcome}`))
-    const toggle = act(deed.hidden ? 'Вернуть' : 'Скрыть', 'small-button', () => forget(index, !deed.hidden))
+    const toggle = act(deed.hidden ? tr('Вернуть') : tr('Скрыть'), 'small-button', () => forget(index, !deed.hidden))
     toggle.id = `knows-deed-${deed.hidden ? 'show' : 'hide'}-${index}`
-    toggle.setAttribute('aria-label', `${deed.hidden ? 'Вернуть' : 'Скрыть'} задачу: ${deed.title}`)
+    toggle.setAttribute('aria-label', tr`${deed.hidden ? tr('Вернуть') : tr('Скрыть')} задачу: ${deed.title}`)
     return el('li', `knows-row knows-deed${deed.hidden ? ' hidden' : ''}`, line, toggle)
   }
 
   function memoryPart(): HTMLElement {
     const deeds = data!.deeds
-    const part = el('div', 'knows-part', el('h4', '', 'Что команда помнит'))
+    const part = el('div', 'knows-part', el('h4', '', tr('Что команда помнит')))
     part.id = 'knows-memory'
     const list = el('ul', 'knows-list')
     list.id = 'knows-memory-list'
     if (data!.unread) part.append(wrongLine('knows-memory-unread', data!.unread))
     if (!deeds.length && !data!.unread) {
-      const again = button('Обновить', 'main', () => { void load() })
+      const again = button(tr('Обновить'), 'main', () => { void load() })
       again.id = 'knows-memory-refresh'
-      list.append(el('li', 'knows-empty', el('p', '', 'Прошлых задач пока нет. После первой работы команда запомнит, что делала и чем это кончилось.'), again))
+      list.append(el('li', 'knows-empty', el('p', '', tr('Прошлых задач пока нет. После первой работы команда запомнит, что делала и чем это кончилось.')), again))
     } else {
       deeds.forEach((deed, index) => list.append(deedRow(deed, index)))
     }
@@ -475,12 +476,12 @@ export function knowsBlock(host: Host, crew: string): Section {
 
   function build(): Child[] {
     const children: Child[] = [
-      el('h3', '', 'Что команда знает'),
-      el('p', 'small', 'Правила и материалы команда читает перед каждой задачей. Прошлые задачи она помнит сама.'),
+      el('h3', '', tr('Что команда знает')),
+      el('p', 'small', tr('Правила и материалы команда читает перед каждой задачей. Прошлые задачи она помнит сама.')),
     ]
     if (wrong?.part === 'read') children.push(wrongLine('knows-wrong', wrong.text))
     if (!data) {
-      if (wrong?.part !== 'read') children.push(el('p', 'small', 'Смотрю, что команда знает…'))
+      if (wrong?.part !== 'read') children.push(el('p', 'small', tr('Смотрю, что команда знает…')))
       return children
     }
     children.push(rulesPart(), materialsPart(), memoryPart())

@@ -1,3 +1,4 @@
+import { tr } from './language.ts'
 import type { Graph, GraphCrew, GraphMember } from '../src/types.ts'
 import { isApart, isLive } from './deeds.ts'
 import { moment } from './graph.ts'
@@ -24,16 +25,16 @@ export interface SayPlace {
 }
 
 export const SAY_TEXTS = {
-  working: (name: string) => `Работает «${name}», услышит через несколько секунд`,
-  checking: 'Остановит проверку, исправит и проверит заново',
-  paused: (until: string) => until ? `Услышит, когда продолжит, в ${until}` : 'Услышит, когда продолжит',
-  waiting: 'Услышит, когда начнёт',
-  asking: 'Это ответ на её вопрос',
-  goingOn: 'Доделает эту же задачу',
-  closed: 'Проект закрыт. Откройте его в панели команды, тогда можно писать',
-  accepting: 'Доделает в той же копии и снова покажет вам',
-  fresh: 'Станет новой задачей, прошлое команда помнит',
-  queued: 'Станет новой задачей в очереди',
+  working: (name: string) => tr`Работает «${name}», услышит через несколько секунд`,
+  checking: tr('Остановит проверку, исправит и проверит заново'),
+  paused: (until: string) => until ? tr`Услышит, когда продолжит, в ${until}` : tr('Услышит, когда продолжит'),
+  waiting: tr('Услышит, когда начнёт'),
+  asking: tr('Это ответ на её вопрос'),
+  goingOn: tr('Доделает эту же задачу'),
+  closed: tr('Проект закрыт. Откройте его в панели команды, тогда можно писать'),
+  accepting: tr('Доделает в той же копии и снова покажет вам'),
+  fresh: tr('Станет новой задачей, прошлое команда помнит'),
+  queued: tr('Станет новой задачей в очереди'),
 } as const
 
 type State = 'working' | 'checking' | 'paused' | 'waiting' | 'asking' | 'accepting' | 'goingOn' | 'fresh' | 'closed'
@@ -78,7 +79,7 @@ function workingName(crew: GraphCrew, task: GraphCrew['task']): string {
   if (name) return name
   const member = crew.members?.find(member => !['check', 'reviewer'].includes(member.role) && !member.looks && ['working', 'waiting'].includes(member.state))
     ?? crew.members?.find(member => ['working', 'waiting'].includes(member.state))
-  return member?.title?.trim() || crew.name || 'Команда'
+  return member?.title?.trim() || crew.name || tr('Команда')
 }
 
 function placeOf(crew: GraphCrew | undefined, about?: string): Place & { name?: string } {
@@ -139,16 +140,16 @@ export function pickSay(graph: Graph | undefined, crewId: string | undefined, me
   if (!crew) return undefined
   const member = memberId === undefined ? undefined : crew.members.find(one => one.id === memberId)
   if (graph && crew && member && member.task && isApart(graph, crew, member)) {
-    return { crew, member, task: member.task, heard: `Услышит только ${member.title}`, draft: `${crew.id}/${member.id}` }
+    return { crew, member, task: member.task, heard: tr`Услышит только ${member.title}`, draft: `${crew.id}/${member.id}` }
   }
   const several = isLive(crew) && (crew.task!.course?.now?.length ?? 0) > 1
-  if (several) return { crew, ...(member && { member }), task: crew.task!.id, heard: 'Услышат все, кто работает', draft: crew.id }
+  if (several) return { crew, ...(member && { member }), task: crew.task!.id, heard: tr('Услышат все, кто работает'), draft: crew.id }
   return { crew, ...(member && { member }), draft: crew.id }
 }
 
 /** The label of the field itself. `alone`: the one agent who hears the words. */
 export function sayPlaceholder(crew: Pick<GraphCrew, 'name'> | undefined, alone?: string): string {
-  return alone === undefined ? `Написать команде «${crew?.name ?? ''}»` : `Написать: ${alone}`
+  return alone === undefined ? tr`Написать команде «${crew?.name ?? ''}»` : tr`Написать: ${alone}`
 }
 
 export interface SayHost {
@@ -210,7 +211,7 @@ export function mountSay(talk: HTMLElement, host: SayHost): SayBlock {
   field.rows = 1
   field.setAttribute('enterkeyhint', 'send')
   field.setAttribute('autocomplete', 'off')
-  const send = el('button', 'say-send', 'Отправить')
+  const send = el('button', 'say-send', tr('Отправить'))
   send.type = 'submit'
   send.id = 'say-send'
   const where = el('p', 'say-where')
@@ -224,7 +225,7 @@ export function mountSay(talk: HTMLElement, host: SayHost): SayBlock {
     label.hidden = true
     return [box, label] as const
   }
-  const [toggle, toggleLabel] = choice('say-new-task', 'Новая задача'), [goOn, goOnLabel] = choice('say-go-on', 'Доделать прошлую')
+  const [toggle, toggleLabel] = choice('say-new-task', tr('Новая задача')), [goOn, goOnLabel] = choice('say-go-on', tr('Доделать прошлую'))
   const error = el('p', 'say-error')
   error.id = 'say-error'
   error.role = 'alert'
@@ -315,7 +316,7 @@ export function mountSay(talk: HTMLElement, host: SayHost): SayBlock {
         const member = pickNow()?.member
         host.order(crew.id, text, member?.role === 'check' || member?.own ? undefined : member?.role)
       } else if (place.action === 'say') {
-        if (!place.task) throw new Error('Не нашёл задачу, чтобы передать слова')
+        if (!place.task) throw new Error(tr('Не нашёл задачу, чтобы передать слова'))
         await host.api(`/api/tasks/${encodeURIComponent(place.task)}/say`, 'POST', { text })
       } else {
         await host.api('/api/tasks', 'POST', { crew: crew.id, prompt: text })
@@ -327,7 +328,7 @@ export function mountSay(talk: HTMLElement, host: SayHost): SayBlock {
       }
       host.done?.()
     } catch (error) {
-      wrong = error instanceof TypeError ? 'Нет связи, попробуйте чуть позже' : error instanceof Error && error.message ? error.message : 'Не получилось, попробуйте ещё раз'
+      wrong = error instanceof TypeError ? tr('Нет связи, попробуйте чуть позже') : error instanceof Error && error.message ? error.message : tr('Не получилось, попробуйте ещё раз')
     }
     sending.delete(here)
     tellError(here, wrong)

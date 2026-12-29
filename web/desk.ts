@@ -1,3 +1,4 @@
+import { tr } from './language.ts'
 import type { Graph, GraphCrew, GraphMember, RoleId } from '../src/types.ts'
 import { button, el, plural } from './parts.ts'
 import { crewLine, doingLine, helperLine, moment, tokensLine, voiceLine } from './graph.ts'
@@ -57,7 +58,7 @@ export function decisions(graph: Graph): Request[] {
     for (const item of crew.inbox) {
       const question = item.asks === 'answer', take = item.asks === 'start'
       items.set(item.id, { title: crew.name, text: question && item.note || item.title, target: 'inbox:' + item.id,
-        action: question ? 'Ответить' : take ? 'Решить' : 'Проверить', tone: item.asks ? 'you' : 'checking' })
+        action: question ? tr('Ответить') : take ? tr('Решить') : tr('Проверить'), tone: item.asks ? 'you' : 'checking' })
     }
   }
   for (const item of graph.attention) {
@@ -68,43 +69,43 @@ export function decisions(graph: Graph): Request[] {
     if (crew && !member && action === 'say' && crew.inbox.some(i => i.asks === 'answer' && i.note === text)) continue
     const target = goal ? 'goal:' + goal : source ? item.crew + '/source:' + source : member ? crew!.id + '/' + member.id : crew?.id
     const ask = action === 'say'
-    items.set(goal ? 'goal:' + goal : task ?? target ?? text, { title: crew?.name ?? (goal ? 'Общее дело' : 'RunMarshal'), text,
-      action: ask ? 'Ответить' : action === 'accept' ? 'Проверить' : 'Разобрать', target: target || 'settings:', tone: ask ? 'you' : action === 'accept' ? 'checking' : 'failed' })
+    items.set(goal ? 'goal:' + goal : task ?? target ?? text, { title: crew?.name ?? (goal ? tr('Общее дело') : 'RunMarshal'), text,
+      action: ask ? tr('Ответить') : action === 'accept' ? tr('Проверить') : tr('Разобрать'), target: target || 'settings:', tone: ask ? 'you' : action === 'accept' ? 'checking' : 'failed' })
   }
   return [...items.values()].sort((a, b) => Number(b.tone === 'you') - Number(a.tone === 'you'))
 }
 
-const roles = { lead: 'Ведущему', builder: 'Исполнителю', reviewer: 'Проверяющему' }
+const roles = { lead: tr('Ведущему'), builder: tr('Исполнителю'), reviewer: tr('Проверяющему') }
 const live = (m: GraphMember) => ['working', 'checking', 'you', 'waiting', 'failed'].includes(m.state)
 const rank = (c: GraphCrew) => ({ working: 0, checking: 1, you: 2, failed: 3, waiting: 4, next: 5, idle: 7, done: 6 })[c.state]
-const filters = [['all', 'Все'], ['active', 'В работе'], ['failed', 'Сбои'], ['done', 'Готово']] as const
+const filters = [['all', tr('Все')], ['active', tr('В работе')], ['failed', tr('Сбои')], ['done', tr('Готово')]] as const
 
 export function mountDesk(root: HTMLElement, actions: Actions) {
   const brand = el('div', 'd-brand', icon('logo'), 'RunMarshal')
-  const nav = el('nav', '', control('space', 'Холст', actions.workspace), control('graph', 'Граф', actions.graph), control('tasks', 'Все задачи', actions.board),
-    control('chart', 'Диаграммы', actions.charts), control('screen', 'Машины', actions.fleet))
-  const project = control('plus', 'Проект', actions.project, 'd-add')
-  const header = el('header', '', brand, nav, control('tune', 'Настройки', actions.settings, 'd-icon'), project)
+  const nav = el('nav', '', control('space', tr('Холст'), actions.workspace), control('graph', tr('Граф'), actions.graph), control('tasks', tr('Все задачи'), actions.board),
+    control('chart', tr('Диаграммы'), actions.charts), control('screen', tr('Машины'), actions.fleet))
+  const project = control('plus', tr('Проект'), actions.project, 'd-add')
+  const header = el('header', '', brand, nav, control('tune', tr('Настройки'), actions.settings, 'd-icon'), project)
   const status = el('span', 'd-status', el('i'), current.name), summary = el('p')
-  const intro = el('div', 'd-intro', el('h1', '', 'Обзор'), status, button('Агенты ↗', 'd-outside', actions.outside), summary)
+  const intro = el('div', 'd-intro', el('h1', '', tr('Обзор')), status, button(tr('Агенты ↗'), 'd-outside', actions.outside), summary)
 
   const field = el('textarea'), address = el('select'), role = el('select')
-  address.ariaLabel = 'Команда'
-  role.ariaLabel = 'Роль'
+  address.ariaLabel = tr('Команда')
+  role.ariaLabel = tr('Роль')
   for (const [id, label] of Object.entries(roles)) role.append(new Option(label, id))
   field.rows = 2
-  field.ariaLabel = 'Поручение'
-  field.placeholder = 'Что поручить команде?'
-  const send = control('send', 'Написать', submit, 'd-send')
+  field.ariaLabel = tr('Поручение')
+  field.placeholder = tr('Что поручить команде?')
+  const send = control('send', tr('Написать'), submit, 'd-send')
   send.title = '⌘ Enter / Ctrl Enter'
-  const director = control('compass', 'Директор', () => actions.mission(field.value.trim(), address.value), 'd-director')
+  const director = control('compass', tr('Директор'), () => actions.mission(field.value.trim(), address.value), 'd-director')
   const composer = el('section', 'd-compose', field, el('div', 'd-address', address, role, director, send))
-  const welcome = el('section', 'd-welcome', icon('graph'), el('h2', '', 'С чего начнём?'),
-    el('p', '', 'Выберите папку проекта. Затем дайте первое поручение ведущему команды.'), control('plus', 'Добавить проект', actions.project, 'd-add'))
+  const welcome = el('section', 'd-welcome', icon('graph'), el('h2', '', tr('С чего начнём?')),
+    el('p', '', tr('Выберите папку проекта. Затем дайте первое поручение ведущему команды.')), control('plus', tr('Добавить проект'), actions.project, 'd-add'))
   const search = el('input')
   search.type = 'search'
-  search.placeholder = 'Поиск'
-  search.ariaLabel = 'Найти проект, задачу, модель или помощника'
+  search.placeholder = tr('Поиск')
+  search.ariaLabel = tr('Найти проект, задачу, модель или помощника')
   const list = el('div', 'd-list'), pending = el('section', 'd-requests'), agenda = el('section', 'd-agenda')
   const stack = el('aside', '', pending, agenda)
   const inbox = mountDecisions(pending, (machine, target) => {
@@ -128,7 +129,7 @@ export function mountDesk(root: HTMLElement, actions: Actions) {
   function ready() {
     const crew = graph.crews.find(c => c.id === address.value)
     send.disabled = !crew
-    send.querySelector('span')!.textContent = crew?.locked ? 'Доступ' : field.value.trim() ? 'Отправить' : 'Написать'
+    send.querySelector('span')!.textContent = crew?.locked ? tr('Доступ') : field.value.trim() ? tr('Отправить') : tr('Написать')
   }
   function restore() {
     field.value = keptHere.get(draftKey()) ?? ''
@@ -192,10 +193,10 @@ export function mountDesk(root: HTMLElement, actions: Actions) {
     box.dataset.crew = c.id
     box.dataset.state = c.state
     const team = button(c.name, 'd-team', target(c.id))
-    const status = c.locked ? 'Доступ закрыт' : c.nobody ? 'Нет исполнителя' : task?.unproven ? 'Нужна проверка' : crewLine(c, Date.now())
+    const status = c.locked ? tr('Доступ закрыт') : c.nobody ? tr('Нет исполнителя') : task?.unproven ? tr('Нужна проверка') : crewLine(c, Date.now())
     const title = button(task?.title || c.duty || c.project, 'd-title', target(task && course ? 'steps:' + task.id : c.id))
     const label = el('span', 'd-state', el('i'), status)
-    const ask = control('chat', 'Написать ведущему', () => actions.ask(c.id, undefined, 'lead'), 'd-icon')
+    const ask = control('chat', tr('Написать ведущему'), () => actions.ask(c.id, undefined, 'lead'), 'd-icon')
     const head = el('div', 'd-head', team, label, !c.locked && ask)
     const row = el('div', 'd-row', title)
     if (course?.stops.length && !course.open) {
@@ -208,7 +209,7 @@ export function mountDesk(root: HTMLElement, actions: Actions) {
         bar.append(part)
       }
       const amount = steps.filter(s => s.state === 'done').length + '/' + steps.length
-      bar.ariaLabel = 'Завершено шагов ' + amount
+      bar.ariaLabel = tr('Завершено шагов ') + amount
       bar.append(el('small', '', amount))
       row.append(bar)
     }
@@ -218,15 +219,15 @@ export function mountDesk(root: HTMLElement, actions: Actions) {
     if (!people.length && (task?.note || task?.step)) box.append(el('p', 'd-note', task.note || task.step))
     const helpers = c.members.flatMap(m => (m.helpers ?? []).map(h => ({ m, h })))
     if (helpers.length) {
-      const detail = el('details', '', el('summary', '', plural(helpers.length, 'помощник', 'помощника', 'помощников')))
+      const detail = el('details', '', el('summary', '', plural(helpers.length, tr('помощник'), tr('помощника'), tr('помощников'))))
       for (const { m, h } of helpers) detail.append(button(h.name + ' · ' + helperLine(h), '', target(c.id + '/' + m.id + '#' + h.id)))
       box.append(detail)
     }
     const tokens = tokensLine(task?.spent)
     const funds = task?.funding
-    if (tokens || funds || c.queued) box.append(el('footer', '', tokens && tokens + ' токенов',
-      funds ? el('span', '', 'По цели $' + funds.spent.toFixed(2) + ' из $' + funds.budget.toFixed(2)) : null,
-      c.queued ? button('В очереди ' + c.queued, '', target(c.id)) : null))
+    if (tokens || funds || c.queued) box.append(el('footer', '', tokens && tokens + tr(' токенов'),
+      funds ? el('span', '', tr('По цели $') + funds.spent.toFixed(2) + tr(' из $') + funds.budget.toFixed(2)) : null,
+      c.queued ? button(tr('В очереди ') + c.queued, '', target(c.id)) : null))
     return box
   }
 
@@ -251,7 +252,7 @@ export function mountDesk(root: HTMLElement, actions: Actions) {
       if (list.children[index] !== row) list.insertBefore(row, list.children[index] ?? null)
     })
     while (list.children.length > show.length) list.lastChild!.remove()
-    if (!show.length) list.append(el('p', 'd-empty', query ? 'Совпадений нет' : 'Здесь пока нет работ'))
+    if (!show.length) list.append(el('p', 'd-empty', query ? tr('Совпадений нет') : tr('Здесь пока нет работ')))
   }
 
   let previousAgenda = ''
@@ -262,8 +263,8 @@ export function mountDesk(root: HTMLElement, actions: Actions) {
     const active = members.filter(m => m.role !== 'check' && ['working', 'checking'].includes(m.state)).length
     const helpers = members.flatMap(m => m.helpers ?? []).filter(h => h.state === 'working').length
     const count = crews.reduce((n, c) => n + c.queued + Number(c.task?.state === 'queued'), 0)
-    summary.textContent = [plural(crews.length, 'команда', 'команды', 'команд'), active ? plural(active, 'агент в работе', 'агента в работе', 'агентов в работе') : 'Нет активных агентов',
-      helpers && plural(helpers, 'помощник', 'помощника', 'помощников'), count && 'В очереди ' + count].filter(Boolean).join('   ·   ')
+    summary.textContent = [plural(crews.length, tr('команда'), tr('команды'), tr('команд')), active ? plural(active, tr('агент в работе'), tr('агента в работе'), tr('агентов в работе')) : tr('Нет активных агентов'),
+      helpers && plural(helpers, tr('помощник'), tr('помощника'), tr('помощников')), count && tr('В очереди ') + count].filter(Boolean).join('   ·   ')
     welcome.hidden = Boolean(crews.length)
     grid.hidden = !crews.length
     const changed = JSON.stringify(crews.map(c => [c.id, c.name]))
@@ -272,7 +273,7 @@ export function mountDesk(root: HTMLElement, actions: Actions) {
       previous = changed
       address.replaceChildren(...crews.map(c => new Option(c.name, c.id)))
       if (first && !crews.some(c => c.id === selected)) selected = crews[0]?.id ?? ''
-      if (!crews.some(c => c.id === selected)) address.prepend(new Option('Выберите команду', ''))
+      if (!crews.some(c => c.id === selected)) address.prepend(new Option(tr('Выберите команду'), ''))
       address.value = crews.some(c => c.id === selected) ? selected : ''
       if (first || !address.value) restore()
     }
@@ -285,11 +286,11 @@ export function mountDesk(root: HTMLElement, actions: Actions) {
       agenda.replaceChildren()
       const goals = graph.goals?.filter(g => !g.one && g.phase !== 'accepted' && g.phase !== 'rejected') ?? []
       if (goals.length) {
-        agenda.append(el('h2', '', icon('graph'), 'Общие цели'))
+        agenda.append(el('h2', '', icon('graph'), tr('Общие цели')))
         for (const g of goals) agenda.append(button(g.text + ' · ' + g.line, 'd-goal', target('goal:' + g.id)))
       }
       if (sources.length) {
-        agenda.append(el('h2', '', icon('clock'), 'По расписанию', el('small', '', String(sources.length))))
+        agenda.append(el('h2', '', icon('clock'), tr('По расписанию'), el('small', '', String(sources.length))))
         for (const s of sources) {
           const node = button('', 'd-source', target(s.crew + '/source:' + s.id))
           const at = s.state === 'on' && s.nextAt ? moment(s.nextAt, Date.now()) : s.words

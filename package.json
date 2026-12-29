@@ -7,7 +7,7 @@
   "bin": { "baton": "bin/baton" },
   "engines": { "node": ">=24" },
   "scripts": {
-    "test": "node --test --test-concurrency=6 'test/*.test.ts'",
+    "test": "RUNMARSHAL_LANG=ru node --test --test-concurrency=6 'test/*.test.ts'",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": { "@types/node": "^24.0.0", "typescript": "^5.9.0" }

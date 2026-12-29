@@ -93,7 +93,7 @@ const HEADERS = {
 export function pageFile(pathname: string): { headers: Record<string, string>, body: string } | undefined {
   const [, name, kind] = /^\/ui\/([a-z][a-z0-9-]*)\.(js|ts|css|svg)$/.exec(pathname) ?? []
   if (pathname !== '/ui' && !name) return undefined
-  const [file, type] = !name ? ['index.html', 'text/html'] : kind === 'css' ? [`${name}.css`, 'text/css']
+  const [file, type] = !name ? [process.env.RUNMARSHAL_LANG === 'ru' ? 'index.ru.html' : 'index.html', 'text/html'] : kind === 'css' ? [`${name}.css`, 'text/css']
     : kind === 'svg' ? [`${name}.svg`, 'image/svg+xml'] : [`${name}.ts`, 'text/javascript']
   try {
     const text = readFileSync(join(WEB, file), 'utf8')

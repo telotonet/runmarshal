@@ -1,3 +1,4 @@
+import { tr } from './language.ts'
 import type { Graph, GraphCrew } from '../src/types.ts'
 import type { Chart } from '../src/charts.ts'
 import { plot } from './charts.ts'
@@ -15,19 +16,19 @@ async function request(m: Machine, path: string, method = 'GET', body?: unknown)
   const res = await requestPage(m, '/api/' + path, { method, signal: AbortSignal.timeout(7000),
     ...(body !== undefined && { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) })
   const data = await res.json()
-  if (!res.ok) throw new Error(data.error?.message || 'Нет доступа')
+  if (!res.ok) throw new Error(data.error?.message || tr('Нет доступа'))
   return data
 }
 const prefix = (m: Machine, key: string) => m.id + '/' + key
 
 export function mountWorkspace(graph: () => Graph | undefined, actions: Actions) {
   const box = el('dialog', 'studio'), stage = el('div', 'st-map'), side = el('aside'), list = el('div', 'st-list')
-  box.ariaLabel = 'Холст проектов'
+  box.ariaLabel = tr('Холст проектов')
   const warning = el('p', 'st-warning'), search = el('input'), stats = el('p'), picker = el('select')
   search.type = 'search'
-  search.placeholder = 'Найти на холсте'
-  search.ariaLabel = 'Поиск по проектам'
-  const toggles = new Set(['Команды', 'Документы', 'Диаграммы'])
+  search.placeholder = tr('Найти на холсте')
+  search.ariaLabel = tr('Поиск по проектам')
+  const toggles = new Set([tr('Команды'), tr('Документы'), tr('Диаграммы')])
   const views = new Map<Machine, View>(), owners = new Map<string, Owner>()
   let timer: ReturnType<typeof setTimeout> | undefined, loading = false, changed = false
   let pending = 0, version = 0, selection = ''
@@ -60,17 +61,17 @@ export function mountWorkspace(graph: () => Graph | undefined, actions: Actions)
       .catch(e => alert(e.message))
   })
   const editor = el('dialog', 'st-editor'), title = el('input'), text = el('textarea'), error = el('p')
-  title.placeholder = 'Заголовок'
+  title.placeholder = tr('Заголовок')
   title.maxLength = 100
-  title.ariaLabel = 'Заголовок документа'
-  text.placeholder = 'Текст, решение или договорённость'
+  title.ariaLabel = tr('Заголовок документа')
+  text.placeholder = tr('Текст, решение или договорённость')
   text.maxLength = 8000
   text.rows = 10
-  text.ariaLabel = 'Текст документа'
-  picker.ariaLabel = 'Проект документа'
+  text.ariaLabel = tr('Текст документа')
+  picker.ariaLabel = tr('Проект документа')
   function edit(selected?: Owner) {
     const entries = [...owners.entries()].filter(([,v]) => v.key.startsWith('crew:') && !v.c.locked)
-    if (!entries.length) return alert('Добавьте доступный проект')
+    if (!entries.length) return alert(tr('Добавьте доступный проект'))
     picker.replaceChildren(...entries.map(([key, { m, c }]) => new Option(m.name + ' · ' + c.name, key)))
     if (selected) picker.value = prefix(selected.m, 'crew:' + selected.c.id)
     else if (owners.has(selection)) picker.value = selection
@@ -78,28 +79,28 @@ export function mountWorkspace(graph: () => Graph | undefined, actions: Actions)
     title.value = selected?.card?.title ?? ''
     text.value = selected?.card?.text ?? ''
     error.textContent = ''
-    const store = button('Сохранить', 'ms-primary', async self => {
+    const store = button(tr('Сохранить'), 'ms-primary', async self => {
       const o = owners.get(picker.value)
       if (!o) return
       self.disabled = true
       try {
         const key = selected?.key
-        const card = await save(o.m, { crew: o.c.id, id: key, updatedAt: selected?.card?.updatedAt, title: title.value || 'Заметка', text: text.value })
+        const card = await save(o.m, { crew: o.c.id, id: key, updatedAt: selected?.card?.updatedAt, title: title.value || tr('Заметка'), text: text.value })
         editor.close()
-        if (card) { search.value = ''; toggles.add('Документы'); syncFilters(); render(); plane.focus(prefix(o.m, card.id)) }
+        if (card) { search.value = ''; toggles.add(tr('Документы')); syncFilters(); render(); plane.focus(prefix(o.m, card.id)) }
       } catch (e) { error.textContent = (e as Error).message }
       finally { self.disabled = false }
     })
-    const del = selected && sure('Удалить', 'Точно удалить?', async () => {
+    const del = selected && sure(tr('Удалить'), tr('Точно удалить?'), async () => {
       try { await save(selected.m, { id: selected.key }, true); editor.close() }
       catch (e) { error.textContent = (e as Error).message }
     })
-    editor.replaceChildren(el('h2', '', 'Документ'), picker, title, text, error, el('footer', '', del, button('Закрыть', '', () => editor.close()), store))
+    editor.replaceChildren(el('h2', '', tr('Документ')), picker, title, text, error, el('footer', '', del, button(tr('Закрыть'), '', () => editor.close()), store))
     editor.showModal()
   }
-  const add = button('+ Документ', 'st-add', () => edit())
-  const mapTools = el('div', 'st-zoom', button('−', '', () => plane.zoom(.8)), button('Весь холст', '', () => plane.fit()), button('+', '', () => plane.zoom(1.25)))
-  const head = el('header', '', button('← Обзор', 'st-back', close), el('h2', '', 'Холст'), stats, add, button('Директор', 'ms-primary', () => { close(); actions.mission() }))
+  const add = button(tr('+ Документ'), 'st-add', () => edit())
+  const mapTools = el('div', 'st-zoom', button('−', '', () => plane.zoom(.8)), button(tr('Весь холст'), '', () => plane.fit()), button('+', '', () => plane.zoom(1.25)))
+  const head = el('header', '', button(tr('← Обзор'), 'st-back', close), el('h2', '', tr('Холст')), stats, add, button(tr('Директор'), 'ms-primary', () => { close(); actions.mission() }))
   const filters = el('div', 'st-filters')
   for (const key of toggles) {
     const btn = button(key, '', self => {
@@ -159,43 +160,43 @@ export function mountWorkspace(graph: () => Graph | undefined, actions: Actions)
           return owner
         }
         const start = button(c.name, 'st-title', () => go(m, c.id))
-        const action = button(m === current ? 'Написать' : 'Перейти', '', () => {
+        const action = button(m === current ? tr('Написать') : tr('Перейти'), '', () => {
           if (m !== current || c.locked) go(m, c.id)
           else { close(); actions.ask(c.id) }
         })
         card('crew:' + c.id, 'crew', m.name, 0, start, el('footer', '', el('span', '', crewLine(c, Date.now())), action))
         if (c.locked) continue
-        if (task) card('task:' + c.id, 'task', 'Задача · ' + task.id, 180,
+        if (task) card('task:' + c.id, 'task', tr('Задача · ') + task.id, 180,
           button(task.title, 'st-title', () => go(m, task.course ? 'steps:' + task.id : c.id)), el('p', '', task.note || task.step))
-        if (toggles.has('Команды')) {
+        if (toggles.has(tr('Команды'))) {
           const members = el('div', 'st-people')
           for (const a of c.members.filter(a => a.role !== 'check')) {
             const row = button('', '', () => go(m, c.id + '/' + a.id))
             row.dataset.state = a.state
             row.title = doingLine(a) || a.duty
-            row.append(el('b', '', a.title), el('small', '', a.model || a.agent || (a.state === 'idle' ? 'Свободен' : doingLine(a))))
+            row.append(el('b', '', a.title), el('small', '', a.model || a.agent || (a.state === 'idle' ? tr('Свободен') : doingLine(a))))
             members.append(row)
             for (const h of a.helpers ?? []) members.append(button('↳ ' + h.name + ' · ' + helperLine(h), 'st-helper', () => go(m, c.id + '/' + a.id + '#' + h.id)))
           }
-          card('team:' + c.id, 'team', 'Команда · ' + c.members.filter(a => a.role !== 'check').length, task ? 372 : 180, members)
+          card('team:' + c.id, 'team', tr('Команда · ') + c.members.filter(a => a.role !== 'check').length, task ? 372 : 180, members)
         }
         const docs = cards.filter(item => item.crew === c.id && item.text)
-        const startY = 180 + (task ? 192 : 0) + (toggles.has('Команды') ? 218 : 0)
-        if (toggles.has('Документы')) for (const [n, doc] of docs.entries()) {
+        const startY = 180 + (task ? 192 : 0) + (toggles.has(tr('Команды')) ? 218 : 0)
+        if (toggles.has(tr('Документы'))) for (const [n, doc] of docs.entries()) {
           const open = button(doc.title!, 'st-title', () => edit(owner))
-          const owner = card(doc.id, 'note', 'Документ', startY + n * 235, open, el('p', '', doc.text))
+          const owner = card(doc.id, 'note', tr('Документ'), startY + n * 235, open, el('p', '', doc.text))
         }
-        if (toggles.has('Диаграммы')) for (const [n, chart] of charts.filter(v => v.crew === c.id).entries()) {
+        if (toggles.has(tr('Диаграммы'))) for (const [n, chart] of charts.filter(v => v.crew === c.id).entries()) {
           const title = button(chart.title, 'st-title', () => { if (m !== current) go(m, c.id); else { close(); actions.charts() } })
-          card('chart:' + c.id + ':' + chart.id, 'chart', 'Диаграмма', startY + (toggles.has('Документы') ? docs.length * 235 : 0) + n * 278, title, plot(chart.kind, chart.rows))
+          card('chart:' + c.id + ':' + chart.id, 'chart', tr('Диаграмма'), startY + (toggles.has(tr('Документы')) ? docs.length * 235 : 0) + n * 278, title, plot(chart.kind, chart.rows))
         }
         total++
       }
       for (const link of g.links) if (crews.some(c => c.id === link.from) && crews.some(c => c.id === link.to)) edges.push({
-        from: local('crew:' + link.from), to: local('crew:' + link.to), label: link.quiet ? 'Пауза' : '' })
+        from: local('crew:' + link.from), to: local('crew:' + link.to), label: link.quiet ? tr('Пауза') : '' })
     }
     list.replaceChildren(...menu)
-    stats.textContent = plural(total, 'проект', 'проекта', 'проектов') + ' · ' + plural(nodes.length, 'карточка', 'карточки', 'карточек')
+    stats.textContent = plural(total, tr('проект'), tr('проекта'), tr('проектов')) + ' · ' + plural(nodes.length, tr('карточка'), tr('карточки'), tr('карточек'))
     plane.update(nodes, edges)
     if (reveal && owners.has(reveal)) { plane.focus(reveal); reveal = '' }
   }
@@ -215,7 +216,7 @@ export function mountWorkspace(graph: () => Graph | undefined, actions: Actions)
       views.clear()
       results.forEach(r => { if (r) views.set(r.m, r) })
       const missing = machines.filter(m => !views.has(m))
-      alert(missing.length ? 'Нет связи · ' + missing.map(m => m.name).join(', ') : results.some(r => r?.limited) ? 'Часть объектов недоступна' : '')
+      alert(missing.length ? tr('Нет связи · ') + missing.map(m => m.name).join(', ') : results.some(r => r?.limited) ? tr('Часть объектов недоступна') : '')
       render()
     }
     loading = false
@@ -227,7 +228,7 @@ export function mountWorkspace(graph: () => Graph | undefined, actions: Actions)
   return {
     show(id?: string) {
       reveal = id ? prefix(current, id) : ''
-      if (id) { search.value = ''; toggles.add('Документы'); syncFilters() }
+      if (id) { search.value = ''; toggles.add(tr('Документы')); syncFilters() }
       box.showModal()
       void refresh()
     },

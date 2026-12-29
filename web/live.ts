@@ -1,3 +1,4 @@
+import { tr } from './language.ts'
 import type { Graph, GraphMember, Helper, LiveNode, NodeState } from '../src/types.ts'
 import { brief, mark, took } from './course.ts'
 import { doingLine, tokensLine, voiceLine } from './graph.ts'
@@ -50,27 +51,27 @@ export function apply(graph: Graph, nodes: LiveNode[]): void {
 // ---------- the panel of an agent ----------
 
 const HELPER_STATES: Record<Helper['state'], [NodeState, string]> = {
-  working: ['working', 'Работает'], waiting: ['waiting', 'Ждёт'], done: ['done', 'Закончил'], failed: ['failed', 'Не получилось'], lost: ['idle', 'Не дождались'],
+  working: ['working', tr('Работает')], waiting: ['waiting', tr('Ждёт')], done: ['done', tr('Закончил')], failed: ['failed', tr('Не получилось')], lost: ['idle', tr('Не дождались')],
 }
-const MUTE = 'Не рассказывает, что делает'
+const MUTE = tr('Не рассказывает, что делает')
 
 /** What it thinks or says this moment, and the last deed. Nothing is made up: what the program does not tell is called so. */
 export function wordsBlock(member: GraphMember, live: boolean): Child[] {
   const { state, voice, result } = member, doing = state === 'done' ? undefined : doingLine(member)
   if (!voice?.text || state === 'done') return [
-    (voice || doing) && el('h3', '', 'Сейчас'), (voice || doing) && el('p', '', voiceLine(voice) ?? doing!),
-    live && !voice && state === 'working' && el('p', 'small', 'Своих слов эта программа пока не показала'),
-    result && el('h3', '', 'Результат'), result && el('p', 'long', result),
+    (voice || doing) && el('h3', '', tr('Сейчас')), (voice || doing) && el('p', '', voiceLine(voice) ?? doing!),
+    live && !voice && state === 'working' && el('p', 'small', tr('Своих слов эта программа пока не показала')),
+    result && el('h3', '', tr('Результат')), result && el('p', 'long', result),
   ]
   const speech = voice.kind === 'thinks' || voice.kind === 'says'
-  return [el('h3', '', voice.kind === 'thinks' ? 'О чём думает' : speech ? 'Что говорит' : 'Сейчас'), el('p', 'voice', speech ? voice.text : voiceLine(voice)!),
+  return [el('h3', '', voice.kind === 'thinks' ? tr('О чём думает') : speech ? tr('Что говорит') : tr('Сейчас')), el('p', 'voice', speech ? voice.text : voiceLine(voice)!),
     // "обдумывает" is said in better words already
-    speech && doing && !/^обдумывает/i.test(doing) && el('p', 'small', `Последнее дело: ${doing.charAt(0).toLowerCase()}${doing.slice(1)}`)]
+    speech && doing && !/^обдумывает/i.test(doing) && el('p', 'small', tr`Последнее дело: ${doing.charAt(0).toLowerCase()}${doing.slice(1)}`)]
 }
 
 /** How much is spent by the agent itself and by its helpers. The bar is drawn only when both are known. */
 export function spentBlock({ spent, helpers = [], state }: GraphMember): Child[] {
-  if (!spent) return state === 'working' || state === 'checking' ? [el('h3', '', 'Токены'), el('p', 'small', 'Посчитаем, когда закончит')] : []
+  if (!spent) return state === 'working' || state === 'checking' ? [el('h3', '', tr('Токены')), el('p', 'small', tr('Посчитаем, когда закончит'))] : []
   const others = helpers.reduce((sum, { spent }) => sum + (spent?.tokens ?? 0), 0), own = spent.tokens - others
   const about = spent.about || helpers.some(({ spent }) => spent?.about), silent = helpers.some(({ spent }) => !spent || spent.partial)
   const line = (tokens: number) => tokensLine({ tokens, ...(about && { about: true as const }) })
@@ -79,9 +80,9 @@ export function spentBlock({ spent, helpers = [], state }: GraphMember): Child[]
     (bar.firstChild as HTMLElement).style.flexGrow = String(own);
     (bar.lastChild as HTMLElement).style.flexGrow = String(others)
   }
-  return [el('h3', '', 'Токены'), el('p', 'total', tokensLine(spent)), bar,
-    bar && el('p', 'legend', el('span', 'own', `Сам ${line(own)}`), el('span', 'theirs', `Помощники ${line(others)}`)),
-    silent && helpers.length > 0 && el('p', 'small', 'Не все помощники говорят, сколько потратили')]
+  return [el('h3', '', tr('Токены')), el('p', 'total', tokensLine(spent)), bar,
+    bar && el('p', 'legend', el('span', 'own', tr`Сам ${line(own)}`), el('span', 'theirs', tr`Помощники ${line(others)}`)),
+    silent && helpers.length > 0 && el('p', 'small', tr('Не все помощники говорят, сколько потратили'))]
 }
 
 /** Every helper is a line that opens. `open` keeps the opened ones while the numbers change. */
@@ -95,12 +96,12 @@ export function helpersBlock({ helpers = [], helped = 0 }: GraphMember, open: Se
     const head = el('summary', '', mark(dot), el('span', '', el('b', '', name), el('span', '', words)), el('span', 'cost', tokens))
     head.id = `helper-${id}`
     const node = el('details', 'helper', head, el('div', 'about-helper',
-      asked && el('h3', '', 'Попросили'), asked && el('p', 'long', asked), result && el('h3', '', state === 'failed' ? 'Что вышло' : 'Ответ'), result && el('p', 'long', result),
-      el('p', 'small', [`${word}${ended !== undefined && ended > since ? ` ${took(ended - since)}` : !over && now - since >= 60_000 ? ` ${brief(now - since)}` : ''}`, !tokens && !over && 'расход посчитаем, когда закончит'].filter(Boolean).join(', '))))
+      asked && el('h3', '', tr('Попросили')), asked && el('p', 'long', asked), result && el('h3', '', state === 'failed' ? tr('Что вышло') : tr('Ответ')), result && el('p', 'long', result),
+      el('p', 'small', [`${word}${ended !== undefined && ended > since ? ` ${took(ended - since)}` : !over && now - since >= 60_000 ? ` ${brief(now - since)}` : ''}`, !tokens && !over && tr('расход посчитаем, когда закончит')].filter(Boolean).join(', '))))
     node.open = open.has(id)
     node.ontoggle = () => { if (node.isConnected) node.open ? open.add(id) : open.delete(id) }
     if (depth) node.classList.add('deeper')
     return el('li', '', node)
   }
-  return [el('h3', '', 'Помощники'), el('ul', 'helpers', ...tree(undefined, 0).map(row)), helped > helpers.length && el('p', 'small', `Всего позвал ${helped}, здесь последние ${helpers.length}`)]
+  return [el('h3', '', tr('Помощники')), el('ul', 'helpers', ...tree(undefined, 0).map(row)), helped > helpers.length && el('p', 'small', tr`Всего позвал ${helped}, здесь последние ${helpers.length}`)]
 }

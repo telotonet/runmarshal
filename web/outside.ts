@@ -1,10 +1,11 @@
+import { english, tr } from './language.ts'
 import type { Outside, Snapshot } from '../src/external.ts'
 import { el } from './parts.ts'
 import { requestPage, type Machine } from './peers.ts'
 
-const labels = { busy: 'Работает', failed: 'Сбой', idle: 'Завершил ход', stale: 'Давно нет сигнала', unknown: 'Нет данных' }
-const tools: Record<string, string> = { commandExecution: 'Команда', fileChange: 'Правка файла', webSearch: 'Поиск', mcpToolCall: 'Вызов MCP', collabAgentToolCall: 'Помощник', imageView: 'Просмотр изображения' }
-const statuses: Record<string, string> = { running: 'в работе', completed: 'готово', error: 'ошибка', pending: 'ожидание' }
+const labels = { busy: tr('Работает'), failed: tr('Сбой'), idle: tr('Завершил ход'), stale: tr('Давно нет сигнала'), unknown: tr('Нет данных') }
+const tools: Record<string, string> = { commandExecution: english ? 'Command' : 'Команда', fileChange: tr('Правка файла'), webSearch: tr('Поиск'), mcpToolCall: tr('Вызов MCP'), collabAgentToolCall: tr('Помощник'), imageView: tr('Просмотр изображения') }
+const statuses: Record<string, string> = { running: tr('в работе'), completed: tr('готово'), error: tr('ошибка'), pending: tr('ожидание') }
 
 export function branches(rows: Outside[], query: string) {
   const seen = new Set<string>(), ids = new Set(rows.map(s => s.id))
@@ -51,19 +52,19 @@ export function monitor(draw: () => void) {
     const snap = data.get(machine)
     const block = el('section', 'outside-sessions', el('h3', '', machine.name))
     const note = (text: string) => block.append(el('p', '', text))
-    if (!snap) note('Читаем сессии…')
-    else if (snap.error) note(snap.error === 'missing' ? 'База OpenCode не найдена' : 'Сессии недоступны. Проверьте связь и версию RunMarshal.')
+    if (!snap) note(tr('Читаем сессии…'))
+    else if (snap.error) note(snap.error === 'missing' ? tr('База OpenCode не найдена') : tr('Сессии недоступны. Проверьте связь и версию RunMarshal.'))
     else {
-      if (snap.issues?.length) note('Нет данных от ' + snap.issues.join(', '))
+      if (snap.issues?.length) note(tr('Нет данных от ') + snap.issues.join(', '))
       const groups = branches(snap.sessions, search.trim().toLowerCase())
       const shown = groups.flat().map(item => item.row)
       if (shown.length) block.querySelector('h3')!.append(el('span', '', [
-        'В работе ' + shown.filter(s => s.state === 'busy').length,
-        'Помощников ' + shown.filter(s => s.parent).length,
-        'Всего ' + shown.length,
+        tr('В работе ') + shown.filter(s => s.state === 'busy').length,
+        tr('Помощников ') + shown.filter(s => s.parent).length,
+        tr('Всего ') + shown.length,
       ].join('  ·  ')))
-      if (!groups.length) note(search ? 'Нет совпадений' : 'Внешних сессий пока нет')
-      if (snap.limited) note('Показаны не все сессии.')
+      if (!groups.length) note(search ? tr('Нет совпадений') : tr('Внешних сессий пока нет'))
+      if (snap.limited) note(tr('Показаны не все сессии.'))
       for (const group of groups) {
         const card = el('div', 'fleet-card')
         for (const { row: s, depth } of group) {
@@ -72,8 +73,8 @@ export function monitor(draw: () => void) {
           const action = s.tool && [Object.hasOwn(tools, s.tool) ? tools[s.tool] : s.tool, s.status && Object.hasOwn(statuses, s.status) && statuses[s.status]].filter(Boolean).join(' · ')
           const line = el('div', 'outside-line',
             el('span', 'outside-state', labels[s.state]),
-            el('div', '', title, el('p', '', [s.source || 'OpenCode', s.project, s.agent || (s.parent ? 'Помощник' : ''), s.model].filter(Boolean).join('  /  '))),
-            el('span', 'outside-tool', action), el('time', '', new Date(s.updated).toLocaleString('ru', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })))
+            el('div', '', title, el('p', '', [s.source || 'OpenCode', s.project, s.agent || (s.parent ? tr('Помощник') : ''), s.model].filter(Boolean).join('  /  '))),
+            el('span', 'outside-tool', action), el('time', '', new Date(s.updated).toLocaleString(english ? 'en-GB' : 'ru', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })))
           line.dataset.state = s.state
           if (depth) line.style.marginInlineStart = Math.min(depth, 4) * 14 + 'px'
           card.append(line)

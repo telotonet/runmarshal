@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { english, tr } from './language.ts'
 import type { Graph, GraphMember, NodeState } from '../src/types.ts'
 import { decisions } from './desk.ts'
 import { moment, span } from './graph.ts'
@@ -15,14 +16,14 @@ export type Filter = 'all' | 'me' | 'fail' | 'stall'
 
 /** The word in front of the line. */
 export const SIGN: Record<Kind, string> = {
-  ask: 'Вопрос', accept: 'Приёмка', fail: 'Сбой', source: 'Источник', stall: 'Молчит', offline: 'Нет связи',
+  ask: tr('Вопрос'), accept: tr('Приёмка'), fail: tr('Сбой'), source: tr('Источник'), stall: tr('Молчит'), offline: tr('Нет связи'),
 }
 /** The shape of the dot: the colour only helps. */
 const SHAPE: Record<Kind, NodeState> = { ask: 'you', accept: 'checking', fail: 'failed', source: 'failed', stall: 'waiting', offline: 'failed' }
 /** Questions first: a work stands still until he answers. */
 const RANK: Record<Kind, number> = { ask: 0, accept: 1, fail: 2, source: 3, stall: 4, offline: 5 }
 
-export const FILTERS: [Filter, string][] = [['all', 'Все'], ['me', 'Ждут меня'], ['fail', 'Сбои'], ['stall', 'Молчат']]
+export const FILTERS: [Filter, string][] = [['all', tr('Все')], ['me', tr('Ждут меня')], ['fail', tr('Сбои')], ['stall', tr('Молчат')]]
 
 export const MINUTE = 60_000
 export const HOUR = 60 * MINUTE
@@ -63,7 +64,7 @@ export interface Row { machine: Machine, graph?: Graph, error?: string, errorAt?
 
 export interface Decisions { update(graph: Graph): void, destroy(): void }
 
-export const hostOf = (machine: Machine): string => machine === local ? 'Здесь' : machine.name
+export const hostOf = (machine: Machine): string => machine === local ? tr('Здесь') : machine.name
 
 /** The last moment anything was heard from this agent, himself or through his helpers. */
 export function heard(member: GraphMember): number {
@@ -86,7 +87,7 @@ export function jobOf(graph: Graph, target: string, text: string): string {
 function waited(at: number | undefined, now: number): [number, string] {
   // Fresh is not worth a word of its own: the line is new and that is enough.
   if (at === undefined) return [now, '']
-  return [at, now - at >= MINUTE ? `ждёт ${span(now - at)}` : '']
+  return [at, now - at >= MINUTE ? tr`ждёт ${span(now - at)}` : '']
 }
 
 /** What crews themselves ask of the owner: an answer, an acceptance, a work that has stopped. */
@@ -115,9 +116,9 @@ export function broken(machine: Machine, graph: Graph, now: number): Signal[] {
     text: source.note || source.words,
     where: source.name,
     machine, host: hostOf(machine),
-    do: source.state === 'error' ? 'Разобрать' : 'Посмотреть',
+    do: source.state === 'error' ? tr('Разобрать') : tr('Посмотреть'),
     target: `${source.crew}/source:${source.id}`,
-    wait: source.lastAt ? 'проверка была ' + moment(source.lastAt, now) : '',
+    wait: source.lastAt ? tr('проверка была ') + moment(source.lastAt, now) : '',
     at: source.lastAt ?? now,
     other: '', more: 0,
   }))
@@ -139,9 +140,9 @@ export function stalled(machine: Machine, graph: Graph, now: number, mute = SILE
         text: [member.title, member.model || member.agent].filter(Boolean).join(' · '),
         where: crew.task?.title || crew.name,
         machine, host: hostOf(machine),
-        do: 'Посмотреть',
+        do: tr('Посмотреть'),
         target: crew.id + '/' + member.id,
-        wait: 'молчит ' + span(now - last),
+        wait: tr('молчит ') + span(now - last),
         at: last,
         other: '', more: 0,
       })
@@ -157,12 +158,12 @@ export function lost(machine: Machine, error: string | undefined, errorAt: numbe
     id: machine.id + '|offline|' + error,
     job: machine.id + '|machine',
     kind: 'offline',
-    text: error === 'Нет связи' ? 'Граф не читается — машина не отвечает' : error,
-    where: machine === local ? 'Этот компьютер' : machine.name,
+    text: error === tr('Нет связи') ? tr('Граф не читается — машина не отвечает') : error,
+    where: machine === local ? tr('Этот компьютер') : machine.name,
     machine, host: hostOf(machine),
-    do: 'Открыть машину',
+    do: tr('Открыть машину'),
     target: '',
-    wait: errorAt ? 'пропал ' + span(now - errorAt) + ' назад' : '',
+    wait: errorAt ? tr('пропал ') + span(now - errorAt) + tr(' назад') : '',
     at: errorAt ?? now,
     other: '', more: 0,
   }]
@@ -188,7 +189,7 @@ export function merge(items: Signal[]): Signal[] {
 
 /** Questions, then what waits for the acceptance, then failures; the longest waiting goes in front. */
 export function ordered(items: Signal[]): Signal[] {
-  return [...items].sort((a, b) => RANK[a.kind] - RANK[b.kind] || a.at - b.at || a.where.localeCompare(b.where, 'ru'))
+  return [...items].sort((a, b) => RANK[a.kind] - RANK[b.kind] || a.at - b.at || a.where.localeCompare(b.where, english ? 'en' : 'ru'))
 }
 
 /** Lines the owner reads now: repeats taken away, what he has pushed aside left out. */
@@ -241,18 +242,18 @@ const code = (text: string) => Math.abs([...text].reduce((sum, char) => (sum * 3
 export function mountDecisions(root: HTMLElement, open: (machine: Machine, target: string) => void): Decisions {
   const count = el('span', 'dc-count', '0')
   const note = el('p', 'dc-note')
-  const head = el('h2', 'dc-top', icon('inbox'), 'Решения', count)
-  head.title = 'Что ждёт вас на всех подключённых машинах'
+  const head = el('h2', 'dc-top', icon('inbox'), tr('Решения'), count)
+  head.title = tr('Что ждёт вас на всех подключённых машинах')
   const tabs = el('div', 'dc-tabs')
   const list = el('div', 'dc-list')
-  const heldWord = el('span', '', 'Отложено')
+  const heldWord = el('span', '', tr('Отложено'))
   const heldToggle = button('', 'dc-held-head', () => { opened = !opened; show() })
   heldToggle.append(icon('fold'), heldWord)
   heldToggle.id = 'dc-held'
   const heldRows = el('div', 'dc-held-list')
   const heldBox = el('section', 'dc-held', heldToggle, heldRows)
   const card = el('section', 'dc', head, note, tabs, list, heldBox)
-  card.setAttribute('aria-label', 'Решения со всех машин')
+  card.setAttribute('aria-label', tr('Решения со всех машин'))
   heldBox.hidden = true
   root.append(card)
 
@@ -288,15 +289,15 @@ export function mountDecisions(root: HTMLElement, open: (machine: Machine, targe
     go.append(el('span', 'dc-line', el('i', 'dc-dot'), el('b', '', SIGN[item.kind]), el('small', '', where)), el('p', 'dc-text', item.text))
     if (!offline) go.append(el('span', 'dc-back', item.do, icon('send')))
     const more = item.more ? el('span', 'dc-more', '+' + item.more) : undefined
-    if (more) more.title = 'Здесь же: ' + item.other
+    if (more) more.title = tr('Здесь же: ') + item.other
     const foot = el('footer', '',
-      el('span', 'dc-side', (item.wait || till !== undefined) && el('span', '', till !== undefined ? 'вернётся через ' + span(Math.max(0, till - Date.now())) : item.wait), more),
+      el('span', 'dc-side', (item.wait || till !== undefined) && el('span', '', till !== undefined ? tr('вернётся через ') + span(Math.max(0, till - Date.now())) : item.wait), more),
       el('span', 'dc-side',
-        offline && button('Открыть машину', 'dc-open', () => open(item.machine, '')),
+        offline && button(tr('Открыть машину'), 'dc-open', () => open(item.machine, '')),
         till === undefined
-          ? button('Отложить', 'dc-hush', () => hold(item.id, Date.now() + HOUR))
-          : button('Вернуть', 'dc-hush', () => hold(item.id, 0))))
-    foot.title = till === undefined ? 'Не показывать этот случай час' : 'Показать снова'
+          ? button(tr('Отложить'), 'dc-hush', () => hold(item.id, Date.now() + HOUR))
+          : button(tr('Вернуть'), 'dc-hush', () => hold(item.id, 0))))
+    foot.title = till === undefined ? tr('Не показывать этот случай час') : tr('Показать снова')
     box.append(go, foot)
     return box
   }
@@ -312,10 +313,10 @@ export function mountDecisions(root: HTMLElement, open: (machine: Machine, targe
     const many = machines.length > 1
     count.textContent = String(live.length)
     head.dataset.empty = live.length ? '' : 'yes'
-    note.textContent = [machines.map(hostOf).join(' · '), seen ? 'графы в ' + moment(seen, now) : ''].filter(Boolean).join('   ·   ')
+    note.textContent = [machines.map(hostOf).join(' · '), seen ? tr('графы в ') + moment(seen, now) : ''].filter(Boolean).join('   ·   ')
     heldBox.hidden = !held.length
     heldToggle.setAttribute('aria-expanded', String(opened))
-    heldWord.textContent = 'Отложено · ' + plural(held.length, 'работа', 'работы', 'работ')
+    heldWord.textContent = tr('Отложено · ') + plural(held.length, tr('работа'), tr('работы'), tr('работ'))
     // Nothing of what the owner reads has changed: the lines stay where they are, with the focus on them.
     // A minute is in the key so that the words about how long something waits do not grow old.
     const key = JSON.stringify([filter, opened, Math.floor(now / MINUTE), shown.map(item => [item.id, item.kind, item.text, item.do, item.wait, item.more, item.where]), held.map(item => [item.id, until[item.id]])])
@@ -331,7 +332,7 @@ export function mountDecisions(root: HTMLElement, open: (machine: Machine, targe
     }))
     redraw(list, () => shown.length
       ? shown.map(item => line(item, many))
-      : [el('p', 'dc-empty', filter === 'all' ? 'Никто не зовёт — работы идут сами' : 'Под этот фильтр ничего не ждёт')])
+      : [el('p', 'dc-empty', filter === 'all' ? tr('Никто не зовёт — работы идут сами') : tr('Под этот фильтр ничего не ждёт'))])
     redraw(heldRows, () => opened ? held.map(item => line(item, many, until[item.id])) : [])
   }
 
@@ -342,7 +343,7 @@ export function mountDecisions(root: HTMLElement, open: (machine: Machine, targe
     return true
   }
 
-  const words = (e: unknown) => e instanceof TypeError || e instanceof DOMException ? 'Нет связи' : (e as Error).message
+  const words = (e: unknown) => e instanceof TypeError || e instanceof DOMException ? tr('Нет связи') : (e as Error).message
   async function again(machine: Machine): Promise<void> {
     pending.add(machine)
     try {

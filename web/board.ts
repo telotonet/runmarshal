@@ -1,3 +1,4 @@
+import { tr } from './language.ts'
 import type { BoardGroup, BoardRow } from '../src/types.ts'
 import { button, el } from './parts.ts'
 
@@ -15,21 +16,21 @@ export interface BoardOptions {
   onRow(row: BoardRow, fromKeyboard: boolean): void
 }
 
-const FILTERS: [BoardFilter, string][] = [['owner', 'Ждут меня'], ['work', 'В работе'], ['done', 'Готово'], ['all', 'Все']]
-const COLUMNS = ['Задача', 'Команда', 'Кто сейчас', 'Что происходит', 'Шаг', 'Токены', 'От вас'] as const
+const FILTERS: [BoardFilter, string][] = [['owner', tr('Ждут меня')], ['work', tr('В работе')], ['done', tr('Готово')], ['all', tr('Все')]]
+const COLUMNS = [tr('Задача'), tr('Команда'), tr('Кто сейчас'), tr('Что происходит'), tr('Шаг'), tr('Токены'), tr('От вас')] as const
 const GROUPS: Record<BoardFilter, BoardGroup[] | undefined> = { owner: ['owner'], work: ['work', 'queue'], done: ['done'], all: undefined }
 const visible = (row: BoardRow, filter: BoardFilter): boolean => GROUPS[filter]?.includes(row.group) ?? true
 
 export function mountBoard(options: BoardOptions): BoardBlock {
   const box = el('div', 'board-window')
   box.tabIndex = -1
-  const title = el('h2', '', 'Все задачи')
+  const title = el('h2', '', tr('Все задачи'))
   title.id = 'board-title'
   const close = button('×', 'board-close', () => end())
-  close.setAttribute('aria-label', 'Закрыть')
+  close.setAttribute('aria-label', tr('Закрыть'))
   const filters = el('div', 'board-filters')
   filters.role = 'group'
-  filters.ariaLabel = 'Отбор задач'
+  filters.ariaLabel = tr('Отбор задач')
   const filterButtons = FILTERS.map(([key, text]) => {
     const node = button(text, '', () => { filter = key; paintFilters(); draw() })
     node.id = `board-filter-${key}`
@@ -43,7 +44,7 @@ export function mountBoard(options: BoardOptions): BoardBlock {
   const rows = el('tbody')
   table.append(head, rows)
   const cards = el('ul', 'board-cards')
-  const empty = el('p', 'board-empty', 'Задач пока нет')
+  const empty = el('p', 'board-empty', tr('Задач пока нет'))
   empty.hidden = true
   const body = el('div', 'board-body', table, cards, empty)
   box.append(el('div', 'board-head', title, close), filters, body)
@@ -113,8 +114,8 @@ export function mountBoard(options: BoardOptions): BoardBlock {
     press.addEventListener('blur', () => { fromKeyboard = false })
     press.dataset.id = row.id
     press.dataset.group = row.group
-    const known: [string, string, string?][] = [['Задача', row.title, 'board-name'], ['Команда', row.crewName], ['Кто сейчас', row.who],
-      ['Что происходит', row.doing], ['Шаг', row.step], ['Токены', row.tokens], ['От вас', row.fromOwner, 'board-owner']]
+    const known: [string, string, string?][] = [[tr('Задача'), row.title, 'board-name'], [tr('Команда'), row.crewName], [tr('Кто сейчас'), row.who],
+      [tr('Что происходит'), row.doing], [tr('Шаг'), row.step], [tr('Токены'), row.tokens], [tr('От вас'), row.fromOwner, 'board-owner']]
     press.append(...known.filter(([, value]) => value).map(([label, value, name]) => field(label, value, name)))
     return el('li', '', press)
   }
@@ -128,7 +129,7 @@ export function mountBoard(options: BoardOptions): BoardBlock {
     rows.replaceChildren(...shown.map(rowNode))
     cards.replaceChildren(...shown.map(cardNode))
     empty.hidden = Boolean(shown.length) || !loaded
-    empty.textContent = lost ? 'Нет связи с baton' : list.length ? 'Здесь пусто' : 'Задач пока нет'
+    empty.textContent = lost ? tr('Нет связи с baton') : list.length ? tr('Здесь пусто') : tr('Задач пока нет')
     if (kind && id) {
       const again = (kind === 'row' ? rows : cards).querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)
       if (again && again.offsetParent !== null) again.focus({ preventScroll: true })
