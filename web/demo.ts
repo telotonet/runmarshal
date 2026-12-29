@@ -1474,5 +1474,5 @@ export function serve(port: number, asked: (method: string, path: string, body: 
 
 if (import.meta.main) {
   const port = Number(process.argv[2] ?? 4199)
-  serve(port).server.on('listening', () => console.log(`http://127.0.0.1:${port}/ui#demo`))
+  serve(port).server.on('listening', () => console.log(`http://127.0.0.1:${port}/ui?n=1&together=2&helpers=4&attention=0#demo`))
 }
