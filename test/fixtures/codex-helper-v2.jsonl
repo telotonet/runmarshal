@@ -1,0 +1,7 @@
+{"type":"thread.started","thread_id":"01a2b0d2-8e91-7593-9910-6b578f1dbe91"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"reasoning","text":"main thinks about step 1"}}
+{"type":"item.completed","item":{"id":"item_1","type":"reasoning","text":"main thinks about step 2"}}
+{"type":"item.completed","item":{"id":"item_2","type":"reasoning","text":"main thinks about step 2"}}
+{"type":"item.completed","item":{"id":"item_3","type":"agent_message","text":"main final: all done"}}
+{"type":"turn.completed","usage":{"input_tokens":300,"cached_input_tokens":0,"cache_write_input_tokens":0,"output_tokens":60,"reasoning_output_tokens":15}}

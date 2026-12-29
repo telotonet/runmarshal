@@ -1,0 +1,5 @@
+{"type":"error","timestamp":1798187333488,"sessionID":"ses_1","error":{"type":"provider.unknown","message":"You've hit your session limit · resets 11pm (Europe/Moscow) Resets at 2026-12-25T10:28:53.000Z."}}
+{"type":"error","timestamp":1798187335213,"sessionID":"ses_1","error":{"type":"provider.unknown","message":"Run `claude auth login` in a terminal · API Error: 401 OAuth token has expired"}}
+{"type":"error","timestamp":1798187336972,"sessionID":"ses_1","error":{"type":"provider.unknown","message":"Not logged in · Run `claude auth login` in a terminal"}}
+{"type":"error","timestamp":1798187338726,"sessionID":"ses_1","error":{"type":"provider.unknown","message":"Credit balance is too low Check your Claude plan and extra-usage settings."}}
+{"type":"error","timestamp":1798187340442,"sessionID":"ses_1","error":{"type":"provider.internal","message":"Anthropic is overloaded (529). Claude Code exhausted its retries. Try again shortly."}}

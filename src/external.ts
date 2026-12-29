@@ -1,0 +1,72 @@
+import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { basename, join } from 'node:path'
+import { redact } from './secrets.ts'
+
+const LIMIT = 200
+type State = 'busy' | 'idle' | 'failed' | 'stale' | 'unknown'
+export interface Outside {
+  source?: string, id: string, parent: string | null, project: string, title: string, agent: string, model: string,
+  state: State, updated: number, tool?: string, status?: string
+}
+export interface Snapshot {
+  issues?: string[], sessions: Outside[], limited: boolean, error?: 'missing' | 'unavailable'
+}
+
+export const clean = (value: unknown) => typeof value === 'string' ? redact(value.slice(0, 180)).replace(/\p{C}/gu, ' ').trim() : ''
+
+// Only read OpenCode's projection. Never deserialize messages, tool arguments or results.
+export function outside(owned: Set<string>, file = join(process.env.XDG_DATA_HOME || join(homedir(), '.local/share'), 'opencode/opencode.db'), now = Date.now()): Snapshot {
+  const empty = { sessions: [], limited: false }
+  if (!existsSync(file)) return { ...empty, error: 'missing' }
+  let db
+  try {
+    db = new (process.getBuiltinModule('node:sqlite').DatabaseSync)(file, { readOnly: true })
+    db.exec('PRAGMA trusted_schema=OFF; BEGIN')
+    const rows = db.prepare(`SELECT id,parent_id,directory,title,agent,time_updated,time_busy,time_idle,idle_outcome,
+      CASE WHEN json_valid(model) THEN json_extract(model,'$.providerID') END AS provider,
+      CASE WHEN json_valid(model) THEN json_extract(model,'$.id') END AS model_id
+      FROM session_v2 WHERE time_archived IS NULL
+      ORDER BY (coalesce(time_busy,0)>coalesce(time_idle,0)) DESC, time_updated DESC, id LIMIT ?`).all(LIMIT + 1)
+    const last = db.prepare(`SELECT json_extract(p.data,'$.name') AS name, json_extract(p.data,'$.state.status') AS status
+      FROM session_message m JOIN session_part p ON p.message_id=m.id
+      WHERE m.session_id=? AND p.type='tool' AND json_valid(p.data)
+      ORDER BY m.seq DESC,p.ordinal DESC LIMIT 1`)
+    const sessions: Outside[] = []
+    const hidden = new Set(owned)
+    for (const r of rows) if (/^baton [a-z][2-9][a-z][2-9]$/.test(String(r.title))) hidden.add(String(r.id))
+    for (let i = 0; i < rows.length; i++) {
+      const size = hidden.size
+      for (const r of rows) if (r.parent_id && hidden.has(String(r.parent_id))) hidden.add(String(r.id))
+      if (size === hidden.size) break
+    }
+    for (const r of rows.slice(0, LIMIT)) {
+      const id = String(r.id)
+      if (hidden.has(id)) continue
+      const tool = last.get(id)
+      const busy = Number(r.time_busy) > Number(r.time_idle)
+      const updated = Math.max(Number(r.time_updated), Number(r.time_busy), Number(r.time_idle))
+      const state = busy ? now - updated > 600_000 ? 'stale' : 'busy'
+        : r.idle_outcome === 'failed' ? 'failed' : r.time_idle ? 'idle' : 'unknown'
+      sessions.push({ id, parent: r.parent_id ? String(r.parent_id) : null, project: clean(basename(String(r.directory))),
+        title: clean(r.title), agent: clean(r.agent), model: [clean(r.provider), clean(r.model_id)].filter(Boolean).join('/'),
+        state, updated, ...(tool && { tool: clean(tool.name), status: clean(tool.status) }) })
+    }
+    return { sessions, limited: rows.length > LIMIT }
+  } catch {
+    return { ...empty, error: 'unavailable' }
+  } finally {
+    db?.close()
+  }
+}
+
+export function counts({ sessions, limited, error, issues }: Snapshot) {
+  const states = { busy: 0, idle: 0, failed: 0, stale: 0, unknown: 0 }
+  const sources = { opencode: 0, codex: 0, claude: 0, other: 0 }
+  for (const s of sessions) {
+    states[s.state]++
+    const source = s.id.startsWith('Other:') ? 'other' : s.source === 'Codex' ? 'codex' : s.source === 'Claude Code' ? 'claude' : 'opencode'
+    sources[source]++
+  }
+  return { ...states, sources, helpers: sessions.filter(s => s.parent).length, limited, error, issues }
+}

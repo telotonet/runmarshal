@@ -1,0 +1,149 @@
+/* The course of a task, web/course.ts. The state is told by the form of a mark, the colour only helps. */
+#course { position: fixed; z-index: 2; left: 20px; right: 20px; top: 68px; container-type: inline-size }
+.with-panel #course { right: 396px }
+.route { padding: 11px 16px 12px; border-radius: 14px; background: var(--plate); box-shadow: 0 0 0 1px var(--edge) }
+.route-head { display: flex; align-items: baseline; gap: 12px; width: 100%; border-radius: 6px }
+.route-head > b { flex: 0 1 auto; overflow: hidden; font-size: 16px; line-height: 1.35; font-weight: 600; white-space: nowrap; text-overflow: ellipsis }
+.route-head:hover > b { text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 4px }
+.route-head .where { display: flex; flex: 0 1 auto; color: var(--ink-2); font-size: 14px; white-space: pre }
+.where > * { flex: none }
+.route-head .whose { flex: 0 1 auto; margin-right: 2px; overflow: hidden; text-overflow: ellipsis }
+.route[data-state=you] .where, .route[data-state=failed] .where { color: var(--state) }
+.route-head .spent { flex: 1 0 auto; color: var(--ink-3); font-size: 13.5px; text-align: right; font-variant-numeric: tabular-nums }
+.route-head .spent b { color: var(--ink); font-size: 15px; font-weight: 600 }
+.route-head .spent small { margin-left: 12px; font-size: inherit }
+.route .now { display: none }
+
+.stops { display: flex; margin-top: 11px }
+.stops li { position: relative; flex: 1 1 0 }
+.stops li:last-child:not(:first-child) { flex: 0 1 104px }
+.stops:has(.bead, li:not(.named):not(.folded):not(.unknown)) .named { flex: 0 1 104px }
+.stops .folded { flex: 0 0 58px }
+/* What goes on now is never cut, its name may be. */
+.stops .current { min-width: max-content }
+.current b { width: 0; min-width: 100% }
+/* the way to the next stop: walked, or still ahead */
+.stops li::after { content: ''; position: absolute; top: 12px; left: 32px; right: 6px; height: 2px; border-radius: 1px; background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--ink-3) 65%, var(--plate)) 0 5px, transparent 5px 10px) }
+.stops li[data-state=done]::after { background: var(--done) }
+.stops li:last-child::after { display: none }
+.stop { display: block; width: 100%; padding-bottom: 1px; border-radius: 8px }
+.stop :is(b, small) { display: block; padding-right: 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.stop b { margin-top: 5px; color: var(--ink-2); font-size: 13.5px; line-height: 1.3; font-weight: 500 }
+.stop small { min-height: 1.35em; color: var(--ink-3); font-size: 12.5px; line-height: 1.35; font-variant-numeric: tabular-nums }
+.stop:hover b { color: var(--ink) }
+.stop[aria-current] b { color: var(--ink); font-weight: 600 }
+.stops :is([data-state=you], [data-state=failed], [data-state=waiting], [data-state=working], [data-state=checking]) small { color: var(--state) }
+.stops li:not(.named) > .stop :is(b, small) { display: none }
+.stops .folded > .stop { display: flex; align-items: center; gap: 5px }
+.stops li.folded > .stop b { display: block; margin: 0; padding: 0; color: var(--done); font-weight: 600 }
+.stops .folded::after { left: 48px }
+.stops .bead { padding-top: 7px }
+.stops .bead::after { left: 16px; right: 4px }
+.stops li:last-child:not(.named):not(:first-child) { flex: 0 0 26px }
+.stops li.bead:last-child:not(:first-child) { flex: 0 0 14px }
+.stops li.unknown:last-child:not(:first-child) { flex: 6 1 0; color: var(--ink-3); font-size: 13.5px }
+.stops .unknown span { display: block; margin-top: 31px; line-height: 1.3 }
+.stops .unknown::after { display: block; left: 0; right: 0 }
+
+/* Parts that go at the same time stand under one bracket, and no way leads from one to another. */
+.stops.fan { margin-top: 9px; padding-top: 20px }
+.stops .beside::before { content: ''; position: absolute; top: -11px; left: 0; right: 0; height: 8px; border: solid color-mix(in srgb, var(--ink-3) 65%, var(--plate)); border-width: 1.5px 0 0 }
+.stops .beside.first::before { left: 12px; border-left-width: 1.5px; border-top-left-radius: 6px }
+.stops .beside.last::before { right: auto; width: 14px; border-right-width: 1.5px; border-top-right-radius: 6px }
+.stops .bead.first::before { left: 5px }
+.stops .bead.last::before { width: 7px }
+.stops .beside:not(.last)::after { display: none }
+.stops .at-once { position: absolute; z-index: 1; top: -20px; left: 28px; padding: 0 7px; background: var(--plate); color: var(--ink-3); font-size: 12.5px; line-height: 1.4; white-space: nowrap }
+
+.mark { position: relative; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--state); color: var(--state); font: 600 13px/1 'Avenir Next', system-ui, sans-serif; font-variant-numeric: tabular-nums }
+.mark[data-state=next] { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink-3) 65%, var(--plate)) }
+.mark[data-state=done] { background: var(--done); color: var(--plate) }
+.mark[data-state=done]::before { content: ''; width: 32%; height: 54%; margin-top: -10%; border: solid var(--plate); border-width: 0 2.5px 2.5px 0; transform: rotate(42deg) }
+.mark[data-state=failed] { background: var(--failed) }
+.mark[data-state=failed]::before, .mark[data-state=failed]::after { content: ''; position: absolute; width: 46%; height: 2.5px; border-radius: 1px; background: var(--plate); transform: rotate(45deg) }
+.mark[data-state=failed]::after { transform: rotate(-45deg) }
+.mark[data-state=you] { background: var(--you); color: var(--plate); font-size: 15px }
+.mark[data-state=waiting] { box-shadow: none; border: 2px dashed var(--state) }
+.mark[data-state=idle] { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink-3) 65%, var(--plate)) }
+.mark[data-state=idle]::before { content: ''; position: absolute; width: 100%; height: 1.5px; background: var(--ink-3); transform: rotate(-45deg) }
+.mark[data-state=working] { background: color-mix(in srgb, var(--working) 18%, transparent); color: var(--ink) }
+.mark[data-state=working]::before { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 4px color-mix(in srgb, var(--working) 34%, transparent); animation: breathe 2.4s ease-in-out infinite }
+@keyframes breathe { 50% { transform: scale(1.14); opacity: .3 } }
+.mark[data-state=checking] { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--checking) 32%, transparent); color: var(--ink) }
+.mark[data-state=checking]::before { content: ''; position: absolute; inset: 0; border: 2.5px solid transparent; border-top-color: var(--checking); border-right-color: var(--checking); border-radius: 50%; animation: turn 1.8s linear infinite }
+@keyframes turn { to { transform: rotate(1turn) } }
+:is(.bead, .beads) .mark { width: 11px; height: 11px; font-size: 0 }
+:is(.bead, .beads) .mark[data-state=done]::before { border-width: 0 1.5px 1.5px 0 }
+:is(.bead, .beads) .mark[data-state=failed]::before, :is(.bead, .beads) .mark[data-state=failed]::after { height: 1.5px }
+:is(.bead, .beads) .mark[data-state=waiting] { border-width: 1.5px }
+:is(.bead, .beads) .mark[data-state=working] { background: var(--working) }
+:is(.bead, .beads) .mark[data-state=working]::before { box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--working) 34%, transparent) }
+
+/* the other tasks */
+/* a circle that has gone under them must not mix with the words */
+.others { display: flex; align-items: center; gap: 4px; width: max-content; max-width: 100%; height: 32px; margin-top: 6px; padding-left: 16px; border-radius: 10px; background: color-mix(in srgb, var(--ground) 86%, transparent); font-size: 13.5px; white-space: nowrap }
+.about-others { flex: none; margin-right: 8px; color: var(--ink-3) }
+.other, .left { display: flex; align-items: center; gap: 9px; min-height: 30px; padding: 4px 10px; border-radius: 9px }
+:is(.other, .left):hover { background: var(--well) }
+.other b { max-width: 190px; overflow: hidden; font-weight: 600; text-overflow: ellipsis }
+.other > span:last-child { color: var(--ink-2) }
+.other:is([data-state=you], [data-state=failed], [data-state=waiting]) > span:last-child { color: var(--state) }
+.beads { display: flex; gap: 4px }
+.left { flex: none; color: var(--ink-2) }
+.all-others { display: none }
+
+.stale :is(#course, #talk) *, .stale :is(#course, #talk) *::before { animation-play-state: paused !important }
+.calm :is(#course, #talk, #panel) *, .calm :is(#course, #talk, #panel) *::before { animation: none !important }
+.locked :is(#course, #talk) { display: none }
+.reviewing #course { right: 708px }
+@media (max-width: 1099px) { .reviewing :is(#course, #talk) { display: none } }
+
+/* Too narrow for one line of words. */
+@container (max-width: 760px) {
+  .route-head { flex-wrap: wrap; column-gap: 12px; row-gap: 0 }
+  .route-head > b { flex: 1 1 100% }
+  .route-head .where { flex: 1 1 0 }
+  .route-head .spent { flex: none }
+}
+@container (max-width: 560px) { .beads { display: none } }
+/* A low window leaves the place to the graph. */
+@media (max-height: 599px) and (min-width: 720px) { #course :is(.stops, .others) { display: none } }
+
+@media (max-width: 719px) {
+  #course { left: 12px; right: 12px }
+  .route { position: relative; padding: 10px 14px 11px }
+  .route-head > b { font-size: 15.5px }
+  .route:has(+ .others:not([hidden])) .route-head > b { padding-right: 116px }
+  .route-head .where { flex-basis: 100%; font-size: 13.5px }
+  .route-head .spent { display: none }
+  .stops { align-items: center; margin-top: 9px }
+  .stops li, .stops li:last-child:not(:first-child), .stops:has(.bead) .named { flex: 1 1 0 }
+  .stops li:last-child:not(:first-child) { flex: 0 0 14px }
+  .stops li.named { flex: 1 1 0 !important; min-width: 0 }
+  .stops li.folded { flex: 0 0 48px }
+  .stops li::after { top: 50%; left: 18px; right: 5px; translate: 0 -50% }
+  .stops .folded::after { left: 35px }
+  .stops .bead { padding: 0 }
+  .stop { padding: 0; min-height: 24px; display: grid; align-items: center }
+  .stops :is(.named, .bead) > .stop :is(b, small), .stops .unknown span { display: none }
+  .stops.fan { margin-top: 6px; padding-top: 9px }
+  .stops .beside::before { top: -7px; height: 5px }
+  .stops .beside.first::before { left: 6px }
+  .stops .beside.last::before { width: 8px }
+  .stops .at-once { display: none }
+  .stops .mark { width: 13px; height: 13px; font-size: 0 }
+  .route .now { display: flex; gap: 12px; color: var(--ink-2); font-size: 13.5px; white-space: nowrap }
+  .now span:first-child { flex: 1; overflow: hidden; text-overflow: ellipsis }
+  .now .cost { flex: none; color: var(--ink-3); font-size: 13px; font-variant-numeric: tabular-nums }
+  .others { background: none; position: absolute; right: 6px; top: 4px; height: auto; margin: 0; padding: 0 }
+  .others > * { display: none }
+  .all-others { display: block; min-height: 44px; padding: 0 10px; color: var(--ink-2); font-size: 13.5px }
+  /* under an open panel one line is left */
+  .with-panel #course { right: 12px; top: max(8px, env(safe-area-inset-top)) !important }
+  .with-panel .route { padding: 0 14px }
+  .with-panel .route-head { flex-wrap: nowrap; align-items: center; min-height: 44px }
+  .with-panel .route .route-head > b { flex: 1 1 0; padding-right: 0 !important }
+  .with-panel .route-head .where { flex: none; max-width: 60% }
+  .with-panel .route-head :is(.whose, .goes) { display: none }
+  .with-panel :is(.stops, .route .now, .others) { display: none }
+}

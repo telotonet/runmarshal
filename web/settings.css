@@ -1,0 +1,67 @@
+/* The fields of the settings: a title, what it changes, the value and whose it is. */
+.settings .field { display: grid; gap: 6px }
+.settings .field + :is(.field, details) { margin-top: 14px }
+.settings :is(h3, summary) + .field { margin-top: 8px }
+.settings .field + .field { padding-top: 14px; border-top: 1px solid color-mix(in srgb, var(--edge) 55%, transparent) }
+.settings .field > .field { margin: 0; padding: 0; border: 0 }
+.settings .field > * + .field { margin-top: 12px }
+/* A part of the settings stands above its fields. */
+#panel .settings h3 { margin-bottom: 10px; color: var(--ink); font-size: 17px; font-weight: 600; line-height: 1.3 }
+.settings * + h3 { margin-top: 34px }
+/* Where an open list ends must be seen. */
+.settings details[open] + details { margin-top: 18px; padding-top: 8px; border-top: 1px solid var(--edge) }
+.settings details[open] + h3 { padding-top: 22px; border-top: 1px solid var(--edge) }
+.settings details[open] > summary { font-size: 15.5px }
+.settings :is(label, .label) { font-weight: 600; font-size: 14.5px; line-height: 1.35 }
+.settings .permit-row { font-weight: 500 }
+.settings .field .main { justify-self: start }
+.settings details details { margin-top: 10px }
+#panel .settings .small { line-height: 1.38 }
+
+.settings .origin { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; color: var(--ink-3); font-size: 13.5px }
+.settings .back { min-height: 32px; color: var(--ink); text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 4px }
+
+.count { display: flex; align-items: center; justify-content: space-between; gap: 14px }
+.stepper { flex: none; display: flex; border-radius: 10px; background: var(--well) }
+.stepper input { width: 44px; padding: 0; background: none; text-align: center; font-variant-numeric: tabular-nums }
+.move { flex: none; width: 36px; min-height: 40px; border-radius: 10px; color: var(--ink-2); font-size: 17px; text-align: center }
+.move:hover:not(:disabled, [aria-disabled=true]) { background: var(--edge); color: var(--ink) }
+.move:is(:disabled, [aria-disabled=true]) { opacity: .25; cursor: default }
+
+#panel .settings .pick[aria-pressed=true] { background: var(--ink); color: var(--ground) }
+.settings .choice { align-items: center }
+
+.queue li { display: flex; align-items: center; min-height: 48px }
+.queue li > span:nth-child(2) { flex: 1; margin-right: 6px; line-height: 1.3 }
+.queue b { display: block; font-weight: 600 }
+.queue .place { flex: none; width: 22px; color: var(--ink-3); font-variant-numeric: tabular-nums }
+.queue .off b { color: var(--ink-3); text-decoration: line-through }
+
+@media (max-width: 719px) { .move { width: 44px; min-height: 44px } }
+
+/* What opencode brings: the model stands under the name, not under the tick. */
+.through .permit-row .small { display: block }
+.through .field > :not(.permit-row:first-child) { margin-left: 32px; width: auto }
+.through .field > .permit-row:not(:first-child) { min-height: 36px }
+.through select { border-right: 10px solid transparent }
+.through > .field ~ :is(.small, details) { margin-top: 14px }
+.through select:disabled { opacity: .5 }
+
+/* Who does what and why. */
+.settings .pickings > .field { margin-top: 14px }
+.lineup .queue li { align-items: baseline; padding-block: 6px }
+.lineup .place { width: 102px }
+.lineup .queue .small { display: block }
+.lineup .queue .back { flex: none }
+#panel .offers .off b { color: var(--ink-3) }
+
+/* A role that the owner makes. */
+.settings textarea { max-height: 40vh; overflow-y: auto; field-sizing: content }
+.settings textarea[rows='2'] { min-height: 62px }
+.settings textarea[rows='3'] { min-height: 86px }
+#panel .settings .examples .pick { padding-inline: 9px; font-size: 13.5px }
+#panel .settings summary { scroll-margin-top: 14px }
+#panel .settings .ceiling { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px }
+.settings .field > .both { display: grid }
+.settings .field + .both { margin-top: 14px }
+.settings .both + .wrong { margin-top: 12px }

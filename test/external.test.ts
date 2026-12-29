@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { outside, counts } from '../src/external.ts'
+import { branches } from '../web/outside.ts'
+
+test('OpenCode v2: read-only live trees, cycles, stale work, private data and limits', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'outside-')), file = join(dir, 'db')
+  assert.equal(outside(new Set(), file).error, 'missing')
+  const db = new DatabaseSync(file)
+  t.after(() => { db.close(); rmSync(dir, { recursive: true }) })
+  assert.equal(outside(new Set(), file).error, 'unavailable')
+  db.exec(`pragma journal_mode=wal;
+    create table session_v2(id text,parent_id,directory,title,agent,model,time_updated,time_busy,time_idle,idle_outcome,time_archived);
+    create table session_message(id,session_id,seq);
+    create table session_part(message_id,type,data,ordinal);
+    insert into session_message values(1,'a',1);
+    insert into session_part values(1,'tool','{"name":"read","state":{"status":"completed","input":"secret"}}',1),
+      (1,'text','{"text":"secret"}',2)`)
+  const add = db.prepare(`insert into session_v2 values(?,?,'/secret/app',?,'general','{"providerID":"demo-east","id":"heavy"}',?,10,?, ?,null)`)
+  add.run('a', null, 'root', 700000, null, null)
+  add.run('b', 'a', 'child', 1, 12, 'failed')
+  add.run('c', 'b', 'grand', 1, 10, 'succeeded')
+  add.run('d', 'missing', 'orphan', 1, null, null)
+  add.run('e', 'f', 'cycle', 1, 11, null)
+  add.run('f', 'e', 'cycle', 1, 11, null)
+  add.run('g', 'h', 'secret', 1, 11, null)
+  add.run('h', null, 'baton a2b3', 1, 11, null)
+  db.exec('begin immediate; update session_v2 set time_archived=1')
+  const snap = outside(new Set(), file, 700010)
+  assert.equal(snap.sessions.length, 6)
+  assert.equal(snap.sessions[0].tool, 'read')
+  assert.equal(snap.sessions[0].model, 'demo-east/heavy')
+  assert.doesNotMatch(JSON.stringify(snap), /secret/)
+  assert.equal(counts(snap).busy, 1)
+  assert.equal(counts(snap).stale, 1)
+  assert.equal(counts(snap).failed, 1)
+  assert.doesNotMatch(JSON.stringify(counts(snap)), /general|demo-east|root/)
+  assert.deepEqual(branches(snap.sessions, 'grand')[0].map(s => s.depth), [0,1,2])
+  assert.equal(branches(snap.sessions, '').flat().length, 6)
+  db.exec('rollback')
+  assert.equal(outside(new Set(['a']), file).sessions.length, 3)
+  for (let i = 0; i < 205; i++) add.run('n'+i, null, 'more', 2, 12, null)
+  assert.equal(outside(new Set(), file).limited, true)
+  db.exec('update session_v2 set time_archived=1')
+  assert.deepEqual(outside(new Set(), file).sessions, [])
+})
+
+test('Codex, Claude Code and custom producers keep separate trees and hide transcripts', async t => {
+  const { mkdirSync, writeFileSync, symlinkSync } = await import('node:fs')
+  const { observed } = await import('../src/observers.ts')
+  const dir = mkdtempSync(join(tmpdir(), 'observe-'))
+  const env = { ...process.env }
+  for (const key of ['XDG_DATA_HOME', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'BATON_HOME']) process.env[key] = dir
+  t.after(() => { process.env = env; rmSync(dir, { recursive: true, force: true }) })
+  const claude = join(dir, 'projects', 'demo')
+  const sub = join(claude, 'root', 'subagents')
+  const codex = join(dir, 'sessions', '2026', '01', '02')
+  const other = join(dir, 'observers')
+  for (const d of [sub, codex, other]) mkdirSync(d, { recursive: true })
+  const assistant = { type: 'assistant', sessionId: 'root', cwd: '/tmp/demo',
+    message: { model: 'sonnet', stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'Read', input: 'SECRET' }] } }
+  writeFileSync(join(claude, 'root.jsonl'), JSON.stringify(assistant))
+  writeFileSync(join(sub, 'agent-1.jsonl'), JSON.stringify({ ...assistant, message: { stop_reason: 'end_turn' } }))
+  writeFileSync(join(codex, 'rollout-demo.jsonl'), [
+    { type: 'session_meta', payload: { id: 'thread', cwd: '/tmp/test' } },
+    { type: 'event_msg', payload: { type: 'task_complete', last_agent_message: 'SECRET' } },
+  ].map(x => JSON.stringify(x)).join('\n'))
+  const now = Date.now()
+  writeFileSync(join(other, 'foo.json'), JSON.stringify([
+    { id: 'root', state: 'busy', updated: now, prompt: 'SECRET' }, { id: 'helper', parent: 'root', updated: now - 800000, state: 'busy' },
+    { id: 'helper', updated: now, title: 'duplicate' },
+  ]))
+  symlinkSync(join(other, 'foo.json'), join(other, 'link.json'))
+  writeFileSync(join(other, 'broken.json'), '{')
+  const snap = observed(new Set(), now)
+  assert.equal(snap.sessions.length, 5)
+  assert.deepEqual(counts(snap).sources, { opencode: 0, codex: 1, claude: 2, other: 2 })
+  assert.deepEqual(snap.issues, ['Other'])
+  assert.equal(branches(snap.sessions, '').length, 3)
+  assert.equal(branches(snap.sessions, 'sonnet')[0].length, 2)
+  assert.equal(snap.sessions.find(s => s.id === 'Claude Code:root')?.tool, 'Read')
+  assert.equal(counts(snap).stale, 1)
+  assert.doesNotMatch(JSON.stringify(snap), /SECRET|duplicate/)
+  assert.equal(observed(new Set(['root'])).sessions.length, 3)
+  const db = new DatabaseSync(join(dir, 'state_5.sqlite'))
+  db.exec(`create table threads(id,cwd,model,agent_role,name,updated_at_ms,archived);
+    create table thread_spawn_edges(parent_thread_id,child_thread_id);
+    insert into threads values('t1','/tmp/example','model','lead','Example',1,0),('t2','/tmp/example','model','worker','Worker',2,0);
+    insert into thread_spawn_edges values('t1','t2')`)
+  db.close()
+  const history = new DatabaseSync(join(dir, 'thread_history_1.sqlite'))
+  history.exec(`create table thread_turns(thread_id,status,started_at,completed_at,rollout_ordinal);
+    create table thread_items(thread_id,created_at_ms,item_type,rollout_ordinal);
+    insert into thread_turns values('t1','inProgress',1,null,1);
+    insert into thread_items values('t1',${now},'commandExecution',2)`)
+  history.close()
+  const rows = observed(new Set()).sessions.filter(s => s.source === 'Codex')
+  assert.equal(rows.length, 2)
+  assert.equal(rows[0].state, 'busy')
+  assert.equal(rows[1].parent, rows[0].id)
+  assert.equal(observed(new Set(['t1'])).sessions.filter(s => s.source === 'Codex').length, 0)
+})

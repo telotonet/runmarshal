@@ -1,0 +1,44 @@
+/* The infinite canvas that web/plane.ts drives: the dot grid, the wires, the moving card.
+   The page around may set these on .plane; the cards themselves the integrator paints.
+   The root is already a positioned block the size of the workspace, so nothing here touches it. */
+.plane {
+  overflow: hidden;
+  color-scheme: light dark;
+  --plane-ground: var(--ground, light-dark(#e9e6ea, #151317));
+  --plane-grid: light-dark(rgba(141, 131, 149, 0.5), rgba(147, 141, 158, 0.42));
+  --plane-line: light-dark(#8d8496, #9a92a2);
+  --plane-ink: var(--ink-2, light-dark(#59515f, #b9b1c0));
+  --plane-lift: 0 2px 6px -1px rgb(0 0 0 / 0.12), 0 16px 36px -12px rgb(0 0 0 / 0.32);
+  background: var(--plane-ground);
+}
+.plane-surface {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+  background-image: radial-gradient(var(--plane-grid) 1.4px, transparent 1.5px);
+  background-size: 28px 28px;
+}
+.plane-panning { cursor: grabbing; -webkit-user-select: none; user-select: none }
+.plane-world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0 }
+.plane-wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none }
+.plane-wire { fill: none; stroke: var(--plane-line); stroke-width: 1.5px }
+.plane-arrow-head { fill: var(--plane-line) }
+.plane-cord-label {
+  fill: var(--plane-ink);
+  stroke: var(--plane-ground);
+  stroke-width: 5px;
+  paint-order: stroke;
+  stroke-linejoin: round;
+  text-anchor: middle;
+  dominant-baseline: central;
+  font: 500 12.5px/1 'Avenir Next', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+.plane-node { position: absolute; left: 0; top: 0; width: 272px; touch-action: manipulation; border-radius: 12px }
+.plane-node > * { display: block }
+.plane-node [data-grip] { cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none }
+.plane-lift { z-index: 2 }
+.plane-lift > * { box-shadow: var(--plane-lift) }
+.plane-busy { -webkit-user-select: none; user-select: none }
+.plane-busy, .plane-busy * { cursor: grabbing !important }

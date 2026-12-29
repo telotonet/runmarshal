@@ -1,0 +1,42 @@
+#!/bin/sh
+# Runs before every action of Claude Code, Codex and opencode in every folder, so a folder without a crew must not notice it,
+# even when node or the baton repository is gone. "baton setup agents" puts a copy next to the config and fills in the two paths.
+node='@NODE@'
+guard='@GUARD@'
+export LC_ALL=C
+input=$(cat)
+home=${0%/*}
+[ -z "$BATON_TASK" ] && [ -s "$home/managed" ] || exit 0
+
+real() { (cd "$1" 2>/dev/null && pwd -P) || printf '%s\n' "$1"; }
+
+# Folders and files that the call names, with links resolved: a new file has only its folder.
+places=$(printf '%s' "$input" | grep -oE '"(cwd|workdir|file_path|notebook_path|path)" ?: ?"/[^"]*"' | head -n 20 | sed -E 's/^[^:]*: ?"//; s/"$//' | while IFS= read -r place; do
+  while [ -n "$place" ] && [ ! -d "$place" ]; do place=${place%/*}; done
+  real "${place:-/}"
+done)
+
+hit=
+while IFS= read -r project; do
+  [ -n "$project" ] || continue
+  project=$(real "$project")
+  case "
+$places/" in *"
+$project
+"* | *"
+$project/"*) hit=inside; break ;; esac
+  printf '%s' "$input" | grep -qiF -- "${project##*/}" && hit=named
+done < "$home/managed"
+
+# The owner's permission must be noticed from any folder, and it must end with his next message.
+case $hit$input in inside* | named* | *'"UserPromptSubmit"'*) ;; *) exit 0 ;; esac
+
+[ -x "$node" ] || node=$(command -v node)
+if answer=$(printf '%s' "$input" | BATON_HOME=$home "$node" --disable-warning=ExperimentalWarning "$guard" "$1" 2>/dev/null); then
+  [ -z "$answer" ] || printf '%s\n' "$answer"
+  exit 0
+fi
+[ "$hit" = inside ] || exit 0
+case $input in *'"PreToolUse"'* | *'"PreSkillShellCommand"'*) ;; *) exit 0 ;; esac
+echo "Страж baton не запустился, поэтому в этой папке сейчас закрыто всё, даже чтение. Скажи об этом владельцу. Если папку baton перенесли, пусть он откроет агента в ней и попросит выполнить bin/baton up и bin/baton setup agents. Снять запрет совсем: удалить файл $home/managed (из другой папки)." >&2
+exit 2

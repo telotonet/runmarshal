@@ -1,0 +1,57 @@
+/* The menu of the graph. Beside the pointer, and a sheet from below on a phone. */
+.menu-back { position: fixed; z-index: 8; inset: 0 }
+.menu { position: fixed; display: flex; flex-direction: column; width: max-content; min-width: 216px; max-width: 300px; max-height: min(560px, calc(100% - 16px)); padding: 5px; border-radius: 12px; background: var(--plate); box-shadow: 0 0 0 1px var(--edge), 0 16px 40px -18px #000a; outline: none; animation: menu .1s ease-out }
+@keyframes menu { from { opacity: 0 } }
+.menu-title { flex: none; padding: 5px 10px 6px; overflow: hidden; color: var(--ink-3); font-size: 12.5px; white-space: nowrap; text-overflow: ellipsis }
+.menu-up { display: flex; align-items: center; gap: 8px; width: 100%; border-radius: 8px }
+.menu-up:hover { color: var(--ink) }
+.menu-up::before, .menu-more { content: ''; flex: none; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg) }
+.menu-up::before { transform: rotate(135deg) }
+.menu input { flex: none; min-height: 34px; margin-bottom: 5px; padding: 5px 10px; border-radius: 8px; font-size: 14px; outline: none }
+.menu-list { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin }
+.menu-group + .menu-group { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--edge) }
+.menu-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 32px; padding: 5px 10px; border-radius: 8px; font-size: 14px; line-height: 1.3 }
+.menu-item > span { flex: 1; display: grid }
+.menu-hint { color: var(--ink-3); font-size: 12.5px }
+.menu-item:focus { background: var(--well); outline: none }
+.menu-item:active { background: var(--edge) }
+.menu-item[aria-disabled] { color: var(--ink-3); cursor: default }
+.menu-item.sure { background: color-mix(in srgb, var(--failed) 16%, transparent); color: var(--failed); font-weight: 600 }
+.menu-item.sure .menu-hint { color: inherit; font-weight: 500 }
+.menu-item.busy { color: var(--ink-3) }
+.menu-item kbd { color: var(--ink-3); font: inherit; font-size: 12.5px }
+.menu-more { width: 5px; height: 5px; color: var(--ink-3) }
+.menu-item[aria-checked]::before { content: ''; flex: none; width: 5px; height: 9px; margin: -3px 1px 0 2px; border: solid transparent; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg) }
+.menu-item[aria-checked=true]::before { border-color: currentColor }
+
+/* What is gathered on the graph, and what can be done with it. */
+#picked { position: fixed; z-index: 3; left: 50%; bottom: calc(58px + var(--talk, 0px)); translate: -50% 0; display: flex; align-items: center; gap: 4px; max-width: calc(100vw - 24px); padding: 5px 5px 5px 16px; border-radius: 12px; background: var(--plate); box-shadow: 0 0 0 1px var(--edge), 0 16px 40px -18px #000a; font-size: 14px }
+#picked span { margin-right: 10px; white-space: nowrap }
+#picked button { min-height: 34px; padding: 5px 12px; border-radius: 8px; font-size: 14px; white-space: nowrap }
+#picked button:hover { background: var(--well) }
+#picked .main:hover { background: var(--ink) }
+#picked .away { width: 34px; padding: 0; color: var(--ink-2); font-size: 20px; line-height: 1; text-align: center }
+.with-panel #picked { left: calc(50% - 190px) }
+/* The panel is already about those who are gathered. */
+.deciding #picked { display: none }
+/* What is said stands over it. */
+body:not(.deciding) > #picked:not([hidden]) ~ #toast { bottom: calc(116px + var(--talk, 0px)) }
+
+@media (max-width: 719px) {
+  .menu-back { background: #0006 }
+  .menu { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: auto; max-width: none; max-height: 78%; padding: 8px 8px max(12px, env(safe-area-inset-bottom)); border-radius: 16px 16px 0 0; animation: rise .2s cubic-bezier(.3, .7, .2, 1) }
+  .menu-title { padding: 8px 12px; font-size: 13.5px }
+  .menu-item { min-height: 48px; padding-inline: 12px; border-radius: 10px; font-size: 16px }
+  .menu-hint { font-size: 13.5px }
+  .menu-item kbd { display: none }
+  .menu input { min-height: 44px; font-size: 16px }
+  .menu-item:focus:not(:focus-visible) { background: none }
+  #picked { left: 12px !important; right: 12px; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 52px + var(--talk, 0px)); translate: none; padding-left: 14px }
+  #picked span { flex: 1; margin: 0; overflow: hidden; text-overflow: ellipsis }
+  #picked button { min-height: 44px }
+  #picked .next { display: none }
+  #picked .away { width: 44px }
+  #picked:not([hidden]) ~ #toast { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 116px + var(--talk, 0px)) }
+  .with-panel #picked { display: none }
+  .with-panel #picked:not([hidden]) ~ #toast { bottom: auto }
+}

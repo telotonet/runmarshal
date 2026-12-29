@@ -1,0 +1,17 @@
+#!/bin/sh
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case $link in
+    /*) self=$link ;;
+    *) self=$(dirname "$self")/$link ;;
+  esac
+done
+root=$(cd "$(dirname "$self")/.." && pwd -P)
+for node in "$(command -v node)" /opt/homebrew/bin/node /usr/local/bin/node; do
+  [ -x "$node" ] || continue
+  major=$("$node" -p 'process.versions.node.split(".")[0]' 2>/dev/null)
+  [ "${major:-0}" -ge 24 ] && exec "$node" --disable-warning=ExperimentalWarning "$root/src/cli.ts" "$@"
+done
+echo "baton: нужен Node 24 или новее, сам baton его не ставит. Спросите владельца, можно ли поставить: brew install node (или с сайта nodejs.org). Потом повторите ту же команду" >&2
+exit 1

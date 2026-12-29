@@ -1,0 +1,77 @@
+/* The page around may set any of these on .graph. Colours of states and of the text, then of the crews. */
+.graph {
+  color-scheme: light dark;
+  --ground: light-dark(#e9e6ea, #151317);
+  --grid: light-dark(#bab1c0, #514959);
+  --area: light-dark(#8d8395, #83798e);
+  --plate: light-dark(#fdfcfd, #26222b);
+  --edge: light-dark(#d3cdd6, #433d4b);
+  --ink: light-dark(#1f1a22, #f4f0f5);
+  --ink-2: light-dark(#59515f, #b9b1c0);
+  --ink-3: light-dark(#6f6676, #968d9e);
+  --spare: light-dark(#a097a6, #8b8295);
+  --line: light-dark(#b3aab9, #5c5564);
+  --working: light-dark(#1f5fd6, #8ab4ff);
+  --checking: light-dark(#7a3fd0, #c6a6ff);
+  --waiting: light-dark(#875d00, #e8c566);
+  --you: light-dark(#d64a00, #ff9148);
+  --failed: light-dark(#c4264a, #ff6b81);
+  --done: light-dark(#1d7a4c, #82d3a4);
+  --team-0: light-dark(#2f7de0, #4f9df5);
+  --team-1: light-dark(#a8820a, #e6d469);
+  --team-2: light-dark(#9a3fae, #b866c4);
+  --team-3: light-dark(#0f8f84, #35bfae);
+  --team-4: light-dark(#a87bd0, #dcb6f7);
+  --team-5: light-dark(#a85a12, #c98f3f);
+  --team-6: light-dark(#3fa577, #8ff0cf);
+  --team-7: light-dark(#b03a5b, #c9617a);
+  --team-8: light-dark(#5f9120, #a6d468);
+  --team-9: light-dark(#3c93bd, #9fd6f0);
+  --team-10: light-dark(#5148c4, #8380ec);
+  --team-11: light-dark(#cf5590, #f3a0c6);
+  position: relative;
+  overflow: hidden;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: 'Avenir Next', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: none;
+  cursor: grab;
+}
+.graph[data-theme=light] { color-scheme: light }
+.graph[data-theme=dark] { color-scheme: dark }
+.graph.over { cursor: pointer }
+.graph.outlining:not(.over) { cursor: crosshair }
+.graph.pulling { cursor: grabbing }
+.graph:focus { outline: none }
+.graph.reached:focus { box-shadow: inset 0 0 0 3px var(--working) }
+
+.graph canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none }
+.graph .probe { display: none }
+
+/* the ring of a focused one is drawn on the canvas */
+.graph .marks { position: absolute; inset: 0; overflow: hidden; pointer-events: none }
+.graph .marks button { all: unset; position: absolute; left: 0; top: 0; pointer-events: none }
+.graph .marks [data-link]:focus-visible { border-radius: 50%; box-shadow: 0 0 0 3px var(--working) }
+
+.graph .hint {
+  position: absolute; left: 0; top: 0; margin: 0; padding: 7px 14px; border-radius: 16px; pointer-events: none;
+  background: var(--ink); color: var(--ground); font-size: 14px; line-height: 1.3; font-weight: 600; text-align: center; text-wrap: balance;
+  box-sizing: border-box; width: max-content; max-width: calc(100% - 16px); overflow-wrap: anywhere;
+}
+.graph .hint[hidden] { display: none }
+
+.graph .bubble {
+  position: absolute; left: 0; top: 0; box-sizing: border-box; width: max-content; max-width: min(320px, calc(100% - 24px));
+  padding: 14px 18px 8px; border-radius: 20px; background: var(--plate); box-shadow: 0 0 0 1px var(--edge), 0 14px 34px -16px #000a;
+  cursor: default; overflow-wrap: anywhere;
+}
+.graph .bubble p { margin: 0; font-size: 15px; line-height: 1.35 }
+.graph .bubble .title { font-weight: 600 }
+.graph .bubble .note { margin-top: 5px; color: var(--ink-2); font-size: 14px }
+.graph .bubble button { all: unset; box-sizing: border-box; min-height: 44px; display: flex; align-items: center; color: var(--failed); font-size: 15px; font-weight: 600; cursor: pointer }
+.graph .bubble button:focus-visible { border-radius: 8px; box-shadow: 0 0 0 3px var(--working) }

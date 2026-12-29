@@ -1,0 +1,1478 @@
+// Design work without a daemon: `node web/demo.ts [port]` serves the real page with invented crews.
+// /canvas is the graph alone with everything it can do and nothing around: ?grid=lines, ?areas=1, ?readonly=1, and `canvas` in the console.
+// ?helpers=0..10 of the one who works in the first crew, ?steps=7..20 stops of its task, ?old=1 as a daemon that knows nothing of the live work.
+// ?together=1 several at once in the first crew, with roles that the owner has made; 2: one of them has stopped with a question, and one waits for a free place.
+// Crews speak to each other every ten seconds; PATCH links/:id {talk: false} silences them.
+// ?n=0..10 crews, ?sources=0 without their schedules, ?live=0 stops the invented events, ?attention=0 hides the requests to the owner.
+import { createServer, type ServerResponse } from 'node:http'
+import { join } from 'node:path'
+import { addRole, setCommon, setCrew, settingsOf } from '../src/settings.ts'
+import { nextAt, timesADay, whenWords } from '../src/sources.ts'
+import { SOURCE_RANGE } from '../src/limits.ts'
+import type { Ais, BoardGroup, BoardRow, Clone, Config, Connections, CrewNews, CrewSkills, Criterion, FileDiff, FoundProjects, Graph, GraphCrew, GraphMember, GraphSource, Handover, Helper, LiveNode, NodeState, Party, Place, PlanModels, Resource, RoleId, Settings, SkillMark, SourceCheck, SourceConfig, SourceView, Stop, TalkRow, Task, TaskState, Through, ThroughItem, TicketText, TrackerViews } from '../src/types.ts'
+import { pageFile } from '../src/ui.ts'
+import type { GoalHandover, GoalView } from '../src/goal.ts'
+import { goalAvailability } from './goal.ts'
+import { tokensLine } from './graph.ts'
+import type { KnowsAnswer, KnowledgeItem } from './knows.ts'
+import { SAY_TEXTS, whereWords } from './say.ts'
+
+const MINUTE = 60_000
+
+// Who usually does the work of a role here, and who does it is not among the spare ones.
+const HANDS: Record<RoleId | 'check', Pick<GraphMember, 'agent' | 'model' | 'by'>> = {
+  lead: { agent: 'Opus', model: 'Opus 5.5', by: 'agent:opus' },
+  builder: { agent: 'opencode', model: 'Kimi K3', by: 'model:cloptima/kimi-k3' },
+  reviewer: { agent: 'Codex', model: 'GPT 6.2', by: 'agent:codex' },
+  check: { by: 'model:cloptima/kimi-k3' }, // whoever has handed in the work
+}
+const holds = (state: NodeState) => ['working', 'checking', 'waiting'].includes(state)
+
+type Person = [role: RoleId | 'check', title: string, duty: string, state: NodeState, more?: Partial<GraphMember>]
+
+function crew(at: number, id: string, name: string, duty: string, state: NodeState, people: Person[], more: Partial<GraphCrew> = {}): GraphCrew {
+  let builders = 0
+  const members = people.map(([role, title, duty, state, more]): GraphMember => ({
+    id: role === 'builder' ? `builder:${id}${++builders}` : role, role, title, duty, state,
+    ...HANDS[role], by: holds(state) ? HANDS[role].by : undefined,
+    ...state === 'idle' ? {} : { task: `${id}-${role}${builders}`, since: at - 7 * MINUTE, signalAt: at - 9000 }, ...more,
+  }))
+  const reached = (member: GraphMember) => !['idle', 'next'].includes(member.state)
+  const edges: GraphCrew['edges'] = members.slice(1).map((member, i) => ({ from: members[i]!.id, to: member.id, kind: 'flow', count: reached(member) ? 1 : 0, at: reached(member) ? at - (members.length - i) * MINUTE : undefined }))
+  return { id, name, project: id, duty, exclude: [], agents: ['opus', 'codex', 'opencode', 'copilot'].map(name => `agent:${name}`), state, queued: 0, recent: [], inbox: [], members, edges, ...more }
+}
+
+const job = (title: string, state: TaskState, step: string, note?: string, wakeAt?: number): GraphCrew['task'] => ({ id: `job-${title}`, title, state, step, note, startedAt: Date.now() - 26 * MINUTE, wakeAt })
+
+const LEAD = 'Читает проект и делит задачу на шаги', REVIEW = 'Смотрит готовую работу свежим взглядом', CHECK = 'Запускает тесты проекта'
+const rest: Person[] = [['lead', 'Ведущий', LEAD, 'idle'], ['builder', 'Исполнитель', 'Делает работу по шагам', 'idle'], ['reviewer', 'Проверяющий', REVIEW, 'idle']]
+
+const EXPORT = 'Клиенты выгружаются в таблицу вместе с телефонами и суммой сделок'
+
+// For a long task: the plan, three parts, the check, the review and the acceptance are there anyway.
+const MORE = [['чеков', 'Чеки'], ['возвратов', 'Возвраты'], ['подсказок', 'Подсказки'], ['переводов', 'Переводы'], ['доставки', 'Доставка'], ['остатков', 'Остатки'], ['отзывов', 'Отзывы'], ['подарков', 'Подарки'], ['цен', 'Цены'], ['адресов', 'Адреса'], ['картинок', 'Картинки'], ['отчётов', 'Отчёты'], ['поиска', 'Поиск']] as const
+const longer = (steps: number): Person[] => MORE.slice(0, Math.max(0, steps - 7)).map(([whose, what]) => ['builder', `Мастер ${whose}`, `Учитывает скидку здесь: ${what.toLowerCase()}`, 'next'])
+
+export function demo(n: number, at = Date.now(), attention = true, steps = 7): Graph {
+  const all = [
+    crew(at, 'shop', 'Магазин мерча', 'Продаёт футболки и кружки с рисунками', 'working', [
+      ['lead', 'Ведущий', LEAD, 'done', { result: 'Разделил работу на три шага: скидка, корзина, письма' }],
+      ['builder', 'Мастер скидок', 'Считает скидку по промокоду', 'done', { result: 'Скидка считается, неверный код объясняется покупателю' }],
+      ['builder', 'Мастер корзины', 'Показывает скидку в корзине и в чеке', 'working', { doing: 'правит cart.ts', pick: { why: 'Сменил прежний ИИ: проверка не прошла дважды', code: 66, usd: 0.31 }, cost: { usd: 0.42 } }],
+      ['builder', 'Мастер писем', 'Добавляет скидку в письмо о заказе', 'next'], ...longer(steps),
+      ['check', 'Проверка', CHECK, 'next'],
+      ['reviewer', 'Проверяющий', REVIEW, 'next'],
+    ], {
+      task: job('Добавить промокоды в корзину', 'running', 'Шаг 2 из 3, мастер корзины'), queued: 2, exclude: ['подписки', 'Claude'],
+      recent: [
+        { id: 'r1', title: 'Починить оплату с телефона', state: 'done', note: 'Готово, тесты прошли', at: at - 180 * MINUTE },
+        { id: 'r2', title: 'Обновить фото товаров', state: 'failed', note: 'Три раза не прошла проверка', at: at - 1600 * MINUTE },
+      ],
+    }),
+    crew(at, 'bot', 'Бот записи', 'Записывает клиентов в барбершоп', 'you', [
+      ['lead', 'Ведущий', LEAD, 'done', { result: 'Хватит одного исполнителя' }],
+      ['builder', 'Мастер расписания', 'Переносит запись на другое время', 'you', { doing: 'Спрашивает: можно ли переносить запись меньше чем за час?' }],
+      ['check', 'Проверка', CHECK, 'next'],
+      ['reviewer', 'Проверяющий', REVIEW, 'next'],
+    ], {
+      task: job('Перенос записи одной кнопкой', 'stopped', 'Ждёт ответа', 'Можно ли переносить запись меньше чем за час до визита?'),
+      inbox: [{ id: 'job-Перенос записи одной кнопкой', title: 'Перенос записи одной кнопкой', state: 'stopped', note: 'Можно ли переносить запись меньше чем за час до визита?', at: at - 18 * MINUTE, asks: 'answer' }],
+    }),
+    crew(at, 'site', 'Сайт студии', 'Показывает работы и собирает заявки', 'checking', [
+      ['lead', 'Ведущий', LEAD, 'done'],
+      ['builder', 'Верстальщик', 'Собирает страницу с портфолио', 'done', { result: 'Страница готова на телефоне и на компьютере' }],
+      ['check', 'Проверка', CHECK, 'done', { result: 'Все 48 тестов прошли' }],
+      ['reviewer', 'Проверяющий', REVIEW, 'checking', { doing: 'Читает изменения в 6 файлах' }],
+    ], { task: job('Страница с портфолио', 'running', 'Проверяющий смотрит результат') }),
+    crew(at, 'game', 'Остров', 'Игра про выживание на острове', 'waiting', [
+      ['lead', 'Ведущий', LEAD, 'done'],
+      ['builder', 'Мастер погоды', 'Делает дождь и ветер', 'waiting', { doing: 'Ждёт, когда вернётся лимит', until: at + 95 * MINUTE, model: 'GLM 5.2', by: 'model:cloptima/glm-5.2' }],
+      ['reviewer', 'Проверяющий', REVIEW, 'next'],
+    ], { task: job('Погода и смена дня', 'waiting', 'Пауза', 'У всех разрешённых агентов кончился лимит', at + 95 * MINUTE), exclude: ['Codex'] }),
+    crew(at, 'reels', 'Ролики', 'Собирает короткие видео', 'done', [
+      ['lead', 'Ведущий', LEAD, 'done'], ['builder', 'Монтажёр', 'Склеивает сцены и звук', 'done', { result: 'Звук совпадает с картинкой' }],
+      ['check', 'Проверка', CHECK, 'done'], ['reviewer', 'Проверяющий', REVIEW, 'done', { result: 'Замечаний нет' }],
+    ], { task: { ...job('Исправить отставание звука', 'done', 'Готово', 'Звук совпадает с картинкой. Не проверено: Звук не отстаёт на телефоне')!, unproven: true } }),
+    crew(at, 'payments-reconciliation-service', 'Сверка платежей с банковскими выписками за квартал', 'Находит расхождения между выпиской банка и заказами и объясняет, откуда они взялись', 'failed', [
+      ['lead', 'Ведущий', LEAD, 'done'],
+      ['builder', 'Специалист по разбору банковских выписок', 'Читает выписки пяти банков и приводит к одному виду', 'done'],
+      ['builder', 'Мастер сопоставления', 'Находит пару каждому платежу', 'done'],
+      ['builder', 'Мастер отчётов', 'Пишет понятный отчёт о расхождениях', 'done'],
+      ['builder', 'Мастер скорости', 'Ускоряет сверку больших файлов', 'done'],
+      ['builder', 'Мастер исправлений', 'Устраняет замечания проверки', 'failed', { doing: 'Тест на округление копеек не проходит' }],
+      ['check', 'Проверка', CHECK, 'failed', { doing: 'Не прошли 2 теста из 131' }],
+      ['reviewer', 'Проверяющий', REVIEW, 'next'],
+    ], { task: job('Сверять выписки в разных валютах с учётом курса на день платежа и комиссий посредников', 'failed', 'Не получилось', 'Четыре раза подряд не прошла проверка: округление копеек') }),
+    crew(at, 'notes', 'Заметки', 'Хранит заметки и напоминания', 'idle', rest),
+    crew(at, 'crm', 'Клиенты', 'Учёт клиентов и сделок', 'you', rest, {
+      task: job('Выгрузка клиентов в таблицу', 'done', 'Ждёт приёмки', EXPORT),
+      inbox: [
+        { id: 'job-Выгрузка клиентов в таблицу', title: 'Выгрузка клиентов в таблицу', state: 'done', note: EXPORT, at: at - 12 * MINUTE },
+        { id: 'w2', title: 'Поиск по телефону', state: 'done', note: 'Клиент находится и по последним четырём цифрам', at: at - 5900 * MINUTE },
+      ],
+      recent: [{ id: 'r3', title: 'Карточка клиента на телефоне', state: 'done', note: 'Готово', at: at - 9000 * MINUTE }],
+    }),
+    crew(at, 'api', 'Общий сервер', 'Отдаёт данные сайту и боту', 'working', [
+      ['lead', 'Ведущий', LEAD, 'working', { doing: 'Читает проект' }], ['builder', 'Исполнитель', 'Делает работу по шагам', 'next'], ['reviewer', 'Проверяющий', REVIEW, 'next'],
+    ], { task: job('Единый вход для сайта и бота', 'running', 'Ведущий составляет план') }),
+    crew(at, 'docs', 'Справка', 'Пишет инструкции для клиентов', 'idle', rest),
+  ].slice(0, n)
+  const shop = all[0], site = all[2]
+  const back = (crew: GraphCrew | undefined, from: string, to: number, count: number) => crew?.edges.push({ from, to: crew.members[to]!.id, kind: 'back', count, at: at - 5 * MINUTE })
+  back(site, 'reviewer', 1, 1)
+  back(all[5], 'check', 5, 2)
+  const pair = (id: string, from: string, to: string, note?: string) => all.some(c => c.id === from) && all.some(c => c.id === to)
+    ? [{ id, from, to, note, at: at - 60 * MINUTE }, { id: `${id}-back`, from: to, to: from, note }] : []
+  return {
+    v: 1, at, ratedAt: at, crews: all,
+    links: [...pair('l1', 'shop', 'bot'), ...pair('l2', 'api', 'site', 'Общий список услуг и цен'), ...pair('l3', 'reels', 'site').slice(0, 1)],
+    ...hands(at), exclude: [],
+    attention: attention && shop ? [
+      ...n > 1 ? [{ text: 'Можно ли переносить запись меньше чем за час до визита?', action: 'say' as const, crew: 'bot', task: 'job-bot' }] : [],
+      ...n > 5 ? [{ text: 'Четыре раза подряд не прошла проверка', action: 'resume' as const, crew: 'payments-reconciliation-service', task: 'job-pay' }] : [],
+      ...n > 7 ? [{ text: 'Ждёт приёмки: Выгрузка клиентов в таблицу', action: 'accept' as const, crew: 'crm', task: 'job-Выгрузка клиентов в таблицу' }] : [],
+    ] : [],
+  }
+}
+
+// ---------- several at once, and roles of the owner ----------
+
+// Who stands on whose work; the others could begin at once.
+const STANDS: Record<string, string[]> = { 'Мастер писем': ['Мастер скидок', 'Мастер корзины'], 'Мастер доставки': ['Мастер чеков'], 'Мастер цен': ['Мастер доставки', 'Мастер отзывов'] }
+
+const DOUBT = 'складывать ли промокод со скидкой на распродаже?'
+
+/** The first crew with three parts side by side: one of them is done by a role of the owner, another role comes after every work, a third one waits to be called. */
+export function together(graph: Graph, steps = 8, stopped = false): Graph {
+  const at = graph.at, old = graph.crews[0]!
+  const made = (id: string, more: Partial<GraphMember> = {}): Partial<GraphMember> => ({ id: `role:${id}`, own: id, ...more })
+  const full: Partial<GraphMember> = { doing: 'ждёт свободного места' }
+  // Of a long task a half is done already.
+  const more = longer(steps - 1), before = more.slice(0, more.length >> 1).map(([role, title, duty]): Person => [role, title, duty, 'done']), later = more.slice(before.length).map(([role, title, duty]): Person => [role, title, duty, 'next', full])
+  const next = crew(at, old.id, old.name, old.duty, 'working', [
+    ['lead', 'Ведущий', LEAD, 'done', { result: 'Разделил на четыре части, три можно делать сразу' }], ...before,
+    ['builder', 'Мастер скидок', 'Считает скидку по промокоду', ...stopped ? ['you', { doing: `Спрашивает: ${DOUBT}` }] as const : ['working'] as const],
+    ['builder', 'Мастер корзины', 'Показывает скидку в корзине и в чеке', 'working'],
+    ['builder', 'Художник', 'Рисует значки и картинки', 'working', made('painter')],
+    ['builder', 'Мастер писем', 'Добавляет скидку в письмо о заказе', 'next'], ...later, ...stopped ? [['builder', 'Мастер чеков', 'Печатает скидку в чеке', 'next', full] as Person] : [],
+    ['builder', 'Юрист', 'Проверяет, что обещания покупателю законны', 'idle', made('lawyer', { looks: true })],
+    ['check', 'Проверка', CHECK, 'next'],
+    ['builder', 'Тестировщик', 'Пробует готовое как покупатель', 'next', made('tester', { looks: true })],
+    ['reviewer', 'Проверяющий', REVIEW, 'next'],
+  ], { task: { ...old.task!, step: stopped ? 'Работают двое: Мастер корзины, Художник' : 'Работают трое: Мастер скидок, Мастер корзины, Художник' }, queued: old.queued, exclude: old.exclude, recent: old.recent })
+  next.edges = restingEdges(next.members)
+  for (const edge of next.edges) if (edge.from === 'lead' && next.members.some(({ id, state }) => id === edge.to && state === 'working')) Object.assign(edge, { count: 1, at: at - 7 * MINUTE })
+  graph.crews[0] = waits(next)
+  if (stopped) graph.attention.unshift({ text: `Часть «Скидки» остановилась: ${DOUBT} Остальные работают`, action: 'say', crew: old.id, task: byTitle(next.members, 'Мастер скидок')!.task })
+  return graph
+}
+
+const byTitle = (members: GraphMember[], title: string) => members.find(member => member.title === title)
+const isPart = ({ role, looks }: GraphMember) => role === 'builder' && !looks
+
+// The lines nobody has gone along yet: from whoever is stood on, then all to the check and from it to those who look.
+function restingEdges(members: GraphMember[]): GraphCrew['edges'] {
+  const line = (from: string, to: string) => ({ from, to, kind: 'flow' as const, count: 0 })
+  const parts = members.filter(member => isPart(member) && member.state !== 'idle'), stood = parts.flatMap(({ title }) => STANDS[title] ?? [])
+  const check = members.some(({ role }) => role === 'check'), last = parts.filter(({ title }) => !stood.includes(title)).map(({ id }) => id)
+  return members.slice(1).flatMap(member => {
+    if (member.state === 'idle') return [line('lead', member.id)]
+    if (isPart(member)) return (STANDS[member.title]?.flatMap(title => byTitle(members, title)?.id ?? []) ?? ['lead']).map(from => line(from, member.id))
+    return (member.role === 'check' || !check ? last : ['check']).map(from => line(from, member.id))
+  })
+}
+
+function waits(crew: GraphCrew): GraphCrew {
+  const open = (member: GraphMember) => !['done', 'idle'].includes(member.state), parts = crew.members.filter(isPart).filter(open)
+  for (const member of crew.members) {
+    const on = member.state !== 'next' ? [] : isPart(member) ? parts.filter(({ title }) => STANDS[member.title]?.includes(title))
+      : member.role === 'check' || !crew.members.some(other => other.role === 'check' && open(other)) ? parts : crew.members.filter(({ role }) => role === 'check')
+    if (on.length) member.after = on.map(({ id }) => id)
+    else delete member.after
+  }
+  return crew
+}
+
+function* sideBySide(graph: Graph): Generator<void> {
+  const crew = graph.crews[0]!
+  const who = (title: string) => byTitle(crew.members, title)
+  const done = (...titles: string[]) => titles.forEach(title => { const member = who(title); if (member) Object.assign(member, { state: 'done', by: undefined, doing: undefined }) })
+  const pass = (from: string, to: string, kind: 'flow' | 'back' = 'flow') => {
+    const a = who(from), b = who(to)
+    if (!a || !b) return
+    const now = Date.now(), edge = crew.edges.find(other => other.from === a.id && other.to === b.id && other.kind === kind)
+    Object.assign(b, { state: b.role === 'check' || b.role === 'reviewer' || b.looks ? 'checking' : 'working', by: HANDS[b.role].by, since: now, signalAt: now, task: b.task ?? `${crew.id}-${b.id}` })
+    if (edge) Object.assign(edge, { at: now, count: edge.count + 1 })
+    else crew.edges.push({ from: a.id, to: b.id, kind, count: 1, at: now })
+  }
+  const say = (state: NodeState, step: string) => { crew.state = state; Object.assign(crew.task!, { state: state === 'done' ? 'done' : 'running', step }); waits(crew) }
+  for (;;) {
+    yield; yield
+    done('Мастер скидок'); say('working', 'Работают двое: Мастер корзины, Художник')
+    yield
+    done('Мастер корзины'); pass('Мастер скидок', 'Мастер писем'); pass('Мастер корзины', 'Мастер писем'); say('working', 'Работают двое: Художник, Мастер писем')
+    yield
+    done('Художник'); say('working', 'Шаг 4 из 4, Мастер писем')
+    yield
+    done('Мастер писем'); pass('Художник', 'Проверка'); pass('Мастер писем', 'Проверка'); say('checking', 'Проверка')
+    yield
+    done('Проверка'); pass('Проверка', 'Тестировщик'); pass('Проверка', 'Проверяющий'); say('checking', 'Смотрят двое: Тестировщик, Проверяющий')
+    yield; yield
+    done('Тестировщик', 'Проверяющий'); pass('Тестировщик', 'Мастер писем', 'back'); say('working', 'Исправляет Мастер писем')
+    yield; yield
+    done('Мастер писем'); say('done', 'Готово')
+    yield; yield
+    for (const member of crew.members) if (member.state !== 'idle' && member.role !== 'lead') Object.assign(member, { state: 'next', by: undefined })
+    for (const title of ['Мастер скидок', 'Мастер корзины', 'Художник']) pass('Ведущий', title)
+    say('working', 'Работают трое: Мастер скидок, Мастер корзины, Художник')
+  }
+}
+
+/** The circles follow the roles that the owner makes and takes away. */
+function showRoles(crew: GraphCrew, made: Settings['made']): void {
+  crew.members = crew.members.filter(({ own }) => own === undefined || made.some(({ id }) => id === own))
+  for (const { id, title, duty, looks, after } of made) {
+    const known = crew.members.find(({ own }) => own === id)
+    if (known) { Object.assign(known, { title, duty, looks }); continue }
+    const member: GraphMember = { id: `role:${id}`, own: id, role: 'builder', title, duty, state: 'idle', ...(looks && { looks }) }
+    const place = crew.members.findIndex(({ role }) => role === (after ? 'reviewer' : 'check'))
+    crew.members.splice(place < 0 ? crew.members.findIndex(({ role }) => role === 'reviewer') : place, 0, member)
+    crew.edges.push({ from: 'lead', to: member.id, kind: 'flow', count: 0 })
+  }
+  crew.edges = crew.edges.filter(({ from, to }) => [from, to].every(end => crew.members.some(({ id }) => id === end)))
+}
+
+// Nine services, two of them out of order, and three agents with models of their own.
+function hands(at: number): Pick<Graph, 'resources' | 'spare'> {
+  const agent = (id: string, name: string, more: Partial<Resource> = {}): Resource => ({ id: `agent:${id}`, key: `agent:${id}`, name, kind: 'agent', state: 'ok', short: '', ...more })
+  const opus = agent('opus', 'Opus', { state: 'low', short: 'осталось 12%', detail: 'На неделю: осталось 12%, обновится в воскресенье' })
+  const codex = agent('codex', 'Codex')
+  const copilot = agent('copilot', 'Copilot', { state: 'down', short: 'нужен вход', detail: 'Нужен вход. Скажите своему агенту «войди в GitHub Copilot через opencode» и подтвердите в браузере' })
+  const services: [id: string, name: string, trouble: Partial<Resource>, models: [id: string, name: string, more?: Partial<Resource>][]][] = [
+    ['cloptima', 'Cloptima', {}, [['kimi-k3', 'Kimi K3'], ['glm-5.2', 'GLM 5.2']]],
+    ['subq', 'SubQ', {}, [['savant', 'Savant'], ['savant-mini', 'Savant Mini', { state: 'down', short: 'до 18:40', detail: 'Слишком много запросов подряд', until: at + 40 * MINUTE }]]],
+    ['shisa', 'Shisa', {}, [['shisa-v3', 'Shisa V3'], ['llama-5', 'Llama 5'], ['shisa-v3-mini', 'Shisa V3 Mini']]],
+    ['modular', 'Modular', {}, [['deepseek-v4', 'DeepSeek V4'], ['gemma-4', 'Gemma 4']]],
+    ['hoonify', 'Hoonify', { state: 'down', short: 'нет денег', detail: 'Кончились деньги на счёте' }, [['step-4', 'Step 4']]],
+    ['gpuai', 'GPU.ai', { state: 'down', short: 'нужен ключ', detail: 'Ключ не подошёл' }, [['qwen-4-coder', 'Qwen 4 Coder'], ['nemotron-5', 'Nemotron 5']]],
+    ['demo-east', 'Demo East', {}, [['qwen-4', 'Qwen 4']]],
+    ['demo-west', 'Demo West', {}, [['minimax-m3', 'MiniMax M3']]],
+    ['vldtech', 'VLDTech', {}, [['gpt-oss-240b', 'GPT OSS 240B']]],
+  ]
+  const models = services.flatMap(([id, service, trouble, models]) => models.map(([model, name, more]): Resource => {
+    const key = `model:${id}/${model}`
+    return { id: key, key, name, kind: 'model', service, state: 'ok', short: '', ...trouble, ...more }
+  }))
+  const chain = (...ids: string[]) => ids.map(id => `model:${id}`)
+  return {
+    resources: [
+      opus, codex, agent('opencode', 'opencode'), copilot,
+      ...services.map(([id, name, trouble]): Resource => ({ id: `provider:${id}`, key: `provider:${id}`, name, kind: 'provider', state: 'ok', short: '', ...trouble })),
+    ],
+    spare: { ais: [opus, copilot, codex, ...models], relays: [
+      ['agent:opus', 'agent:copilot', 'agent:codex', ...chain('cloptima/kimi-k3', 'subq/savant', 'shisa/shisa-v3', 'modular/deepseek-v4', 'cloptima/glm-5.2', 'gpuai/qwen-4-coder', 'hoonify/step-4', 'demo-east/qwen-4',
+        'demo-west/minimax-m3', 'shisa/llama-5', 'vldtech/gpt-oss-240b', 'modular/gemma-4', 'subq/savant-mini', 'gpuai/nemotron-5', 'shisa/shisa-v3-mini')],
+      ['agent:codex', 'agent:opus', ...chain('subq/savant', 'cloptima/kimi-k3', 'modular/deepseek-v4', 'demo-west/minimax-m3', 'vldtech/gpt-oss-240b', 'shisa/shisa-v3')],
+    ] },
+  }
+}
+
+// One invented day of the first crew: the plan appears, the work goes from hand to hand, one return.
+function* story(graph: Graph): Generator<void> {
+  const crew = graph.crews[0]
+  if (!crew) return
+  const team = crew.members
+  const pass = (from: number, to: number, kind: 'flow' | 'back' = 'flow') => {
+    const [a, b] = [crew.members[from]!, crew.members[to]!]
+    Object.assign(a, { state: 'done', by: undefined })
+    Object.assign(b, { by: HANDS[b.role].by, state: b.role === 'reviewer' || b.role === 'check' ? 'checking' : 'working', since: Date.now(), signalAt: Date.now(), doing: b.role === 'builder' ? 'Правит файлы' : 'Смотрит изменения', task: `${crew.id}-${to}` })
+    crew.state = b.state
+    const edge = crew.edges.find(other => other.from === a.id && other.to === b.id && other.kind === kind)
+    if (edge) Object.assign(edge, { at: Date.now(), count: edge.count + 1 })
+    else crew.edges.push({ from: a.id, to: b.id, kind, count: 1, at: Date.now() })
+  }
+  for (;;) {
+    crew.members = [team[0]!, { ...rest2(crew.id) }, team.at(-1)!]
+    crew.edges = [[0, 1], [1, 2]].map(([a, b]) => ({ from: crew.members[a!]!.id, to: crew.members[b!]!.id, kind: 'flow', count: 0 }))
+    crew.members.forEach((member, i) => Object.assign(member, { state: i ? 'next' : 'working', by: i ? undefined : HANDS.lead.by, doing: i ? undefined : 'Читает проект', since: Date.now(), signalAt: Date.now() }))
+    crew.state = 'working'
+    Object.assign(crew.task!, { state: 'running', startedAt: Date.now() })
+    yield; yield
+    crew.members = team
+    team.forEach((member, i) => Object.assign(member, { state: i ? 'next' : 'working', by: i ? undefined : HANDS.lead.by }))
+    crew.edges = team.slice(1).map((member, i) => ({ from: team[i]!.id, to: member.id, kind: 'flow', count: 0 }))
+    yield
+    for (let i = 1; i < team.length; i++) { pass(i - 1, i); yield }
+    pass(team.length - 1, 2, 'back')
+    yield
+    for (let i = 3; i < team.length; i++) { pass(i - 1, i); yield }
+    Object.assign(team.at(-1)!, { state: 'done', by: undefined })
+    crew.state = 'done'
+    crew.task!.state = 'done'
+    const link = graph.links[0]
+    if (link) link.at = Date.now()
+    yield; yield
+  }
+}
+const rest2 = (id: string): GraphMember => ({ id: `builder:${id}0`, role: 'builder', title: 'Исполнитель', duty: 'Делает работу по шагам', state: 'next' })
+
+// ---------- the live work, see docs/LIVE.md ----------
+
+const THOUGHTS: Record<RoleId, [kind: 'thinks' | 'says' | 'does', text: string][]> = {
+  lead: [['thinks', 'Проект небольшой, хватит трёх частей: правила, экран и письма'], ['does', 'читает README.md'], ['says', 'Сначала посмотрю, как устроен заказ, потом разделю работу']],
+  builder: [['thinks', 'Скидка должна считаться до доставки, меняю порядок расчёта'], ['does', 'правит cart.ts'], ['says', 'Проверяю, что без кода сумма осталась прежней'], ['thinks', 'Если код уже использован, покупателю нужно сказать об этом словами'], ['does', 'запускает проверку']],
+  reviewer: [['thinks', 'Сверяю готовую работу с просьбой, а не только с планом'], ['does', 'читает cart.ts'], ['says', 'Пробую ввести неверный код и смотрю, что увидит покупатель']],
+}
+const ASKED: [name: string, asked: string, doing: string, result: string][] = [
+  ['Поиск мест', 'Найди, где считается сумма корзины и где её показывают', 'читает total.ts', 'Сумма считается в total.ts, показывают её корзина и чек'],
+  ['Чтение тестов', 'Посмотри, что уже проверяют тесты корзины', 'читает cart.test.ts', 'Проверяют сумму и доставку, скидку никто не проверяет'],
+  ['Правила скидок', 'Выпиши все правила скидок из старых заказов', 'читает orders.ts', 'Правил три: процент, сумма и бесплатная доставка'],
+  ['Округление', 'Проверь, где копейки округляются дважды', 'читает money.ts', 'Дважды округляет только чек'],
+  ['Старые коды', 'Узнай, остались ли коды прошлого года', 'читает codes.json', 'Не вышло: файл пустой'],
+  ['Чек на телефоне', 'Посмотри, помещается ли скидка в чек на узком экране', 'читает receipt.css', 'Помещается, если имя кода короче 12 букв'],
+  ['Цены доставки', 'Собери цены доставки по городам', 'читает delivery.ts', 'Цены лежат в одном месте, городов девять'],
+  ['Разбор ошибок', 'Найди в журнале ошибки корзины за неделю', 'читает журнал', 'Ошибок две, обе про пустую корзину'],
+  ['Второе мнение', 'Прочитай правку свежим взглядом', 'читает изменения', 'Замечаний нет'],
+  ['Тексты', 'Предложи слова для неверного кода', 'продумывает порядок работы', 'Такого кода нет. Проверьте буквы и попробуйте ещё раз'],
+]
+// Two at work first: with a few helpers everything is calm, with ten there is every state.
+const HELPS: Helper['state'][] = ['working', 'working', 'done', 'waiting', 'failed', 'done', 'working', 'lost', 'working', 'waiting']
+
+function helpersOf(member: GraphMember, count: number, mute = false): Helper[] {
+  return ASKED.slice(0, count).map(([name, asked, doing, result], i): Helper => {
+    const state = mute ? 'working' : HELPS[i]!, since = member.since! + (i + 1) * 8000, over = ['done', 'failed', 'lost'].includes(state)
+    if (mute) return { id: `${member.task}-h${i}`, name, state, since, mute: true, spent: { tokens: 0, partial: true } }
+    return {
+      id: `${member.task}-h${i}`, ...(i === 6 && { parent: `${member.task}-h0` }), name, asked, state, since, spent: { tokens: 6000 + i * 2300, ...(!over && { about: true as const }) },
+      ...(over ? { ended: since + 45_000 } : { voice: { kind: state === 'waiting' ? 'waits' as const : 'does' as const, text: state === 'waiting' ? 'ждёт ответа модели' : doing, at: member.signalAt! } }),
+      ...(['done', 'failed'].includes(state) && { result }),
+    }
+  })
+}
+
+const isWorking = ({ state, role }: GraphMember) => role !== 'check' && (state === 'working' || state === 'checking')
+const PARTS = new Map<string, string>([
+  ...[['скидок', 'Скидки'], ['корзины', 'Корзина'], ['писем', 'Письма'], ['расписания', 'Перенос записи'], ['погоды', 'Дождь и ветер'], ['сопоставления', 'Пары платежей'], ['отчётов', 'Отчёты'], ['скорости', 'Скорость'], ['исправлений', 'Исправления'], ...MORE]
+    .map(([whose, what]): [string, string] => [`Мастер ${whose}`, what!]),
+  ['Верстальщик', 'Страница'], ['Художник', 'Значок промокода'], ['Монтажёр', 'Звук'], ['Специалист по разбору банковских выписок', 'Разбор выписок'], ['Исполнитель', 'Работа'],
+])
+const TOOK = [3, 11, 7, 9, 14, 6] // minutes
+
+function courseIn(crew: GraphCrew): Stop[] {
+  const { task, inbox, edges } = crew, over = task!.state === 'done'
+  // Whoever only waits to be called has no stop. All who look at the end share one.
+  const looking = crew.members.filter(({ own, looks, state }) => own !== undefined && looks && state !== 'idle')
+  const members = crew.members.filter(member => member.own === undefined || (!looking.includes(member) && member.state !== 'idle'))
+  const kinds = { lead: 'plan', builder: 'build', check: 'check', reviewer: 'review' } as const, titles = { lead: 'План', check: 'Проверка', reviewer: 'Просмотр' }
+  const stateOf = ({ state }: GraphMember) => over && state === 'idle' ? 'done' : state
+  // Until the lead is ready nobody knows how many parts there will be.
+  const planned = members[0]!.state === 'done' || over
+  const stops = members.slice(0, planned ? undefined : 1).map((member, i): Stop => ({
+    n: i + 1, id: member.task && member.role !== 'check' ? member.task : { lead: 'plan', builder: member.id, check: 'check', reviewer: 'review' }[member.role],
+    kind: kinds[member.role], title: member.role === 'builder' ? PARTS.get(member.title) ?? member.title : titles[member.role], state: stateOf(member),
+    // The check has no work of its own: it is seen at whoever has written the code.
+    member: member.role === 'check' ? members[i - 1]!.id : member.id, ...(member.role !== 'check' && { who: member.title }),
+    ...(member.model && member.state !== 'next' && member.state !== 'idle' && { ais: member.pick ? ['GLM 5.2', member.model] : [member.model] }),
+    ...(isWorking(member) || member.state === 'checking' ? { since: member.since } : {}), ...(stateOf(member) === 'done' && { ms: TOOK[i % TOOK.length]! * MINUTE }),
+    ...(member.until && { until: member.until }), ...(member.spent && { spent: member.spent }), ...(member.result && { line: member.result }),
+  }))
+  if (!planned) return stops
+  const parts = stops.filter(({ kind }) => kind === 'build')
+  if (edges.filter(({ from, to }) => from === 'lead' && members.some(({ id }) => id === to)).length > 1) {
+    for (const part of parts) part.after = parts.filter(({ who }) => STANDS[part.who!]?.includes(who!)).map(({ n }) => n)
+  }
+  // Its findings are dealt with inside the review: there are no more stops than before.
+  const backs = edges.filter(({ kind, from }) => kind === 'back' && from === 'reviewer').reduce((sum, { count }) => sum + count, 0)
+  const review = stops.find(({ kind }) => kind === 'review'), looks = looking.find(isWorking)
+  if (review && looks && review.state !== 'checking') Object.assign(review, { state: looks.state, member: looks.id, who: looks.title, since: looks.since, ms: undefined })
+  const mends = members.find(({ role, state }) => role === 'builder' && state === 'working')
+  if (review && backs) review.round = backs + 1
+  if (review?.state === 'done' && mends) {
+    Object.assign(stops.find(({ member, kind }) => member === mends.id && kind === 'build')!, { state: 'done', ms: 5 * MINUTE, since: undefined })
+    Object.assign(review, { state: 'working', fixing: true, member: mends.id, who: mends.title, since: mends.since, ms: undefined })
+  }
+  // A copy of its own is what makes a task wait for the word of the owner.
+  const waits = inbox.some(({ id }) => id === task!.id)
+  if (waits || crew.id === 'shop') stops.push({ n: stops.length + 1, id: 'accept', kind: 'accept', title: 'Приёмка', state: waits ? 'you' : over ? 'done' : 'next' })
+  return stops
+}
+
+const TOLD: Record<string, string> = { lead: 'План и правила', builder: 'Работа готова', check: 'Проверка прошла', reviewer: '2 замечания' }
+const WHOLE: Record<string, string> = {
+  lead: 'Скидка считается до доставки, сумма округляется до рубля. Правила лежат в discounts.ts', builder: 'Скидка видна в корзине и в чеке. Правила лежат в discounts.ts',
+  check: 'Прошли все 48 тестов', reviewer: 'Неверный код очищает поле без объяснения. Скидка не видна на узком экране',
+}
+
+/** Fills in what only the page is told. It all follows from the states of the circles, so it is called anew when they change. */
+export function enliven(graph: Graph, helpers = 2): Graph {
+  // What is already said and spent stays: numbers never go back.
+  for (const crew of graph.crews) {
+    if (!crew.task) continue
+    crew.members.forEach((member, i) => {
+      const works = isWorking(member), busy = works || member.state === 'waiting', began = busy || ['done', 'you', 'failed'].includes(member.state)
+      const mute = crew.id === 'api', same = member.helpers?.[0]?.id.startsWith(`${member.task}-`) || (works && member.voice)
+      const called = !works ? [] : same ? member.helpers ?? [] : helpersOf(member, mute ? 1 : crew.id === 'shop' ? helpers : 0, mute)
+      const [kind, text] = THOUGHTS[member.role as RoleId]?.[0] ?? []
+      Object.assign(member, {
+        voice: works ? member.voice ?? { kind, text, at: member.signalAt } : undefined, skills: crew.id === 'shop' && member.role === 'builder' ? ['Таблицы'] : undefined,
+        spent: began && member.role !== 'check' ? { tokens: member.spent?.tokens ?? 21_000 + (i * 37_000) % 160_000 + called.reduce((sum, { spent }) => sum + spent!.tokens, 0), ...(busy && { about: true }), ...(mute && { partial: true }) } : undefined,
+        helpers: called.length ? called : undefined, helped: called.length || undefined,
+      })
+    })
+    const stops = courseIn(crew), spent = crew.members.flatMap(({ spent }) => spent ?? [])
+    const at = stops.find(({ state }) => ['working', 'checking', 'waiting', 'you', 'failed'].includes(state))?.n
+    const now = stops.filter(({ state }) => ['working', 'checking', 'waiting', 'you', 'failed'].includes(state)).map(({ n }) => n)
+    crew.task.course = { stops, ...(at && { at }), ...(now.length > 1 && { now }), ...(stops.length === 1 && { open: true as const }) }
+    crew.task.spent = { tokens: spent.reduce((sum, { tokens }) => sum + tokens, 0), ...(spent.some(({ about }) => about) && { about: true }), ...(spent.some(({ partial }) => partial) && { partial: true }) }
+    for (const edge of crew.edges) {
+      const role = crew.members.find(({ id }) => id === edge.from)?.role ?? ''
+      if (edge.at === undefined) delete edge.last
+      else edge.last = edge.kind === 'back' && role === 'check' ? { at: edge.at, text: 'Проверка не прошла', whole: 'Не прошли 2 теста из 131' } : { at: edge.at, text: TOLD[role]!, whole: WHOLE[role] }
+    }
+  }
+  return graph
+}
+
+const QUEUED = ['Проверить оплату по частям', 'Собрать отзывы покупателей на одной странице'] as const
+
+const GROUPS: Record<BoardGroup, number> = { owner: 0, work: 1, queue: 2, done: 3 }
+
+/** The rows of "All tasks" for the invented world, as the real service builds them from its store. */
+export function demoBoard(graph: Graph): BoardRow[] {
+  const rows = new Map<string, BoardRow>()
+  const activeStates = ['working', 'checking', 'waiting', 'you']
+  for (const crew of graph.crews) {
+    const put = (row: BoardRow) => rows.set(row.id, row)
+    for (const item of crew.inbox) {
+      put({
+        id: item.id, title: item.title, crew: crew.id, crewName: crew.name,
+        who: '', doing: item.asks === 'start' ? 'Ждёт вашего слова' : item.asks === 'answer' ? 'Ждёт вашего ответа' : 'Готово',
+        step: '', tokens: '', fromOwner: item.asks === 'start' ? 'Решить, брать ли' : item.asks === 'answer' ? 'Ответить' : 'Принять',
+        group: 'owner', at: item.at,
+      })
+    }
+    const task = crew.task
+    if (task && !rows.has(task.id)) {
+      const member = crew.members.find(({ state }) => activeStates.includes(state))
+      const course = task.course, stops = course?.stops ?? []
+      const group: BoardGroup = task.state === 'running' || task.state === 'waiting' ? 'work' : task.state === 'queued' ? 'queue' : 'done'
+      const step = course?.open || !stops.length ? '' : task.state === 'done' ? `${stops.length} из ${stops.length}` : course?.at ? `${course.at} из ${stops.length}` : ''
+      put({
+        id: task.id, title: task.title, crew: crew.id, crewName: crew.name,
+        who: member ? [member.title, member.model].filter(Boolean).join(', ') : '',
+        doing: member?.doing ?? member?.result ?? task.note ?? task.step ?? '',
+        step, tokens: task.spent?.tokens ? tokensLine(task.spent) : '',
+        fromOwner: '', group, at: task.startedAt,
+      })
+    }
+    for (const item of crew.recent) {
+      if (rows.has(item.id)) continue
+      put({
+        id: item.id, title: item.title, crew: crew.id, crewName: crew.name, who: '', doing: item.note ?? '',
+        step: '', tokens: '', fromOwner: '', group: 'done', at: item.at,
+      })
+    }
+  }
+  const shop = graph.crews.find(({ id }) => id === 'shop')
+  if (shop?.queued) QUEUED.slice(0, Math.min(shop.queued, QUEUED.length)).forEach((title, i) => {
+    rows.set(title, {
+      id: title, title, crew: shop.id, crewName: shop.name, who: '', doing: 'в очереди', step: '', tokens: '', fromOwner: '',
+      group: 'queue', at: graph.at - (i + 1) * MINUTE,
+    })
+  })
+  return [...rows.values()].sort((a, b) => GROUPS[a.group] - GROUPS[b.group] || b.at - a.at).slice(0, 200)
+}
+
+/** The next words of everybody who works, as `event: live` brings them. */
+export function speak(graph: Graph, turn: number, at = Date.now()): LiveNode[] {
+  return graph.crews.flatMap(crew => crew.members.filter(member => isWorking(member) && member.voice).flatMap((member): LiveNode[] => {
+    const lines = THOUGHTS[member.role as RoleId], [kind, text] = lines[turn % lines.length]!
+    member.signalAt = at
+    member.voice = { kind, text, at }
+    member.spent = { ...member.spent!, tokens: member.spent!.tokens + 1000 }
+    const talking = member.helpers?.filter(({ state, mute }) => state === 'working' && !mute) ?? [], helper = talking[turn % (talking.length || 1)]
+    if (helper) Object.assign(helper, { voice: { kind: turn % 2 ? 'does' : 'thinks', text: turn % 2 ? 'читает проект' : 'Здесь сумма считается второй раз', at }, spent: { ...helper.spent!, tokens: helper.spent!.tokens + 300 } })
+    return [{ step: member.task!, voice: member.voice, spent: member.spent }, ...helper ? [{ step: member.task!, helper }] : []]
+  }))
+}
+
+const partyOf = ({ id, title }: GraphMember) => ({ id, name: title })
+const WHO_YOU = { name: 'Вы' }
+
+/** What has been said in the task of a crew, oldest first. */
+export function demoTalk(crew: GraphCrew): TalkRow[] {
+  const { task, members, edges } = crew
+  if (!task) return []
+  const rows: Omit<TalkRow, 'key'>[] = [{ at: task.startedAt, who: WHO_YOU, kind: 'owner', text: task.title }]
+  members.forEach((member, i) => {
+    const role = member.role
+    if (role === 'check' || ['idle', 'next'].includes(member.state)) return
+    const at = task.startedAt + (i * 4 + 1) * MINUTE, who = partyOf(member), step = member.task
+    for (const [j, [kind, text]] of THOUGHTS[role].slice(0, 3).entries()) rows.push({ at: at + j * 40_000, step, who, kind, text })
+    if (member.state === 'you' && member.doing) rows.push({ at: at + 3 * MINUTE, step, who, kind: 'says', text: member.doing })
+    for (const { id, name, asked, result, since, ended } of member.helpers ?? []) {
+      if (asked) rows.push({ at: since, step, who, to: { id: member.id, helper: id, name }, kind: 'asks', text: asked })
+      if (result) rows.push({ at: ended!, step, who: { id: member.id, helper: id, name }, to: who, kind: 'answers', text: result })
+    }
+  })
+  return rows.map((row, i): TalkRow => ({ key: `t${i + 1}`, ...row })).concat(edges.flatMap(edge => passRow(crew, edge) ?? [])).sort((a, b) => a.at - b.at)
+}
+
+function passRow({ members }: GraphCrew, { from, to, kind, last }: GraphCrew['edges'][number]): TalkRow | undefined {
+  const [a, b] = [from, to].map(id => members.find(member => member.id === id))
+  return a && b && last && { key: `p:${from}:${to}:${last.at}`, at: last.at, step: b.task, who: partyOf(a), to: partyOf(b), kind: kind === 'back' ? 'back' : 'pass', text: last.text, whole: last.whole }
+}
+
+// ---------- what crews say to each other ----------
+
+const WORDS: [from: string, to: string, kind: CrewNews['kind'], text: string, mark?: TalkRow['mark']][] = [
+  ['shop', 'bot', 'tells', 'Поле total в заказе теперь называется sum. Старое имя уберём сегодня, в чеке записи оно тоже встречается'],
+  ['bot', 'shop', 'asks', 'Промокод из бота считать до скидки на распродаже или после?'],
+  ['shop', 'bot', 'answers', 'После. Правило лежит в discount.ts'],
+  ['api', 'site', 'tells', 'Вход теперь отдаёт не id, а uuid. Страницам с профилем нужно новое поле'],
+  ['shop', 'bot', 'facts', 'Принята работа «Починить оплату с телефона». Изменились src/pay.ts, src/order.ts и ещё 3'],
+  ['site', 'api', 'asks', 'Можно ли получать работы портфолио одним запросом?', 'waits'],
+  ['bot', 'shop', 'tells', 'Время в уведомлениях перевели на пояс клиента', 'held'],
+]
+const AS = { tells: 'pass', asks: 'asks', answers: 'answers', facts: 'pass' } as const
+const shorter = (text: string, limit: number) => text.length > limit ? `${text.slice(0, limit - 1)}…` : text
+
+const TWIN_A = 'Склад', TWIN_B = 'Доставка'
+const TWIN_WORDS: [from: string, to: string, text: string][] = [
+  ['twin-b1', 'twin-a1', 'Счёт из склада отправлен, ждём оплату'],
+  ['twin-b2', 'twin-a1', 'Оплата из доставки прошла, подтвердите'],
+  ['twin-a1', 'twin-b1', 'Прайс на складе готов, цены пересчитаны'],
+  ['twin-a1', 'twin-b2', 'Перевожу товары по новому прайсу'],
+]
+
+/** One crew with two linked crews of the same name: a word between them must open the pair of their own ids. */
+export function twins(graph: Graph): void {
+  const at = Date.now()
+  const pairs: [id: string, name: string, title: string][] = [
+    ['twin-a1', TWIN_A, 'Пересчитать цены на складе'],
+    ['twin-b1', TWIN_B, 'Отправить счёт'],
+    ['twin-b2', TWIN_B, 'Принять оплату'],
+  ]
+  for (const [id, name, title] of pairs) {
+    const made = crewNow(id, name)
+    made.task = job(title, 'running', 'Работает')
+    graph.crews.push(made)
+  }
+  for (const [a, b] of [['twin-a1', 'twin-b1'], ['twin-a1', 'twin-b2']] as const) {
+    graph.links.push({ id: `t-${a}-${b}`, from: a, to: b, at: at - 30 * MINUTE }, { id: `t-${b}-${a}`, from: b, to: a, at: at - 30 * MINUTE })
+  }
+}
+
+/** `next`: somebody says one thing more, and it lies on the link at once. `between`: what the panel of a link shows, oldest first. */
+export function demoWords(graph: Graph): { next(at?: number): { crews: string[], row: TalkRow } | undefined, between(link: string): TalkRow[] } {
+  const said: { from: string, to: string, row: TalkRow }[] = []
+  const twin = graph.crews.some(({ id }) => id === 'twin-a1')
+  const next = (at = Date.now()) => {
+    const all = (twin
+      ? TWIN_WORDS.map(([from, to, text]): typeof WORDS[number] => [from, to, 'tells', text])
+      : WORDS).filter(([from, to]) => graph.links.some(link => link.from === from && link.to === to && !link.quiet))
+    if (!all.length) return undefined
+    const id = said.length + 1, [from, to, kind, whole, mark] = all[said.length % all.length]!, name = (id: string): Party => ({ id, name: graph.crews.find(crew => crew.id === id)?.name ?? id })
+    const text = shorter(whole, 160), row: TalkRow = { key: `n${id}`, at, who: name(from), to: name(to), kind: AS[kind], text, ...(text !== whole && { whole }), ...(mark && { mark }) }
+    said.push({ from, to, row })
+    graph.links.find(link => link.from === from && link.to === to)!.last = { id, at, kind, text: shorter(whole, 28), whole }
+    return { crews: [from, to], row }
+  }
+  return {
+    next,
+    between(id) {
+      const link = graph.links.find(link => link.id === id)
+      return said.filter(({ from, to }) => link && [link.from, link.to].includes(from) && [link.from, link.to].includes(to)).map(({ row }) => row)
+    },
+  }
+}
+
+/** The skills of an invented owner. */
+export function demoSkills(): (method: string, kind: string, id: string, body: { role?: string, skills?: string[], mark?: SkillMark | null }) => object {
+  const all: Omit<CrewSkills['items'][number], 'on' | 'roles' | 'why'>[] = [
+    { id: 'tables', name: 'Таблицы', about: 'Собирает и проверяет таблицы Excel', tokens: 1800, mark: 'plain' },
+    { id: 'voice', name: 'Голос магазина', about: 'Как писать покупателям: коротко, на «вы», без восклицаний', tokens: 900 },
+    { id: 'pages', name: 'Красивые страницы', about: 'Правила отступов, цветов и шрифтов', tokens: 6200 },
+    { id: 'release', name: 'Выкладка на работе', about: 'Как выкладывать сервисы компании', tokens: 2400, mark: 'work' },
+    { id: 'baton', name: 'baton', about: 'Управляет командами агентов', tokens: 5400, mark: 'own' },
+    { id: 'cart-rules', name: 'Правила корзины', about: 'Лежит в самом проекте', tokens: 700, project: true },
+  ]
+  const given = new Map<string, string[]>() // "crew" or "crew/role"
+  const why = ({ mark }: typeof all[number]) => mark === 'work' ? 'Рабочее: в личный проект не даём' : mark === 'own' ? 'Личное: только для вас' : undefined
+  const has = (key: string, id: string) => (given.get(key) ?? (key === 'shop' ? ['tables'] : [])).includes(id)
+  const view = (crew: string): CrewSkills => ({ unread: [], items: all.map(item => ({
+    ...item, on: item.project ?? has(crew, item.id), roles: [...given.keys()].filter(key => key.startsWith(`${crew}/`) && has(key, item.id)).map(key => key.slice(crew.length + 1)), ...(why(item) && { why: why(item) }),
+  })) })
+  return (method, kind, id, { role, skills = [], mark }) => {
+    if (method === 'GET') return view(id)
+    const known = (id: string) => { const item = all.find(item => item.id === id); if (!item) throw new Error(`Нет умения ${id}`); return item }
+    if (kind === 'skills') {
+      const item = known(id)
+      if (id === 'baton') throw new Error('Это умение всегда только для вас')
+      if (mark) item.mark = mark
+      else delete item.mark
+      return { ok: true }
+    }
+    const closed = skills.map(known).find(item => why(item) ?? (!item.mark && !item.project))
+    if (closed) throw new Error(`${closed.name}: ${why(closed) ?? 'сначала отметьте, обычное оно или рабочее'}`)
+    given.set(role ? `${id}/${role}` : id, skills)
+    return view(id)
+  }
+}
+
+/** What the crews know: rules, materials and past tasks. The shop has all of it, the others have nothing yet. */
+export function demoKnows(graph: Graph) {
+  // A missing file and a file outside the project, as the real service finds them on disk.
+  const missing = (where: string) => where.trim() === '~/shop/src/cart/old-total.ts'
+  const forbidden = (where: string) => where.trim().startsWith('/Users/admin/') ? 'Файл лежит вне папки проекта' : undefined
+  const fixed = (item: { name: string, where: string, when?: string }): KnowledgeItem => ({
+    name: item.name, where: item.where, ...(item.when && { when: item.when }),
+    ...(missing(item.where) && { missing: true as const }), ...(forbidden(item.where) && { forbidden: forbidden(item.where) }),
+  })
+  const state = new Map<string, KnowsAnswer>()
+  if (graph.crews.some(({ id }) => id === 'shop')) state.set('shop', {
+    rules: ['Папку legacy не трогать', 'Цены показывать в рублях без копеек'],
+    knowledge: [
+      { name: 'Правила корзины', where: '~/shop/src/cart/discount.ts', when: 'Перед правкой скидок' },
+      { name: 'Описание заказа', where: '/Users/me/shop/docs/order.md', when: 'Когда меняешь состав заказа' },
+      { name: 'Документация магазина', where: '~/shop/docs/' },
+      { name: 'Старый расчёт суммы', where: '~/shop/src/cart/old-total.ts' },
+      { name: 'Заметки отдела продаж', where: '/Users/admin/notes/sales.md' },
+      { name: 'Сайт магазина', where: 'https://shop.example.com', when: 'Когда нужны тексты и цены' },
+    ],
+    deeds: [
+      { id: 'r1', title: 'Починить оплату с телефона', outcome: 'принято, вчера', at: graph.at - 180 * MINUTE },
+      { id: 'r2', title: 'Обновить фото товаров', outcome: 'отклонено, 20 декабря', at: graph.at - 1600 * MINUTE },
+      { id: 'r3', title: 'Добавить скидку в письмо о заказе', outcome: 'остановлено, 3 дня назад', at: graph.at - 4300 * MINUTE },
+    ],
+  })
+  const copy = (answer: KnowsAnswer): KnowsAnswer => JSON.parse(JSON.stringify(answer))
+  const of = (crew: string): KnowsAnswer => state.get(crew) ?? { rules: [], knowledge: [], deeds: [] }
+  const view = (crew: string): KnowsAnswer => {
+    const answer = copy(of(crew))
+    return { ...answer, knowledge: answer.knowledge.map(fixed), deeds: answer.deeds.map(deed => ({ ...deed, ...(deed.hidden && { hidden: true }) })) }
+  }
+  return {
+    read: (crew: string): KnowsAnswer => view(crew),
+    change(crew: string, body: { rules?: unknown, knowledge?: unknown }): KnowsAnswer {
+      const answer = of(crew)
+      if ('rules' in body) {
+        const rules = body.rules === null ? [] : body.rules
+        if (!Array.isArray(rules) || rules.some(rule => typeof rule !== 'string')) throw new Error('Правила должны быть списком строк')
+        if (rules.length > 20) throw new Error('Правил у команды может быть не больше 20')
+        const trimmed = (rules as string[]).map(rule => rule.trim())
+        for (const rule of trimmed) {
+          if (!rule) throw new Error('Правило не может быть пустым')
+          if (rule.length > 300) throw new Error('Правило длиннее 300 знаков')
+        }
+        answer.rules = trimmed
+      }
+      if ('knowledge' in body) {
+        const list = body.knowledge === null ? [] : body.knowledge
+        if (!Array.isArray(list)) throw new Error('Материалы должны быть списком')
+        if (list.length > 20) throw new Error('Материалов у команды может быть не больше 20')
+        const items: { name: string, where: string, when?: string }[] = []
+        for (const item of list) {
+          if (!item || typeof item.name !== 'string' || !item.name.trim()) throw new Error('У материала должно быть название')
+          if (typeof item.where !== 'string' || !item.where.trim()) throw new Error('Где лежит: нужен путь от корня, ~/… или ссылка http/https')
+          const [name, where] = [item.name.trim(), item.where.trim()]
+          if (!/^(https?:\/\/\S+|\/|~\/)/.test(where)) throw new Error('Где лежит: нужен путь от корня, ~/… или ссылка http/https')
+          const when = typeof item.when === 'string' ? item.when.trim() : ''
+          items.push({ name, where, ...(when && { when }) })
+        }
+        answer.knowledge = items.map(fixed)
+      }
+      state.set(crew, answer)
+      return view(crew)
+    },
+    forget(task: string, body: { on?: unknown }): { ok: true } {
+      for (const answer of state.values()) {
+        const deed = answer.deeds.find(({ id }) => id === task)
+        if (!deed) continue
+        if (body.on) deed.hidden = true
+        else delete deed.hidden
+        return { ok: true }
+      }
+      throw new Error('Прошлая задача не найдена')
+    },
+  }
+}
+
+/** Settings that live as long as the page does. Without `change` they are only read; `adds`: it is a new role, and its key is in the answer. */
+export function demoSettings(graph: Graph): (crew?: string, change?: object, adds?: true) => Settings & { role?: string } {
+  const config: Config = {
+    port: 4141, defaultChain: 'best', defaultTeam: 'default', maxParallel: 3, maxLegs: 40, idleMinutes: 15, keepDays: 30,
+    providers: { cloptima: { type: 'openai', name: 'Cloptima', baseUrl: 'http://127.0.0.1:9/v1', models: Object.fromEntries(['glm-5.2', 'kimi-k3', 'flash', 'nova'].map(id => [id, { id }])) } }, chains: { best: ['cloptima/glm-5.2'] }, projects: {}, sources: {}, groups: {}, exclude: ['agent:sonnet'], teams: { default: ['opus', 'codex', 'kimi'] },
+    agents: {
+      opus: { type: 'claude', name: 'Opus', model: 'opus' }, codex: { type: 'codex', name: 'Codex', model: 'gpt-6-sol' }, kimi: { type: 'opencode', name: 'Kimi', model: 'cloptima/kimi-k3' },
+      sonnet: { type: 'claude', name: 'Sonnet', model: 'sonnet' }, qwen: { type: 'opencode', name: 'Qwen', model: 'baton/best' },
+    },
+    roles: { reviewer: { agents: ['codex', 'opus'] } }, limits: { fixes: 3, choice: 'wise' },
+    crews: Object.fromEntries(graph.crews.map(({ id, name, duty, members }) => {
+      const roles = Object.fromEntries(members.flatMap(({ own, title, duty, looks }) => own === undefined ? [] : [[own, { title, duty, ...(looks && { looks }), ...(own === 'tester' && { after: true as const }) }]]))
+      return [id, { name, duty, project: join(import.meta.dirname, '..'), check: 'npm test', ...(Object.keys(roles).length && { roles }) }]
+    })),
+  }
+  const shown = (id: string) => {
+    const settings = settingsOf(config, id), crew = graph.crews.find(crew => crew.id === id)
+    if (crew) showRoles(crew, settings.made)
+    return settings
+  }
+  return (crew, change, adds) => {
+    if (adds) return { role: addRole(config, config, crew!, change!), ...shown(crew!) }
+    if (change) crew === undefined ? setCommon(config, config, change) : setCrew(config, config, crew, change, change)
+    return change && crew !== undefined ? shown(crew) : settingsOf(config, crew)
+  }
+}
+
+/** Who would work now. The marks are invented. */
+export function demoAis({ own, common, usual, roles }: Settings): Ais {
+  const { choice, freeFirst, money } = { ...usual, ...common, ...own }
+  const offers: Ais['offers'] = [
+    { ai: 'codex', name: 'Codex', code: 78, general: 71, plan: true, context: 272_000, now: '' },
+    { ai: 'opus', name: 'Opus', code: 77, general: 70, plan: true, context: 1_000_000, images: true, now: 'через 2 ч' },
+    { ai: 'cloptima/glm-5.2', name: 'GLM 5.2 (Cloptima)', code: 66, general: 58, usd: 0.31, context: 200_000, now: '' },
+    { ai: 'cloptima/kimi-k3', name: 'Kimi K3 (Cloptima)', code: 61, general: 57, usd: 0.44, about: true, context: 256_000, images: true, now: '' },
+    { ai: 'cloptima/flash', name: 'Flash (Cloptima)', code: 48, general: 44, usd: 0.03, context: 1_000_000, now: '' },
+    { ai: 'cloptima/nova', name: 'Nova (Cloptima)', usd: 0.2, context: 128_000, now: '' },
+    { ai: 'open/pebble', name: 'Pebble (Open)', code: 40, usd: 0, context: 256_000, now: '' },
+    { ai: 'open/brook', name: 'Brook (Open)', usd: 0, trains: true, context: 1_000_000, now: '' },
+  ]
+  const line = (role: RoleId, ai: string, why: string, level?: 'easy' | 'normal' | 'hard'): Ais['who'][number] => {
+    const pinned = roles[role].own.agents ?? roles[role].common.agents
+    const id = pinned?.[0] ?? (choice === 'off' ? 'opus' : ai), { name, code, usd, about, plan } = offers.find(offer => offer.ai === id) ?? { name: id }
+    return { role, level, ai: id, name, code, usd, about, plan, why: pinned ? 'Стоит в очереди, которая задана для этой роли' : choice === 'off' ? 'Первый свободный в общей очереди' : why }
+  }
+  const free = 'Сначала бесплатные: выбран по оценке за код'
+  return {
+    choice, money, ...(freeFirst && { freeFirst }), ratedAt: Date.now(), source: 'Artificial Analysis, через OpenRouter', offers,
+    looks: { lead: LOOKER, builder: LOOKER, reviewer: LOOKER },
+    who: [
+      line('lead', 'codex', 'От плана зависит всё остальное, поэтому из сильных'),
+      freeFirst ? line('builder', 'open/pebble', free, 'easy') : line('builder', choice === 'best' ? 'cloptima/glm-5.2' : 'cloptima/flash', 'Часть простая: самый дешёвый из тех, кто справится', 'easy'),
+      freeFirst ? line('builder', 'open/pebble', free, 'normal') : line('builder', choice === 'best' ? 'codex' : 'cloptima/glm-5.2', 'Часть обычная: недорогой и достаточно сильный', 'normal'),
+      line('builder', 'codex', 'Часть сложная: из самых сильных', 'hard'),
+      line('reviewer', 'codex', 'Смотрит свежим взглядом: код писал другой ИИ'),
+    ],
+  }
+}
+export const PLANS: PlanModels[] = [
+  { agent: 'opus', name: 'Opus', own: 'opus', on: [], models: [{ id: 'claude-sonnet-5', code: 71 }, { id: 'claude-haiku-5', code: 55 }] },
+  { agent: 'codex', name: 'Codex', own: 'gpt-6-sol', on: ['gpt-6-luna'], models: [{ id: 'gpt-6-luna', code: 69 }] },
+]
+
+const LOOKER = { name: 'Flash (Cloptima)', usd: 0.006, why: 'Только смотрит, поэтому недорогой' }
+
+/** Where the tasks of the first crews come from. Nothing is really done: only what the page asks for and what it gets. */
+export function demoSources(graph: Graph, jira = false): (method: string, id?: string, action?: string, body?: any) => object {
+  const at = Date.now(), ago = (minutes: number) => at - minutes * MINUTE
+  const known = new Map<string, { config: SourceConfig, log: SourceCheck[], today: number, note?: string }>()
+  const put = (id: string, config: Omit<SourceConfig, 'type'> & { type?: SourceConfig['type'] }, log: SourceCheck[] = [], more = {}) => {
+    if (graph.crews.some(crew => crew.id === config.crew)) known.set(id, { config: { type: 'schedule', ...config }, log, today: log.filter(({ task }) => task).length, ...more })
+  }
+  put('deps', { name: 'Зависимости', crew: 'shop', when: { at: ['09:00'], days: [1, 2, 3, 4, 5] }, task: 'Проверь, не устарели ли зависимости' }, [
+    { at: ago(60), found: 1, task: { id: 'r1', title: 'Проверь, не устарели ли зависимости' } }, { at: ago(1500), found: 1, why: 'прошлая ждёт вас', times: 3 }, { at: ago(2900), found: 1, why: 'берегу лимит подписки' },
+  ])
+  put('links', { name: 'Битые ссылки', crew: 'shop', enabled: false, when: { every: 180, from: '09:00', to: '18:00' }, task: 'Найди ссылки, которые никуда не ведут' })
+  put('reviews', { name: 'Отзывы', crew: 'site', when: { every: 20 }, task: 'Перенеси новые отзывы на страницу', perDay: 5 }, [{ at: ago(8), found: 0, why: 'Папка не в git. Попросите агента завести git' }], { note: 'Папка не в git. Попросите агента завести git' })
+  put('backup', { name: 'Порядок в заметках', crew: 'crm', when: { at: ['21:30'] }, task: 'Разбери заметки' }, [{ at: ago(700), found: 1, task: { id: 'job-Выгрузка клиентов в таблицу', title: 'Выгрузка клиентов в таблицу' } }], { holds: true })
+  if (jira) put('jira', { type: 'jira', name: 'Jira магазина', crew: 'shop', when: { every: 20, from: '09:00', to: '19:00', days: [1, 2, 3, 4, 5] }, tracker: 'jira', assignee: 'i.petrov', project: 'DEMO', label: 'baton' }, [
+    { at: ago(6), found: 2, why: 'прошлая ждёт вас', times: 2 }, { at: ago(46), found: 2, task: { id: 't12', title: 'DEMO-12' } }, { at: ago(66), found: 0, why: 'нового нет', times: 9 },
+  ], { holds: true })
+  if (jira) put('mail', { type: 'watch', name: 'Почта поддержки', crew: 'shop', who: 'reviewer', start: 'now', when: { every: 60, from: '09:00', to: '19:00' }, task: 'Смотри почту поддержки: нужны письма, где у покупателя что-то сломалось' }, [
+    { at: ago(16), found: 0, why: 'нового нет', times: 4, cost: { usd: 0.02 } }, { at: ago(310), found: 1, task: { id: 'r1', title: 'Находка 3' }, cost: { usd: 0.006 } },
+  ])
+  const seeks = ({ type, task, assignee, project, label }: SourceConfig) => type !== 'jira' ? task! : `Открытые задачи ${assignee ? `на @${assignee}` : 'на мне'}, проект ${project}${label ? `, с меткой ${label}` : ''}`
+  const brief = (id: string): GraphSource => {
+    const { config, log, today, note, ...rest } = known.get(id)!, { type, name, crew, enabled, when, perDay = 3 } = config, on = enabled !== false, next = on ? nextAt(when, Date.now()) : undefined
+    const words = !on ? 'на паузе' : note ? 'не получилось' : 'holds' in rest ? 'прошлая ждёт вас' : next === undefined ? 'только кнопкой' : `${new Date(next).toDateString() === new Date().toDateString() ? '' : 'завтра '}в ${new Date(next).toTimeString().slice(0, 5)}`
+    return { id, crew, type, who: config.who ?? 'lead', name, seeks: seeks(config), how: whenWords(when), state: !on ? 'off' : note ? 'error' : 'on', words, today, perDay, ...(log.length && { lastAt: log[0]!.at, ...(!note && { found: log[0]!.found }) }), ...(next !== undefined && { nextAt: next }), ...(on && note && { note }) }
+  }
+  const view = (id: string): SourceView => {
+    const { config, log, ...rest } = known.get(id)!
+    if (config.type === 'jira') {
+      const held = graph.crews.some(({ inbox }) => inbox.some(({ id }) => id === 't12'))
+      return { ...brief(id), config, log, range: SOURCE_RANGE, money: 2, after: config.after ?? 'branch', ...(held && { holds: { id: 't12', title: 'DEMO-12', why: 'Прошлая ждёт вас', asks: 'start' as const } }) }
+    }
+    return { ...brief(id), config, log, range: SOURCE_RANGE, money: 2, after: config.after ?? 'folder', ...(config.type === 'watch' && { looks: { perDay: timesADay(config.when, Date.now()), by: LOOKER } }), ...('holds' in rest && { holds: { id: 'job-Выгрузка клиентов в таблицу', title: 'Выгрузка клиентов в таблицу', why: 'Прошлая ждёт вас', accept: true as const } }) }
+  }
+  const draw = () => { graph.sources = [...known.keys()].map(brief) }
+  draw()
+  return (method, id = '', action, body = {}) => {
+    if (method === 'DELETE') return known.delete(id), draw(), {}
+    if (method === 'POST' && !action) {
+      const project = body.project?.toUpperCase()
+      put(id = `s${known.size}`, { ...body, ...(project && { project }), name: body.name ?? (body.type === 'jira' ? ['Jira', body.assignee && `@${body.assignee}`, project].filter(Boolean).join(' ') : body.task.slice(0, 40)) })
+      return draw(), { source: view(id), message: 'Дело поручено' }
+    }
+    const item = known.get(id)!
+    if (method === 'PATCH') {
+      item.config = JSON.parse(JSON.stringify({ ...item.config, ...body }))
+    }
+    if (action === 'check' && body.ticket) return { source: view(id), message: `Нашёл ${body.ticket}`, check: { at: Date.now(), found: 1, task: { id: 't12', title: body.ticket, asks: 'start' } } }
+    if (action === 'check') {
+      item.log.unshift({ at: Date.now(), found: 1, why: 'команда занята' })
+      return draw(), { source: view(id), message: 'Команда занята' }
+    }
+    return draw(), { source: view(id) }
+  }
+}
+
+/** A ticket that nobody has taken yet. It is put into the graph; the answer is what the page asks for to show it. */
+export function demoTicket(graph: Graph, ticket: Partial<TicketText> = {}): Pick<Task, 'id' | 'asks' | 'ticket' | 'source' | 'createdAt' | 'note'> {
+  const at = Date.now() - 46 * MINUTE, crew = graph.crews[0]!
+  const text = 'Покупатели просят повторить прошлый заказ одной кнопкой: сейчас нужно снова искать каждую кружку.\n\nКнопка нужна в списке заказов. Если товара больше нет, о нём надо сказать, а остальное положить в корзину.\n\nПоследние комментарии:\n\n- Старые заказы, где цена была другой, повторяем по новой цене.\n\nВложений: 1'
+  const full: TicketText = { key: 'DEMO-12', url: 'https://jira.example.com/browse/DEMO-12', title: 'Кнопка «Повторить заказ»', text, version: '1', ...ticket }
+  const title = `${full.key} ${full.title}`
+  crew.inbox.unshift({ id: 't12', title, state: 'stopped', at, asks: 'start', key: full.key })
+  graph.attention.unshift({ text: `Взять в работу: ${full.key}`, action: 'take', crew: crew.id, task: 't12' })
+  return { id: 't12', asks: 'start', ticket: full, source: 'jira', createdAt: at, note: 'ждёт, когда вы разрешите начать' }
+}
+
+/** Nothing is connected at first, but opencode knows an address. */
+export function demoTrackers(connected = false): (method: string, id?: string, action?: string) => object {
+  const host = 'jira.example.com'
+  const views = (): TrackerViews => ({ trackers: connected ? [{ id: 'jira', name: host, host, company: true }] : [], found: connected ? [] : [{ name: 'jira', host }] })
+  return (method, id, action) => {
+    if (action === 'projects') return { projects: [{ key: 'BOT', name: 'Бот записи' }, { key: 'DEMO', name: 'Магазин кружек' }] }
+    if (method === 'POST') return connected = true, { id: 'jira', message: `Jira ${host} подключена. baton будет только читать`, ...views() }
+    if (method === 'DELETE') connected = false
+    return views()
+  }
+}
+
+/** Where the owner has put the circles, as src/store.ts keeps it. */
+export function demoPlaces(graph: Graph, method: string, crew: string, { placed = {}, stood = {} }: Partial<Record<'placed' | 'stood', Record<string, [number, number]>>> = {}): object {
+  const old = Object.entries(graph.places ?? {}), mine = (id: string) => !crew || id === crew || id.startsWith(`${crew}/`)
+  graph.places = method === 'DELETE' ? Object.fromEntries(old.filter(([id]) => !mine(id)))
+    : { ...stood, ...Object.fromEntries(old.filter(([, [, , hand]]) => hand)), ...Object.fromEntries(Object.entries(placed).map(([id, [x, y]]) => [id, [x, y, 1 as const]])) }
+  return { ok: true }
+}
+
+/** Folders, new crews, tasks and outlines: what the page may ask for besides the settings. Undefined: it is not about them. */
+export function demoDesk(graph: Graph, words = demoWords(graph)) {
+  const at = Date.now(), home = '/Users/me'
+  const folders: [name: string, where: string, minutes: number, more?: Partial<Place>][] = [
+    ['shop-mobile', '~/Desktop', 12, { checks: ['npm test', 'npm run lint'] }], ['loyalty', '~/work', 95, { closed: 'Проект «loyalty» закрыт: похоже на рабочий репозиторий (git.company.ru). На графе отметьте, каким сервисам можно отдавать его код' }],
+    ['calendar-widget', '~/Desktop', 60 * 26, { checks: ['make test'] }], ['landing-2026', '~/Desktop/clients', 60 * 50], ['dotviewer', '~/Projects', 60 * 24 * 9, { checks: ['cargo test'] }],
+    ['telegram-export', '~/Projects', 60 * 24 * 16], ['notes', '~/Documents', 60 * 24 * 40, { git: false, inside: ['loyalty'] }],
+  ]
+  const placeOf = ([name, where, , more]: typeof folders[number]): Place => ({ path: `${home}${where.slice(1)}/${name}`, name, where, git: true, checks: [], crews: [], ...more })
+  const tasks = new Map<string, Task>()
+  let clone: Clone | undefined, last = 0
+  const id = (word: string) => `${word}${++last}`
+  const kept = (crew: GraphCrew): Task[] => [...tasks.values()].filter(task => task.crew === crew.id).concat([...crew.task ? [{ ...crew.task, at: crew.task.startedAt }] : [], ...crew.inbox, ...crew.recent].map(({ id, title, state, note, at }) => {
+    const asks = crew.inbox.find(item => item.id === id)?.asks
+    return { id, title, state, note, ...(asks && { asks }), prompt: `${title}.\nПосмотри, как это сделано в соседних местах, и сделай так же.`, crew: crew.id, team: 'default', dir: '', project: '', createdAt: at - 22 * MINUTE, updatedAt: at }
+  }))
+  for (const title of QUEUED) tasks.set(title, { id: title, title, prompt: title, crew: 'shop', state: 'queued', team: 'default', dir: '', project: '', createdAt: at, updatedAt: at })
+  const find = (id: string) => graph.crews.flatMap(kept).find(task => task.id === id)
+  const said = new Map<string, string[]>()
+  const crewOfTask = (taskId: string): GraphCrew | undefined => graph.crews.find(crew =>
+    crew.task?.id === taskId || crew.inbox.some(item => item.id === taskId) || crew.recent.some(item => item.id === taskId)
+    || crew.members.some(member => member.task === taskId) || kept(crew).some(task => task.id === taskId))
+  const heard = (crew: GraphCrew, text: string, taskId: string, also: (string | undefined)[] = []): void => {
+    graph.attention = graph.attention.filter(item => item.task !== taskId && !also.includes(item.task))
+    if (crew.task) Object.assign(crew.task, { state: 'running', note: text })
+    crew.state = 'working'
+    enliven(graph)
+  }
+  const wake = (crew: GraphCrew, text: string, taskId: string): void => {
+    const at = Date.now(), woken = crew.members.filter(member => member.state === 'you')
+    for (const member of woken) {
+      const hand = HANDS[member.role] ?? HANDS.builder
+      Object.assign(member, { state: 'working', by: hand.by, since: at, signalAt: at, doing: undefined })
+    }
+    heard(crew, text, taskId, woken.map(({ task }) => task))
+  }
+  const sayToTask = (taskId: string, text: string): object => {
+    const crew = crewOfTask(taskId)
+    if (!crew) throw new Error(`Нет задачи ${taskId}`)
+    if (typeof text !== 'string' || !text.trim()) throw new Error('text: пустое сообщение')
+    const all = said.get(crew.id) ?? []
+    all.push(text)
+    said.set(crew.id, all)
+    const item = crew.inbox.find(one => one.id === taskId), place = whereWords(crew)
+    // A work waiting for acceptance stays the same work in the same copy.
+    if (item ? item.asks === undefined : place.action === 'say' && place.text === SAY_TEXTS.accepting) {
+      return { ok: true, task: find(taskId) ?? crew.task }
+    }
+    if (item?.asks === 'answer' || place.action === 'say' && place.text === SAY_TEXTS.asking) {
+      crew.inbox = crew.inbox.filter(one => one.id !== taskId)
+      wake(crew, text, taskId)
+      return { ok: true, task: find(taskId) ?? crew.task }
+    }
+    if (place.action === 'say' && place.text === SAY_TEXTS.checking) {
+      const at = Date.now(), builder = crew.members.find(member => member.role === 'builder' && member.state === 'working') ?? crew.members.find(member => member.role === 'builder')
+      for (const member of crew.members) if ((member.role === 'check' || member.role === 'reviewer' || member.looks) && ['checking', 'working'].includes(member.state)) {
+        Object.assign(member, { state: 'done', doing: undefined, by: undefined })
+      }
+      if (builder) {
+        const hand = HANDS.builder
+        Object.assign(builder, { state: 'working', by: hand.by, since: at, signalAt: at, doing: 'Исправляет по вашим словам' })
+      }
+      heard(crew, text, taskId)
+      return { ok: true, task: find(taskId) ?? crew.task }
+    }
+    wake(crew, text, taskId)
+    return { ok: true, task: find(taskId) ?? crew.task }
+  }
+
+  return (method: string, path: string, query: URLSearchParams, body: any = {}): object | undefined => {
+    const [, , kind, key = '', action] = path.split('/').map(decodeURIComponent)
+    const crew = graph.crews.find(({ id }) => id === (kind === 'crews' ? key : body.crew ?? query.get('crew')))
+    switch (`${method} ${kind}${key && '/:id'}${action ? `/${action}` : ''}`) {
+      case 'GET projects': return {
+        items: folders.map(folder => ({ ...placeOf(folder), at: at - folder[2] * MINUTE })).map(({ path, name, where, at }) => ({ path, name, where, at })),
+        places: [['Desktop', '~/Desktop'], ['Projects', '~/Projects']].map(([folder, name]) => ({ path: `${home}/${folder}`, name })),
+      } satisfies FoundProjects
+      case 'GET place': return placeOf(folders.find(folder => placeOf(folder).path === query.get('path'))!)
+      case 'POST pick': return body.around ? { path: `${home}/work`, name: '~/work' } : { path: '', place: placeOf(folders[3]!) }
+      case 'POST folders': return placeOf([body.name, '~/Desktop', 0])
+      case 'POST clones': return clone = { id: id('clone'), url: body.url, state: 'running', stage: 'Подключаюсь' }
+      case 'GET clones': return clone?.state === 'running' ? clone : {}
+      case 'GET clones/:id': {
+        const percent = (clone!.percent ?? 0) + 24
+        if (clone!.state !== 'running') return clone
+        return clone = percent < 100 ? { ...clone!, stage: 'Скачиваю', percent } : { ...clone!, state: 'done', stage: 'Готово', place: placeOf(['site-kit', '~/Desktop', 0, { checks: ['npm test'] }]) }
+      }
+      case 'DELETE clones/:id': return clone = { ...clone!, state: 'failed', stage: 'Отменено' }
+      case 'POST crews': {
+        const folder = folders.find(folder => placeOf(folder).path === body.project), closed = folder?.[3]?.closed
+        const made = { ...crewNow(id('new-'), body.name), ...(closed && { locked: closed }) }
+        graph.crews.push(made)
+        return { id: made.id, ...(closed && { locked: true }) }
+      }
+      case 'DELETE crews/:id':
+        graph.crews = graph.crews.filter(({ id }) => id !== key)
+        graph.links = graph.links.filter(({ from, to }) => from !== key && to !== key)
+        return {}
+      case 'POST tasks': {
+        if (!crew) throw new Error('Нет такой команды')
+        if (typeof body.prompt !== 'string' || !body.prompt.trim()) throw new Error('prompt: задача пустая')
+        const task: Task = { id: id('task-'), title: body.prompt.trim().split('\n')[0].slice(0, 80), prompt: body.prompt, crew: crew.id, state: 'queued', team: 'default', dir: '', project: '', createdAt: Date.now(), updatedAt: Date.now() }
+        if (crew.task && !['done', 'failed', 'stopped'].includes(crew.task.state)) { crew.queued++; tasks.set(task.id, task) }
+        else Object.assign(crew, { state: 'working', task: { id: task.id, title: task.title, state: 'running', step: 'План', startedAt: Date.now() } })
+        return task
+      }
+      case 'POST tasks/:id/say': return sayToTask(key, body.text)
+      case 'GET tasks': return kept(crew!).filter(({ state }) => !query.get('state') || state === query.get('state'))
+      case 'GET tasks/:id': {
+        const found = find(key)
+        return found && (query.get('limit') === '1' || found.asks) ? { task: found, legs: [], journal: [] } : undefined
+      }
+      case 'POST tasks/:id/stop':
+        if (!tasks.delete(key)) return undefined
+        for (const crew of graph.crews) crew.queued = [...tasks.values()].filter(task => task.crew === crew.id).length
+        return {}
+      case 'POST areas': {
+        const area = { id: id('area-'), name: body.name, crews: body.crews };
+        (graph.areas ??= []).push(area)
+        return area
+      }
+      case 'PATCH areas/:id': return Object.assign(graph.areas!.find(({ id }) => id === key)!, body)
+      case 'DELETE areas/:id': return graph.areas = graph.areas!.filter(({ id }) => id !== key)
+      case 'PATCH links/:id': return Object.assign(graph.links.find(({ id }) => id === key)!, 'note' in body && { note: body.note || undefined }, 'talk' in body && { quiet: body.talk ? undefined : true })
+      case 'GET links/:id/news': return { rows: words.between(key) }
+      case 'POST say': {
+        const chosen = graph.crews.filter(({ id }) => body.crews.includes(id)), heard = chosen.filter(({ task }) => task && ['running', 'waiting', 'queued'].includes(task.state)), idle = chosen.filter(crew => !heard.includes(crew))
+        if (!heard.length) throw new Error('Сейчас ни одна из этих команд не работает. Дайте им задачу')
+        const list = (crews: GraphCrew[]) => crews.map(({ name }) => `«${name}»`).join(', ')
+        return { heard: heard.map(({ id, task }) => ({ crew: id, task: task!.id })), idle: idle.map(({ id }) => id), message: `Услышат: ${list(heard)}.${idle.length ? ` Сейчас ничего не делают и не услышат: ${list(idle)}.` : ''}` }
+      }
+      case 'PUT places': case 'DELETE places': case 'DELETE places/:id': return demoPlaces(graph, method, key, body)
+      case 'POST probe': return { ok: true, message: 'Ответил за 2 с' }
+    }
+    return undefined
+  }
+}
+
+export const crewNow = (id: string, name: string): GraphCrew => crew(Date.now(), id, name, '', 'idle', [['lead', 'Ведущий', LEAD, 'idle'], ['builder', 'Исполнитель', 'Делает работу по шагам', 'idle'], ['reviewer', 'Проверяющий', REVIEW, 'idle']])
+
+// ---------- one common thing for several crews ----------
+
+const GOAL_AGREEMENT = `Магазин считает скидку до доставки и передаёт боту готовую сумму заказа.
+
+Бот показывает ту же сумму в сообщении о записи. Если цена не изменилась, подтверждение не нужно.`
+const GOAL_TEXT = 'Скидка должна быть видна и в заказе магазина, и в сообщении бота о записи'
+
+const GOAL_FACTS: Handover['facts'] = [
+  { text: 'Магазин и бот договорились о сумме заказа. Сравнил корзину и сообщение о записи: «К оплате 1 620 ₽» вместо 1 800 ₽', good: true, item: 'Магазин и бот договорились о сумме заказа', met: 'yes' },
+  { text: 'Сервер отдаёт заказ клиента «Мария» со скидкой. Открыл http://127.0.0.1:3000/api/orders?client=%D0%9C%D0%B0%D1%80%D0%B8%D1%8F&city=%D0%9C%D0%BE%D1%81%D0%BA%D0%B2%D0%B0 и получил {"id":42,"client":"Мария","city":"Москва","total":1620,"discount":180,"currency":"RUB"}', good: true, item: 'Сервер отдаёт заказ клиента «Мария» со скидкой', met: 'yes' },
+  { text: 'Заказ без промокода получает скидку: не выполнено. Заказ на 1 800 ₽ без промокода показал «К оплате 1 620 ₽», хотя скидка должна считаться только по коду. Ответ: {"total":1620,"discount":180,"promo":null}', item: 'Заказ без промокода получает скидку', met: 'no' },
+  { text: 'Письмо о заказе приходит с новой суммой: не проверено. Почта в этой копии не настроена, письмо не отправилось. Проверил только текст письма местным запуском', item: 'Письмо о заказе приходит с новой суммой', met: 'unknown' },
+]
+const GOAL_MODES = ['1', 'accept', 'ask', 'error', 'findings', 'one']
+/** Invented goal worlds for ?goal=1 (work goes on), accept (the common check has passed), ask (a question of the common lead), findings (the crews mend what the common check has found), error (it has stopped) and one (one crew is enough). */
+export function demoGoals(graph: Graph, mode: string): void {
+  if (!GOAL_MODES.includes(mode)) return
+  const accept = mode === 'accept', at = graph.at
+  const shop = graph.crews.find(({ id }) => id === 'shop'), bot = graph.crews.find(({ id }) => id === 'bot')
+  if (!shop || !bot) return
+  const goal: GoalView = {
+    id: 'goal-1',
+    text: GOAL_TEXT,
+    crews: [shop.id, bot.id],
+    phase: accept ? 'accept' : 'parts',
+    state: accept ? 'done' : 'running',
+    line: accept ? 'Все части готовы, общая проверка прошла. Ждёт приёмки владельца' : `Части: готово 0 из 2 (${shop.name}, ${bot.name})`,
+    agreement: { text: GOAL_AGREEMENT, examples: ['Заказ на 1 800 ₽ со скидкой 10% → «К оплате 1 620 ₽»'], done: ['Магазин и бот договорились о сумме заказа со скидкой'] },
+    fix: true,
+    parts: [
+      {
+        crew: shop.id, crewName: shop.name, task: shop.task?.id, title: 'Скидка в заказе',
+        state: accept ? 'done' : 'running',
+        line: accept ? 'Сумма со скидкой готова' : 'Считает скидку и готовит итог заказа',
+        stops: [
+          { n: 1, id: 'plan', kind: 'plan', title: 'План', state: 'done', ms: 2 * MINUTE },
+          { n: 2, id: 'discount', kind: 'build', title: 'Скидка', state: 'done', ms: 4 * MINUTE, line: 'Скидка считается до доставки' },
+          { n: 3, id: 'cart', kind: 'build', title: 'Корзина', state: accept ? 'done' : 'working', who: 'Мастер корзины', line: accept ? 'Сумма со скидкой готова' : 'Правит cart.ts', since: at - 6 * MINUTE },
+          { n: 4, id: 'check', kind: 'check', title: 'Проверка', state: accept ? 'done' : 'next', line: accept ? 'Все 48 тестов прошли' : undefined },
+        ],
+      },
+      {
+        crew: bot.id, crewName: bot.name, task: bot.task?.id, title: 'Сумма в сообщении',
+        state: accept ? 'done' : 'running',
+        line: accept ? 'Сумма в сообщении совпадает' : 'Показывает сумму в сообщении о записи',
+        stops: [
+          { n: 1, id: 'plan', kind: 'plan', title: 'План', state: 'done', ms: 90_000 },
+          { n: 2, id: 'schedule', kind: 'build', title: 'Перенос записи', state: accept ? 'done' : 'working', who: 'Мастер расписания', line: accept ? 'Сумма в сообщении совпадает' : 'Показывает сумму в сообщении', since: at - 4 * MINUTE },
+          { n: 3, id: 'check', kind: 'check', title: 'Проверка', state: accept ? 'done' : 'next', line: accept ? 'Тесты прошли' : undefined },
+        ],
+      },
+    ],
+    ...(accept && { joint: { round: 1, state: 'done' as const, outcome: 'passed' as const }, accept: { ready: true }, awaits: 'accept' as const, round: 1 }),
+    at: at - 10 * MINUTE,
+  }
+  if (mode === 'ask') {
+    const question = 'Вопрос:\nПоказывать в сообщении старую цену рядом с новой?'
+    delete goal.agreement
+    Object.assign(goal, { phase: 'agree', state: 'stopped', parts: [], asks: 'answer', question, line: `Ждёт ответа владельца: ${question}` } satisfies Partial<GoalView>)
+  }
+  if (mode === 'findings' || mode === 'error') {
+    const findings = [{ crew: bot.id, serious: true, file: 'src/booking/message.ts', text: 'Сумма в сообщении без скидки' }]
+    Object.assign(goal, { joint: { round: 1, state: 'done', findings }, round: 1, line: 'Общая проверка, круг 1: замечаний 1, команды исправляют' } satisfies Partial<GoalView>)
+    if (mode === 'error') {
+      const error = `Общая проверка нашла замечания и во втором круге: ${bot.name}: Сумма в сообщении без скидки`
+      delete goal.fix
+      Object.assign(goal, { joint: { round: 2, state: 'done', findings, outcome: 'failed' }, round: 2, state: 'stopped', error, line: `Остановлено: ${error}` } satisfies Partial<GoalView>)
+    }
+  }
+  if (mode === 'one') {
+    delete goal.agreement
+    delete goal.fix
+    Object.assign(goal, { one: shop.id, parts: [{ ...goal.parts[0]!, title: GOAL_TEXT }], line: `Одной команды достаточно: «${shop.name}», задача ${shop.task?.id}: в работе` } satisfies Partial<GoalView>)
+  }
+  graph.goals = [goal]
+  if (mode === 'ask' || mode === 'error' || accept) graph.attention.unshift({ text: goal.question ?? (goal.error ? `Общее дело стоит: ${goal.error}` : `Ждёт приёмки: ${goal.text}`), action: goal.asks ? 'say' : 'accept', goal: goal.id })
+}
+
+/** The routes of a common thing, in the demo world: POST /api/goals, say, accept, reject and handover. */
+export function demoGoal(graph: Graph) {
+  const goals = () => graph.goals ??= []
+  const find = (id: string) => goals().find(goal => goal.id === id)
+  return (method: string, path: string, body: any = {}): object | undefined => {
+    const [, , kind, id, action] = path.split('/').map(decodeURIComponent)
+    if (kind === 'goals' && method === 'POST') {
+      const crews: string[] = Array.isArray(body.crews) ? body.crews.filter((one: unknown): one is string => typeof one === 'string') : []
+      const check = goalAvailability(graph, crews)
+      if (!check.ok) throw new Error(check.why!)
+      if (crews.some(crew => !graph.crews.some(one => one.id === crew))) throw new Error('Одной из этих команд больше нет на графе')
+      const text = typeof body.goal === 'string' ? body.goal.trim() : ''
+      if (!text) throw new Error('Что сделать вместе: пустое описание')
+      let n = Math.max(0, ...goals().map(goal => Number(/^goal-(\d+)$/.exec(goal.id)?.[1] ?? 0))) + 1
+      while (find(`goal-${n}`)) n++
+      const newId = `goal-${n}`
+      const goal: GoalView = {
+        id: newId, text, crews, phase: 'agree', state: 'queued', line: 'Общий ведущий пишет договорённость', fix: true, parts: [], at: Date.now(),
+      }
+      goals().push(goal)
+      return { id: newId }
+    }
+    if (kind !== 'tasks' || !id) return undefined
+    const goal = find(id)
+    if (!goal) return undefined
+    if (method === 'GET' && !action) {
+      return { task: { id: goal.id, title: goal.text, prompt: goal.text, crew: goal.crews[0], crews: goal.crews, mode: 'goal', goalState: { phase: goal.phase, version: 1, rounds: goal.round ?? 0 }, state: goal.state, createdAt: goal.at, updatedAt: goal.at }, legs: [], journal: [] }
+    }
+    if (method === 'GET' && action === 'result') return { state: goal.state, title: goal.text, goal, criteria: [], files: [], steps: [] }
+    if (method === 'GET' && action === 'talk') return { rows: [] }
+    if (method === 'GET' && action === 'handover') {
+      const partFiles: Record<string, string[]> = { shop: ['src/cart/discount.ts', 'src/cart/total.ts'], bot: ['src/booking/message.ts'] }
+      const parts: GoalHandover['parts'] = goal.crews.map(crewId => {
+        const crew = graph.crews.find(one => one.id === crewId)!, task = `part-${goal.id}-${crewId}`
+        return {
+          task, crew: crewId, crewName: crew.name, project: `/Users/me/Projects/${crew.project}`, to: 'folder',
+          files: (partFiles[crewId] ?? [`src/${crewId}.ts`]).map(file => ({ path: file, kind: 'changed', added: 1, removed: 1, lines: ['@@ -3,1 +3,1 @@', '-  return price', '+  return price - discount'] })),
+          along: [], lost: crewId === 'bot' ? [{ path: `${task}:.env`, why: 'в папке уже есть свой' }] : [],
+          facts: [{ text: 'Проверка «npm test» прошла', good: true }],
+        }
+      })
+      const answer: Handover = {
+        id: goal.id, title: goal.text, state: goal.state, to: 'folder', asked: goal.text, said: [],
+        facts: goal.phase === 'accept' ? GOAL_FACTS : (goal.agreement?.done ?? []).map(item => ({ text: `${item}. Сравнил заказ и сообщение`, good: true, item, met: 'yes' })),
+        along: [], lost: parts.flatMap(part => part.lost), goal: { parts },
+      }
+      return answer
+    }
+    if (method === 'POST') graph.attention = graph.attention.filter(item => item.goal !== goal.id)
+    if (method === 'POST' && action === 'resume') {
+      for (const key of ['joint', 'accept', 'awaits', 'error', 'round'] as const) delete goal[key]
+      Object.assign(goal, { phase: 'parts', state: 'running', at: Date.now(), line: `Части: готово 0 из ${goal.parts.length}` } satisfies Partial<GoalView>)
+      return { ok: true }
+    }
+    if (method === 'POST' && action === 'say') {
+      const text = typeof body.text === 'string' ? body.text.trim() : ''
+      if (!text) throw new Error('text: пустое сообщение')
+      goal.at = Date.now()
+      if (goal.asks) {
+        delete goal.asks
+        delete goal.question
+        Object.assign(goal, { state: 'running', line: 'Общий ведущий пишет договорённость' } satisfies Partial<GoalView>)
+        return { ok: true }
+      }
+      // One correction, as the service allows, and everything begins anew from it.
+      if (goal.agreement) goal.agreement = { ...goal.agreement, text: `${goal.agreement.text}\n\nПоправка от вас: ${text}` }
+      for (const key of ['fix', 'joint', 'accept', 'awaits', 'error', 'round'] as const) delete goal[key]
+      Object.assign(goal, {
+        phase: 'parts', state: 'running', line: `Части: готово 0 из ${goal.parts.length}`,
+        parts: goal.parts.map(({ crew, crewName, title }) => ({ crew, crewName, title, state: 'queued', line: 'Ещё не начата' })),
+      } satisfies Partial<GoalView>)
+      return { ok: true }
+    }
+    if (method === 'POST' && (action === 'accept' || action === 'reject')) {
+      const taken = action === 'accept'
+      if (taken && !goal.accept?.ready) throw new Error('общее дело ещё не готово к приёмке')
+      for (const key of ['fix', 'accept', 'awaits', 'asks', 'question', 'error'] as const) delete goal[key]
+      Object.assign(goal, {
+        phase: taken ? 'accepted' : 'rejected', state: taken ? 'done' : 'stopped', at: Date.now(),
+        line: taken ? 'Дело принято: все части перенесены в проекты' : 'Дело отклонено: копии частей удалены, проекты не изменены',
+      } satisfies Partial<GoalView>)
+      return { ok: true }
+    }
+    return undefined
+  }
+}
+
+/** What the reviewer has said about the last task of a crew. */
+export function demoResult(graph: Graph, id: string) {
+  const crew = graph.crews.find(({ task }) => task?.id === id)
+  const state = crew?.task?.state ?? 'done'
+  const said: Record<string, Criterion[]> = {
+    shop: [
+      { text: 'Скидка видна в корзине и в чеке', met: 'yes', how: 'Положил две кружки, ввёл код МЕРЧ10: сумма стала 1 620 вместо 1 800 и в корзине, и в чеке' },
+      { text: 'Неверный код объясняется покупателю', met: 'no', how: 'Ввёл код АБВ: поле просто очищается, объяснения нет' },
+      { text: 'Скидка есть в письме о заказе', met: 'unknown', how: 'Почта здесь не настроена, письмо не отправилось' },
+    ],
+    reels: [
+      { text: 'Звук совпадает с картинкой до конца ролика', met: 'yes', how: 'Собрал ролик на 40 секунд и сравнил хлопок в начале и в конце: расхождения нет' },
+      { text: 'Старые ролики собираются как раньше', met: 'yes', how: 'Запустил сборку трёх старых роликов, длина и размер прежние' },
+      { text: 'Звук не отстаёт на телефоне', met: 'unknown', how: 'Телефона здесь нет, проверил только на компьютере' },
+    ],
+  }
+  said.crm = [
+    { text: 'В таблице есть все клиенты', met: 'yes', how: 'Выгрузил базу из 312 клиентов, в таблице 312 строк' },
+    { text: 'Русские буквы открываются в Excel', met: 'unknown', how: 'Excel здесь нет, проверил кодировку файла' },
+  ]
+  const criteria = said[crew?.id ?? ''] ?? []
+  return {
+    state, criteria: state === 'done' ? criteria : criteria.map(({ text }): Criterion => ({ text, met: 'unknown' })), check: 'прошла', files: ['src/cart/discount.ts', 'src/cart/total.ts', 'test/discount.test.ts'],
+    steps: [{ who: 'Ведущий', title: 'План', state: 'done', result: 'Разделил на две части' }, { who: 'Корзина', title: 'Скидка', state: 'done', result: 'Скидка считается до доставки' }, { who: 'Проверяющий', title: 'Просмотр', state: 'done', result: 'Замечаний нет' }],
+  }
+}
+
+/** The owner has looked at it. */
+export function decided(graph: Graph, id: string): void {
+  for (const crew of graph.crews) if (crew.inbox.some(item => item.id === id)) {
+    crew.inbox = crew.inbox.filter(item => item.id !== id)
+    if (crew.task?.id === id) Object.assign(crew, { state: 'done', task: { ...crew.task, step: 'Готово', accepted: 'folder' } })
+  }
+  graph.attention = graph.attention.filter(item => item.task !== id)
+}
+
+export const CONNECTIONS: Connections = { found: [{ name: 'jira', at: ['Opus', 'Codex'] }, { name: 'mail', at: ['Opus'] }], unread: ['Kimi'] }
+
+/** What opencode has. ChatGPT is at its limit, and the last one has no sign-in at all. */
+export function demoThrough() {
+  const items: ThroughItem[] = [
+    { id: 'openai', name: 'ChatGPT', state: 'signed', models: ['gpt-6.1-sol', 'gpt-6-luna'], marks: { 'gpt-6.1-sol': { code: 52, in: 2, out: 10 }, 'gpt-6-luna': { code: 26, in: 0.1, out: 0.5 } }, on: false, wallet: 'Codex' },
+    { id: 'github-copilot', name: 'GitHub Copilot', state: 'signed', models: ['claude-opus-5.5', 'gpt-6-luna'], marks: { 'claude-opus-5.5': { code: 58, in: 4, out: 20 } }, on: true, agent: 'copilot', model: 'claude-opus-5.5', rests: '1 января в 03:00' },
+    { id: 'claude-agent', name: 'Claude Agent', state: 'blocked', why: 'Нужен вход. Скажите своему агенту «войди в Claude» и подтвердите в браузере', models: ['opus', 'sonnet'], marks: {}, on: false, wallet: 'Opus' },
+    { id: 'inferray', name: 'inferray', state: 'unseen', models: ['kimi-k3', 'glm-6'], marks: {}, on: false },
+  ]
+  const list = (): Through => ({ items, gateway: ['Cloptima', 'SubQ'] })
+  return (change?: { service: string, on?: boolean, model?: string, apart?: boolean }): object => {
+    const item = items.find(({ id }) => id === change?.service)
+    if (!change || !item) return list()
+    const { on, model, apart } = change
+    if (item.state === 'unseen') return { status: 'failed', message: `Не подключено. ${item.name}: Нужен вход. Скажите своему агенту «войди в ${item.name} через opencode» и подтвердите в браузере`, through: list() }
+    if (apart !== undefined) item.apart = apart || undefined
+    else Object.assign(item, { on: on ?? true, model: model ?? item.model })
+    return { status: 'ok', message: on === false ? `${item.name} отключён` : model ? `${item.name} подключён, ${model} ответила` : 'Сохранено', through: list() }
+  }
+}
+
+/** What came of a ticket that has gone the whole way by itself. */
+const REPORT = ['DEMO-9 Выгрузка клиентов в таблицу', 'Сделано: на странице клиентов есть кнопка «Скачать таблицу», русские буквы в Excel читаются', 'Проверено: «npm test» прошла, проверяющий согласен', 'Предположил: сумма сделок идёт последним столбцом', 'От вас: принять или отклонить', 'Где: в отдельной копии. После приёмки попадёт в папку crm']
+
+/** A work that waits for the owner. */
+export function demoHandover(graph: Graph, id: string): Handover {
+  const { title, state } = graph.crews.flatMap(crew => crew.inbox).find(item => item.id === id)!
+  const files: FileDiff[] = [
+    { path: 'src/clients/export.ts', kind: 'added', added: 12, removed: 0, lines: ['@@ -0,0 +1,12 @@',
+      ...["import { clients } from './store.ts'", '', '// Excel узнаёт русские буквы только по этой метке.', "const MARK = '\\uFEFF'", '', 'export function table(): string {', "  const rows = clients().map(({ name, phone, deals }) => [name, phone, deals.reduce((sum, deal) => sum + deal.price, 0)])", "  return MARK + [['Имя', 'Телефон', 'Сумма сделок'], ...rows].map(row => row.map(cell).join(';')).join('\\n')", '}', '', "const cell = (value: unknown) => `\"${String(value).replaceAll('\"', '\"\"')}\"`", ''].map(line => `+${line}`)] },
+    { path: 'src/clients/page.ts', kind: 'changed', added: 3, removed: 1, lines: ['@@ -3,3 +3,4 @@ import', " import { list } from './list.ts'", "+import { table } from './export.ts'", ' ', ' export const page = () => [',
+      '@@ -41,4 +42,5 @@ export const page', '   list(clients()),', "-  button('Обновить', reload),", "+  button('Обновить', reload),", "+  button('Скачать таблицу', () => save('clients.csv', table())),", ' ]'] },
+    { path: 'src/clients/old-export.ts', kind: 'deleted', added: 0, removed: 2, lines: ['@@ -1,2 +0,0 @@', '-// TODO: выгрузка', '-export {}'] },
+    { path: 'public/table.png', kind: 'added' },
+  ]
+  return {
+    id, title, state, to: 'folder', cost: { usd: 0.42 }, asked: 'Сделай кнопку, чтобы скачать всех клиентов таблицей: имя, телефон и на сколько всего купили.\nСтарую заготовку выгрузки убери.',
+    said: [EXPORT],
+    facts: [{ text: 'Проверка «npm test» прошла', good: true }, { text: 'Остались мелкие замечания: кнопку на узком экране лучше перенести под список' }], files, along: [], lost: [],
+  }
+}
+
+/** The graph without the page. `canvas.calls` keeps what it has asked for. */
+export function canvasFile(path: string): ReturnType<typeof pageFile> {
+  const page = pageFile('/ui')!
+  if (path === '/canvas') return { ...page, body: `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Граф</title><link rel="stylesheet" href="/ui/graph.css"><link rel="stylesheet" href="/canvas.css"><main id="graph" aria-label="Граф агентов"></main><script type="module" src="/canvas.js"></script></html>` }
+  if (path === '/canvas.css') return { body: 'html, body { margin: 0; height: 100% } #graph { position: fixed; inset: 0 }', headers: { ...page.headers, 'content-type': 'text/css; charset=utf-8' } }
+  if (path === '/canvas.js') return { body: `import { mountGraph } from '/ui/graph.ts'
+const query = new URLSearchParams(location.search), graph = await (await fetch('/api/graph')).json(), calls = [], crews = graph.crews.map(({ id }) => id)
+const says = name => (...given) => { calls.push([name, ...given]) }
+const view = mountGraph(document.getElementById('graph'), {
+  spare: true, readonly: query.has('readonly'), grid: query.get('grid') ?? undefined,
+  areas: query.has('areas') ? [{ id: 'sale', name: 'Продажи', crews: [crews[0], crews[1]] }, { id: 'home', name: 'Для себя', crews: crews.slice(3, 5) }] : undefined,
+  onSelect: says('select'), onLink: says('link'), onUnlink: says('unlink'), onMenu: says('menu'), onPick: says('pick'), onNew: says('new'), onAssign: says('assign'),
+})
+window.canvas = { view, graph, calls }
+view.update(graph)`, headers: { ...page.headers, 'content-type': 'text/javascript; charset=utf-8' } }
+  return undefined
+}
+
+/** `asked` hears everything that would change something, and may refuse it. */
+export function serve(port: number, asked: (method: string, path: string, body: any) => string | void = () => {}) {
+  const worlds = new Map<string, { graph: Graph, streams: Set<ServerResponse>, settings: ReturnType<typeof demoSettings>, sources?: ReturnType<typeof demoSources>, trackers: ReturnType<typeof demoTrackers>, ticket?: ReturnType<typeof demoTicket>, through: ReturnType<typeof demoThrough>, desk: ReturnType<typeof demoDesk>, goalRoute: ReturnType<typeof demoGoal>, skills: ReturnType<typeof demoSkills>, knows: ReturnType<typeof demoKnows>, talk: Map<string, TalkRow[]>, old: boolean, speaks(at?: number): void }>()
+  const world = (key: string) => {
+    let found = worlds.get(key)
+    if (!found) {
+      const query = new URLSearchParams(key), jira = query.get('jira') === '1'
+      const graph = demo(Number(query.get('n') ?? 3), Date.now(), query.get('attention') !== '0', Number(query.get('steps') ?? 7))
+      const several = query.has('together') && graph.crews.length > 0
+      if (several) together(graph, Number(query.get('steps') ?? 8), query.get('together') === '2')
+      const old = query.get('old') === '1', helpers = Number(query.get('helpers') ?? 2)
+      if (!old) enliven(graph, helpers)
+      if (query.has('twins')) twins(graph)
+      if (query.get('goal')) demoGoals(graph, query.get('goal')!)
+      const words = demoWords(graph), goalRoute = demoGoal(graph)
+      found = { graph, streams: new Set(), settings: demoSettings(graph), through: demoThrough(), trackers: demoTrackers(jira), ...(jira && { ticket: demoTicket(graph) }), ...(query.get('sources') !== '0' && { sources: demoSources(graph, jira) }), desk: demoDesk(graph, words), goalRoute, skills: demoSkills(), knows: demoKnows(graph), old, speaks,
+        talk: new Map(old ? [] : graph.crews.filter(({ task }) => task).map(crew => [crew.task!.id, demoTalk(crew)])) }
+      worlds.set(key, found)
+      const { streams, talk } = found
+      const send = (event: string, data: object) => { for (const res of streams) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`) }
+      const add = (crew: GraphCrew, row: TalkRow) => {
+        const root = crew.task!.id, rows = talk.get(root)!
+        if (rows.some(({ key }) => key === row.key)) return
+        rows.push(row)
+        if (rows.length > 500) rows.shift()
+        send('talk', { root, row })
+      }
+      function speaks(at?: number): void {
+        const said = words.next(at)
+        for (const id of said?.crews ?? []) { const crew = graph.crews.find(crew => crew.id === id); if (crew?.task && talk.has(crew.task.id)) add(crew, said!.row) }
+      }
+      if (!old) for (const minutes of [9, 6, 4]) speaks(Date.now() - minutes * MINUTE)
+      for (const rows of talk.values()) rows.sort((a, b) => a.at - b.at)
+      const next = several ? sideBySide(graph) : story(graph)
+      let beats = 0
+      if (query.get('live') !== '0') setInterval(() => {
+        next.next()
+        graph.at = Date.now()
+        if (!old) {
+          enliven(graph, helpers)
+          const [crew] = graph.crews
+          for (const edge of crew?.edges ?? []) { const row = passRow(crew!, edge); if (row && row.at > Date.now() - 1000) add(crew!, row) }
+        }
+        if (!old && ++beats % 3 === 0) speaks()
+        send('task', {})
+      }, 3500).unref()
+      let turn = 0
+      if (query.get('live') !== '0' && !old) setInterval(() => {
+        const at = Date.now()
+        send('live', { at, nodes: speak(graph, ++turn, at) })
+        const crews = graph.crews.filter(({ members }) => members.some(member => member.voice)), crew = crews[turn % (crews.length || 1)], member = crew?.members.find(({ voice }) => voice)
+        if (member) add(crew!, { key: `t${1000 + turn}`, at, step: member.task, who: partyOf(member), kind: member.voice!.kind as 'thinks', text: member.voice!.text! })
+      }, 1300).unref()
+    }
+    return found
+  }
+  // What a service from before says of the settings.
+  const plain = ({ made, usual: { parallel, messages, keepDays, ...usual }, range: { parallel: _, messages: __, keepDays: ___, ...range }, ...rest }: Settings) => ({ ...rest, usual, range })
+  let shown = '' // the page sends no referrer, so the last opened address decides
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url!, 'http://localhost')
+    const file = pageFile(url.pathname) ?? canvasFile(url.pathname)
+    if (['/ui', '/canvas'].includes(url.pathname)) shown = url.search.slice(1)
+    if (file) return void res.writeHead(200, file.headers).end(file.body)
+    const { graph, streams, settings, through, sources, trackers, ticket, desk, goalRoute, skills, knows, talk, old } = world(shown)
+    let text = ''
+    for await (const chunk of req) text += chunk
+    const body = text ? JSON.parse(text) : {}
+    const before = (all: Settings): Settings => old ? plain(all) as Settings : all
+    const withKnows = (all: Settings, crewId?: string) => {
+      if (old || !crewId || !all.crew) return all
+      const { rules, knowledge } = knows.read(crewId)
+      return { ...all, crew: { ...all.crew, rules, knowledge } } as Settings
+    }
+    const json = (data: unknown, status = 200) => void res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(data))
+    const [, , kind, id, action] = url.pathname.split('/')
+    if (url.pathname === '/ui/login') return json({ token: 'demo' })
+    if (url.pathname === '/api/external') {
+      const now = Date.now()
+      return json({ limited: false, sessions: [
+        { id: 'a', source: 'OpenCode', parent: null, project: 'checkout', title: 'Проверить расчёт скидок в корзине', agent: 'build', model: 'demo-east/coding-agent-heavy', state: 'busy', updated: now, tool: 'subagent', status: 'running' },
+        { id: 'b', parent: 'a', project: 'checkout', title: 'Найти тесты для промокодов', agent: 'general', model: 'demo-east/glm-5.3-flash', state: 'busy', updated: now, tool: 'grep', status: 'running' },
+        { id: 'c', parent: 'a', project: 'checkout', title: 'Проверить округление суммы', agent: 'explore', model: 'demo-east/dev/Qwen3.8-Flash-Next', state: 'idle', updated: now - 78000, tool: 'read', status: 'completed' },
+        { id: 'e', source: 'Codex', parent: null, project: 'api', title: 'Проверить миграцию схемы заказов', agent: '', model: 'GPT', state: 'busy', updated: now, tool: 'commandExecution' },
+        { id: 'f', source: 'Claude Code', parent: null, project: 'mobile', title: 'Собрать экран доставки', agent: '', model: 'Sonnet', state: 'idle', updated: now - 240000, tool: 'Edit' },
+        { id: 'd', source: 'OpenCode', parent: null, project: 'catalog', title: 'Обновить индекс товаров', agent: 'build', model: 'demo-east/dev-default', state: 'failed', updated: now - 500000, tool: 'shell', status: 'error' }
+      ] })
+    }
+    if (url.pathname === '/api/board') return json({ rows: demoBoard(graph) })
+    if (kind === 'orders') return json({ message: 'Демонстрация. Поручение не отправлено. Откройте рабочий RunMarshal через baton open.' })
+    if (kind === 'canvas' && req.method === 'GET') return json({ cards: [] })
+    if (kind === 'missions' || kind === 'canvas') return json({ error: { message: 'В демоверсии изменения не сохраняются.' } }, 400)
+    if (kind === 'charts') return req.method === 'GET' ? json({ charts: [] }) : json({ error: { message: 'В демоверсии изменения не сохраняются.' } }, 400)
+    if (kind === 'events') {
+      res.writeHead(200, { 'content-type': 'text/event-stream' }).write(': ok\n\n')
+      streams.add(res)
+      return void res.on('close', () => streams.delete(res))
+    }
+    if (kind === 'trackers') return json(trackers(req.method!, id, action))
+    if (id === 't12' && ticket && req.method === 'GET' && !action) return json({ task: ticket, legs: [], journal: [] })
+    if (kind === 'sources' && sources) return json(sources(req.method!, id, action, body))
+    const refusal = req.method === 'GET' ? undefined : asked(req.method!, url.pathname, body)
+    if (refusal) return json({ error: { message: refusal } }, 400)
+    try {
+      const goalAnswer = goalRoute(req.method!, url.pathname, body)
+      if (goalAnswer !== undefined) {
+        json(goalAnswer)
+        if (req.method !== 'GET') for (const stream of streams) stream.write('event: graph\ndata: {}\n\n')
+        return
+      }
+    } catch (error) {
+      return json({ error: { message: (error as Error).message } }, 400)
+    }
+    if (kind === 'crews' && id && action === 'memory' && req.method === 'GET') {
+      if (old) return json({ error: { message: 'Нет такого адреса' } }, 404)
+      return json(knows.read(decodeURIComponent(id)))
+    }
+    if (kind === 'crews' && id && req.method === 'PATCH' && ('rules' in body || 'knowledge' in body)) {
+      try {
+        const crewId = decodeURIComponent(id)
+        knows.change(crewId, body)
+        return json({ settings: withKnows(before(settings(crewId)), crewId) })
+      } catch (error) {
+        return json({ error: { message: (error as Error).message } }, 400)
+      }
+    }
+    if (kind === 'tasks' && id && action === 'forget') {
+      try {
+        return json(knows.forget(decodeURIComponent(id), body))
+      } catch (error) {
+        return json({ error: { message: (error as Error).message } }, 400)
+      }
+    }
+    if (action === 'talk' || action === 'skills' || kind === 'skills') {
+      if (old) return json({ error: { message: 'Нет такого адреса' } }, 404)
+      if (action === 'talk') {
+        const before = Number(url.searchParams.get('before')) || Infinity, limit = Number(url.searchParams.get('limit')) || 60
+        const rows = (talk.get(decodeURIComponent(id!)) ?? []).filter(({ at }) => at < before)
+        return json({ rows: rows.slice(-limit), ...(rows.length > limit && { more: true }) })
+      }
+      try {
+        return json(skills(req.method!, kind!, decodeURIComponent(id!), body))
+      } catch (error) {
+        return json({ error: { message: (error as Error).message } }, 400)
+      }
+    }
+    let answer: ReturnType<typeof desk>
+    try {
+      answer = desk(req.method!, url.pathname, url.searchParams, body)
+    } catch (error) {
+      return json({ error: { message: (error as Error).message } }, 409)
+    }
+    if (answer) {
+      json(answer)
+      if (req.method !== 'GET') for (const stream of streams) stream.write('event: graph\ndata: {}\n\n')
+      return
+    }
+    if (kind === 'links' && req.method === 'POST') {
+      const { from, to, both = true } = body
+      for (const [a, b] of both ? [[from, to], [to, from]] : [[from, to]]) {
+        if (!graph.links.some(link => link.from === a && link.to === b)) graph.links.push({ id: `l${a}-${b}`, from: a, to: b })
+      }
+    }
+    if (kind === 'links' && req.method === 'DELETE') graph.links = graph.links.filter(link => link.id !== id)
+    if (kind === 'heal') for (const item of [...graph.resources, ...graph.spare.ais]) if (item.key === body.key) Object.assign(item, { state: 'ok', short: '', detail: undefined, until: undefined })
+    if (kind === 'exclude') {
+      const { ais } = hands(Date.now()).spare, called = ({ name, service }: Resource) => service ? `${service} · ${name}` : name
+      graph.exclude = [...graph.exclude.filter(name => !body.remove?.includes(name)), ...ais.filter(({ id }) => body.add?.includes(id)).map(called)]
+      graph.spare.ais = ais.filter(ai => !graph.exclude.includes(called(ai)))
+    }
+    if (url.pathname.endsWith('/connections')) return json(CONNECTIONS)
+    if (kind === 'through') return void setTimeout(() => json(through(req.method === 'POST' ? body : undefined)), req.method === 'POST' ? 1500 : 300)
+    if (kind === 'ais') return json({ ...demoAis(settings(url.searchParams.get('crew') ?? undefined)), ...(url.searchParams.has('choice') && { choice: url.searchParams.get('choice') }) })
+    if (kind === 'plans') return json(PLANS)
+    if (kind === 'settings' && req.method === 'GET') {
+      const crewId = url.searchParams.get('crew') ?? undefined
+      return json(withKnows(before(settings(crewId)), crewId))
+    }
+    if (req.method === 'PATCH' || (kind === 'crews' && action === 'roles')) {
+      try {
+        const crewId = id && decodeURIComponent(id)
+        const { role, ...set } = settings(crewId, body, req.method === 'POST' || undefined)
+        json({ settings: withKnows(before(set), crewId), ...(role && { role }) })
+        for (const stream of streams) stream.write('event: graph\ndata: {}\n\n')
+        return
+      } catch (error) {
+        return json({ error: { message: (error as Error).message } }, 400)
+      }
+    }
+    if (kind === 'crews') {
+      const crew = graph.crews.find(crew => crew.id === id)!
+      crew.exclude = [...crew.exclude.filter(name => !body.remove?.includes(name)), ...body.add ?? []]
+      return json({ message: `Команда не использует: ${crew.exclude.join(', ') || 'никаких запретов'}` })
+    }
+    if (url.pathname.endsWith('/result')) return json(demoResult(graph, decodeURIComponent(id!)))
+    if (url.pathname.endsWith('/handover')) return json({ ...demoHandover(graph, decodeURIComponent(id!)), ...(ticket && { report: REPORT }) })
+    if (/\/(accept|reject|say|resume)$/.test(url.pathname)) decided(graph, decodeURIComponent(id!))
+    if (kind === 'tasks' && req.method === 'POST') {
+      const crew = graph.crews.find(({ task, members }) => task && [task.id, ...members.map(({ task }) => task)].includes(decodeURIComponent(id!)))
+      const member = crew?.members.find(({ task }) => task === decodeURIComponent(id!)), busy = crew?.task?.course?.now?.length ? crew.members.filter(isWorking) : []
+      if (action === 'switch' && crew && !member && busy.length > 1) return json({ error: { message: `Сейчас работают несколько: ${busy.map(({ title }) => title).join(', ')}. Скажите, кого сменить` } }, 400)
+      if (busy.length && member && ['say', 'resume'].includes(action!) && member.state === 'you') {
+        Object.assign(member, { state: 'working', doing: undefined, by: HANDS.builder.by, since: Date.now(), signalAt: Date.now() })
+        crew!.task!.step = `Работают трое: ${crew!.members.filter(isWorking).map(({ title }) => title).join(', ')}`
+        enliven(graph)
+      }
+    }
+    if (kind === 'tasks' && req.method === 'GET') {
+      const at = Date.now()
+      return json({ legs: [{ agent: 'opencode', startedAt: at - 7 * MINUTE }], journal: [
+        { at: at - 6.8 * MINUTE, kind: 'text', text: 'Сначала посмотрю, как корзина считает сумму сейчас.' }, { at: at - 6.5 * MINUTE, kind: 'tool', text: 'read: src/cart.ts' }, { at: at - 6.4 * MINUTE, kind: 'tool', text: 'grep: total' },
+        { at: at - 5 * MINUTE, kind: 'text', text: 'Скидка должна применяться до доставки. Меняю порядок расчёта.' }, { at: at - 4 * MINUTE, kind: 'tool', text: 'edit: src/cart.ts' },
+        { at: at - 3 * MINUTE, kind: 'user', text: 'не трогай оформление' }, { at: at - MINUTE, kind: 'tool', text: 'bash: npm test' },
+      ] })
+    }
+    return json(kind === 'graph' ? graph : { ok: true })
+  }).listen(port, '127.0.0.1')
+  return { server, world }
+}
+
+if (import.meta.main) {
+  const port = Number(process.argv[2] ?? 4199)
+  serve(port).server.on('listening', () => console.log(`http://127.0.0.1:${port}/ui#demo`))
+}

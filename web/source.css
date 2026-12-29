@@ -1,0 +1,14 @@
+/* A source of tasks: its times, and what its last looks have come to. */
+.source .clocks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+.source .clocks input { width: 104px; font-variant-numeric: tabular-nums }
+.source .clock { display: inline-flex; align-items: center; border-radius: 10px; background: var(--well) }
+.source .when { gap: 10px }
+.source .days { display: grid; gap: 4px; margin-top: 4px }
+.source .days .pick { min-width: 40px; padding-inline: 8px; text-align: center }
+.source .actions { margin-top: 18px }
+.source-now .long { color: var(--failed) }
+.source-now > p { margin-top: 10px }
+#panel .checks li { align-items: baseline }
+#panel .checks time { flex: none; width: 92px; color: var(--ink-3); font-variant-numeric: tabular-nums }
+#panel .checks span { flex: 1 }
+#panel .checks .not { color: var(--ink-2) }

@@ -1,0 +1,97 @@
+/* The field under the talk, web/say.ts. It lies over the talk as its own layer: the talk is higher by the field at rest, and what is typed grows over it and moves nothing. */
+#say-box {
+  position: fixed;
+  z-index: 3;
+  left: 20px;
+  right: 20px;
+  bottom: 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 8px 6px;
+  border-radius: 0 0 14px 14px;
+  background: var(--plate);
+  box-shadow: 0 0 0 1px var(--edge);
+}
+/* Two whole lines of the talk over the field, and up to four when the window is high enough for the graph too. */
+@media (min-width: 720px) and (min-height: 760px) {
+  #talk[data-mode=some]:has(+ #say-box:not([hidden])) { height: calc(85px + var(--say-rest, 73px) + round(down, clamp(0px, 100vh - 800px, 44.5px), 22.25px)) }
+}
+@media (min-width: 720px) { #talk[data-mode=wide]:has(+ #say-box:not([hidden])) { min-height: calc(148px + var(--say-rest, 0px)) } }
+/* The feed of the talk ends above the field, so no row is half hidden. */
+#talk .said { padding-bottom: var(--say-space, 7px) }
+#talk:has(+ #say-box:not([hidden])) .fresh { bottom: calc(var(--say-space, 7px) - 2px) }
+#talk:has(+ #say-box[data-error=true]) .said { visibility: hidden }
+/* A folded talk is only one line: the field stands above it rather than over its buttons. */
+@media (min-width: 720px) {
+  #talk[data-mode=line]:not([hidden]) + #say-box { bottom: 100px; border-radius: 14px }
+}
+/* A short window has a low talk: the field stands above it rather than over its buttons. */
+@media (max-height: 759px) and (min-width: 720px) {
+  #talk[data-mode=some]:not([hidden]) + #say-box { bottom: 148px; border-radius: 14px }
+  #talk:is([data-mode=some], [data-mode=line]) .said { padding-bottom: 7px }
+  #talk:is([data-mode=some], [data-mode=line]) .fresh { bottom: 8px }
+}
+.with-panel #say-box { right: 396px }
+.reviewing #say-box { right: 708px }
+@media (max-width: 1099px) { .reviewing #say-box { display: none } }
+.locked #say-box { display: none }
+
+.say-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 6px }
+#say {
+  width: 100%;
+  height: 40px;
+  min-height: 40px;
+  max-height: min(40vh, 220px);
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--well);
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.4;
+  resize: none;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+#say::placeholder { overflow: hidden; color: var(--ink-2); opacity: 1; font-size: 14px; white-space: nowrap; text-overflow: ellipsis }
+#say:placeholder-shown { white-space: nowrap; text-overflow: ellipsis }
+#say:focus-visible { outline-offset: -2px }
+.say-send { min-height: 40px; padding: 8px 12px; border-radius: 10px; background: var(--ink); color: var(--ground); font-size: 14px; font-weight: 600; white-space: nowrap }
+.say-send:disabled { opacity: .55 }
+
+.say-under { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-height: 18px }
+.say-where { flex: 1 1 220px; color: var(--ink-2); font-size: 12px; line-height: 1.3 }
+.say-new { flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 20px; color: var(--ink-2); font-size: 12.5px; line-height: 1.3; cursor: pointer; white-space: nowrap }
+.say-new input { flex: none; width: 15px; height: 15px; min-height: 0; padding: 0; accent-color: var(--working) }
+.say-error { color: var(--failed); font-size: 12.5px; line-height: 1.3; font-weight: 600 }
+
+@media (max-width: 719px) {
+  #say-box {
+    z-index: 6;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 6px 10px max(8px, env(safe-area-inset-bottom));
+    border-radius: 0;
+  }
+  /* On a phone the field lives in the talk sheet, not on the one-line talk. */
+  body:not(.with-panel) #talk:not([hidden]):not([data-mode=sheet]) + #say-box { display: none }
+  body:not(.with-panel) #talk[hidden] + #say-box {
+    left: 12px;
+    right: 12px;
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 48px);
+    border-radius: 14px;
+  }
+  /* With a panel open the field stays above it, so the owner can write while reading. */
+  .with-panel #say-box {
+    left: 12px;
+    right: 12px;
+    top: calc(max(8px, env(safe-area-inset-top)) + 52px);
+    bottom: auto;
+    border-radius: 14px;
+  }
+  /* The settings and a new project are about no crew. */
+  .reviewing #say-box, .with-panel:not(.about-crew) #say-box { display: none }
+  #say-send { position: relative; width: 40px; padding: 0; overflow: hidden; font-size: 0 }
+  #say-send::after { content: '→'; position: absolute; inset: 0; display: grid; place-items: center; font-size: 18px; font-weight: 600 }
+}
