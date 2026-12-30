@@ -115,7 +115,7 @@ const TRAPS: Record<string, RegExp> = {
   uniq: /^[^-]/,
   git: /^--(?:output|ext-diff|textconv|open-files|upload-pack|receive-pack|exec)|^-O/,
 }
-const BATON = /^(?:status|up|run|tasks|show|log|say|stop|resume|switch|connect|install|update|uninstall|models|start|submit|goal|result|undo|accept|exclude|settings|connect_provider|link|source|order|chart|mission|canvas|open|off)$/
+const BATON = /^(?:status|up|run|tasks|show|log|say|stop|resume|switch|connect|install|update|uninstall|models|start|submit|goal|result|undo|accept|exclude|settings|registry|context|connect_provider|link|source|order|chart|mission|canvas|open|off)$/
 const GIT_READ = /^(?:(?:status|log|show|diff|blame|ls-files|ls-tree|rev-parse|describe|shortlog|grep)(?: .*)?|branch(?: (?:-a|-r|-vv?|--list|--all|--show-current))*|remote(?: -v)?|stash list|tag(?: -l)?)$/s
 const GIT_WRITE = /^(?:(?:add|commit|push|fetch|tag|branch)(?: .*)?|(?:switch -c|checkout -b) \S+)$/s
 

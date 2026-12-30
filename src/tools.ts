@@ -29,7 +29,7 @@ export async function runTool(command: string, words: string[]): Promise<void> {
   if (rest.length && !missing.length) throw new ClientError(`Лишнее: ${rest.join(' ')}. Есть: ${Object.keys(input).map(key => `--${key}`).join(', ')}`)
   missing.forEach((key, i) => { args[key] = i === missing.length - 1 ? rest.slice(i).join(' ') : rest[i] })
   for (const key of Object.keys(args)) {
-    if (kind(key) === 'number') args[key] = Number(args[key])
+    if (kind(key) === 'number' || kind(key) === 'integer') args[key] = Number(args[key])
     if (kind(key) === 'object' || key === 'parts' && command === 'mission') {
       try {
         args[key] = JSON.parse(String(args[key]))

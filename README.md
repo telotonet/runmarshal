@@ -37,6 +37,14 @@ The installer starts a local launchd service and backs up supported clients’ s
 
 ## Inside RunMarshal
 
+### Keep project context across agents
+
+Open **Registry** from the dashboard. Group accounts into networks, find them by alias, inspect changes and share a project brief with Codex, Claude Code or OpenCode through MCP. Start with the two-network template or create your own records.
+
+![Registry showing an English network, its channels, a linked decision and version history](docs/screenshots/registry.png)
+
+[Configure context, profile sync, the encrypted vault and autonomy levels](docs/REGISTRY.md)
+
 ### Find sessions you started elsewhere
 
 Open **Agents ↗** to see local Codex, Claude Code and OpenCode sessions, their subagents and the last tool used. External sessions are read-only.

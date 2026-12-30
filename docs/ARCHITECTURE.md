@@ -11,6 +11,10 @@ Node 24, TypeScript без сборки (`node src/cli.ts`), ноль runtime-з
 
 Подписки (Claude, ChatGPT, Copilot) используются только через их собственные CLI. Шлюз не вынимает и не подменяет чужие OAuth-токены: в него ходят только API-ключи.
 
+## Registry
+
+`src/registry.ts` stores versioned records, event receipts, provider bindings and policy in the daemon database. `src/context.ts` ranks multilingual data for MCP and crew prompts. `src/monitor.ts` coalesces metadata and checks fixed provider endpoints. `src/adapters.ts` validates remote identities. `src/vault.ts` holds the local credential CLI. See [Registry](REGISTRY.md).
+
 ## Данные
 
 - `~/.config/baton/config.json`: конфиг (JSONC), `0600`. Ключей внутри нет, только ссылки.

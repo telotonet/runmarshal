@@ -1,5 +1,7 @@
 # API baton
 
+The [Registry API](REGISTRY.md) adds `POST /api/registry` and the `baton_registry` and `baton_context` tools. Owner controls require a page session.
+
 Только `127.0.0.1`, порт из конфига (по умолчанию 4141). Всем адресам, кроме `GET /healthz`, нужен токен: `Authorization: Bearer …` или `x-api-key`. Запросы с чужим `Host` или с `Origin` чужого сайта отклоняются. Тело до 64 МБ. Ошибки: `{"error":{"message":"…"}}`.
 
 ```sh

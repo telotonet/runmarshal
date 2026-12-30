@@ -508,7 +508,7 @@ const OPTIONS = {
 } as const
 
 // The same words as the tools of the MCP server; status, say and stop have commands of their own.
-const TOOL = /^(?:models|start|submit|goal|result|undo|accept|exclude|settings|connect_provider|link|source|order|chart|mission|canvas|open|off)$/
+const TOOL = /^(?:models|start|submit|goal|result|undo|accept|exclude|settings|registry|context|connect_provider|link|source|order|chart|mission|canvas|open|off)$/
 
 type Flags = { [K in keyof typeof OPTIONS]?: (typeof OPTIONS)[K]['type'] extends 'string' ? string : boolean }
 

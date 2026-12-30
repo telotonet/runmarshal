@@ -1512,7 +1512,8 @@ export class Runner {
       // A goal root is not a task of its crew, so its common lead does not wait for the crew's queue.
       const busy = this.active.has(step.id) || this.busy(root, task.id) || this.full(task) || this.held(task, root)
         || (!isGoalRoot(task) && isRoot(task) && task.mode !== 'look' && this.others(task).some(({ crew }) => crew === task.crew))
-      if (!busy && this.active.size < getConfig().maxParallel) this.launch(step, isPart(step) ? step.dir : root)
+      const policy = this.store.registry.policy
+      if (!busy && this.active.size < Math.min(getConfig().maxParallel, policy.economy ? policy.parallel : Infinity)) this.launch(step, isPart(step) ? step.dir : root)
     }
     const delay = Math.min(Math.max(nextWake - this.now(), 1000), MINUTE)
     this.timer = setTimeout(() => this.tick(), delay * this.scale)
@@ -2042,6 +2043,10 @@ export class Runner {
       }
       if (run.abort.signal.aborted || !this.mayWork(task, member.id)) continue
 
+      if (!resume && task.crew) {
+        const context = this.store.registry.context((root ?? task).prompt.slice(0,1000), task.crew)
+        if (context) given.prompt += '\n\n' + context
+      }
       const prompt = buildPrompt({
         task: given, legs, journal: this.store.journal(id), git, agent: member.id, resume: resume?.id,
         voice: goalStep
@@ -2701,6 +2706,13 @@ export class Runner {
     // What the owner keeps of a subscription is for his own work, so a task that came without him waits.
     const members = this.owner(task.id).source === undefined ? all : all.map(member => this.kept(member, asked && member.id === prefer))
     const available = members.filter(member => member.until === undefined)
+    const policy = this.store.registry.policy
+    if (policy.economy && !mine && !task.first && task.role && !roleOf(getConfig(),task.role,task.crew).agents) {
+      const hint = task.step === 'look' ? policy.routine : task.role === 'builder' ? policy.coding : task.role === 'reviewer' ? policy.review : ''
+      const penalty = this.store.registry.penalized(task.role)
+      const match = (m: Member) => Number(!!hint && (m.id+' '+m.config.model).toLowerCase().includes(hint)) - (penalty.has(m.id) ? 2 : 0)
+      available.sort((a,b) => match(b)-match(a))
+    }
     const others = available.filter(member => member.id !== avoid)
     const open = others.length ? others : available
     const member = open.find(({ id, account, config }) => (asked && id === prefer) || !this.usedWindow(account, config.model)) ?? open[0]
@@ -3108,6 +3120,8 @@ export class Runner {
     const owner = this.owner(task.id)
     const since = lastResume(this.store.journal(owner.id))?.leg ?? 0
     const fresh = (all: Leg[]) => all.filter(leg => leg.id > since)
+    const policy = this.store.registry.policy
+    if (policy.economy && fresh(this.realLegs(task.id)).filter(l => l.outcome === 'failed').length > policy.retries) return 'Retry budget reached'
     const steps = this.stepsOf(owner)
     if (fresh(steps.flatMap(step => this.realLegs(step.id))).filter(({ outcome, failure }) => outcome !== 'stopped' || failure).length >= legs) return `достигнут предел: попыток на задачу ${legs}`
     // What was read from the cache costs next to nothing, but makes most of the input.

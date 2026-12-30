@@ -10,6 +10,7 @@ const PAGE_LIFE = 7 * 24 * 60 * 60_000
 // The owner makes projects here and gives tasks, so the page may name a folder: every one goes through places.ts first. The check of a project is a command too,
 // and the owner sets it here on purpose: the page is his, see "Настройки" in docs/FACTORY.md.
 const PAGE_ROUTES = new Set([
+  'GET registry', 'POST registry',
   'POST missions', 'GET canvas', 'POST canvas', 'DELETE canvas/:id',
   'POST orders', 'GET charts', 'POST charts', 'DELETE charts/:id',
   'GET external', 'GET graph', 'GET board', 'GET events', 'GET tasks', 'GET tasks/:id', 'GET tasks/:id/result', 'GET tasks/:id/handover', 'GET tasks/:id/talk',
@@ -29,6 +30,7 @@ export const pageMay = (route: string): boolean => PAGE_ROUTES.has(route)
 // An agent holds the main token, and what only the owner may decide is not for it.
 // This stops an agent that goes on without a word, not one that opens a page to get around it.
 const OWNER_ROUTES = new Set([
+  'GET registry',
   'DELETE canvas/:id',
   'DELETE charts/:id',
   'POST crews/:id/permit', 'POST trackers', 'DELETE trackers/:id',

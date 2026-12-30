@@ -6,6 +6,7 @@ import { areaForm } from './area.ts'
 import { knowsBlock } from './knows.ts'
 import { mountBoard } from './board.ts'
 import { mountFleet } from './fleet.ts'
+import { mountRegistry } from './registry.ts'
 import { mountDesk } from './desk.ts'
 import { mountMission } from './mission.ts'
 import { mountWorkspace } from './workspace.ts'
@@ -163,6 +164,7 @@ async function api(path: string, method = 'GET', body?: unknown): Promise<any> {
   return answer
 }
 
+const openRegistry = typeof location !== 'undefined' && new URLSearchParams(location.search).has('registry')
 async function login(): Promise<void> {
   const code = location.hash.slice(1)
   if (!code) return
@@ -1419,7 +1421,10 @@ function start(): void {
     root.dataset.at = String(next.at)
     fleet.update(next)
     workspace.refresh()
-    if (!before && !arrived && new URLSearchParams(location.search).get('desk') === '1') showDesk(true)
+    if (!before && !arrived && new URLSearchParams(location.search).get('desk') === '1') {
+      showDesk(true)
+      if (openRegistry) void registry()
+    }
     else if (!$('desk').hidden) desk.update(next)
     void charts.refresh()
     if (!before && arrived) jump(arrived)
@@ -1568,7 +1573,9 @@ function start(): void {
     await load().catch(fail)
     return reply
   }, jump, charts.show, workspace.show)
+  const registry = mountRegistry(api)
   const desk = mountDesk($('desk'), {
+    registry,
     workspace: () => workspace.show(), mission,
     ask, open: jump, graph: () => showDesk(false), fleet: fleet.show, outside: fleet.showOutside, charts: charts.show,
     project() { showDesk(false); project(undefined, []) },

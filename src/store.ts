@@ -1,3 +1,4 @@
+import { Registry } from './registry.ts'
 import { EventEmitter } from 'node:events'
 import { chmodSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -126,6 +127,7 @@ export class Store extends EventEmitter<{
   source: [id: string], event: [StoreEvent], journal: [taskId: string, entry: JournalEntry], task: [Task], leg: [Leg], helper: [taskId: string, helper: Helper], trace: [TraceRow],
   news: [CrewNews] // said, and once more when a task gets it
 }> {
+  readonly registry: Registry
   private db: DatabaseSync
   private statements = new Map<string, StatementSync>()
 
@@ -134,6 +136,7 @@ export class Store extends EventEmitter<{
     this.db = openDatabase(file)
     this.db.exec('pragma busy_timeout = 5000; pragma journal_mode = wal; pragma synchronous = normal;')
     this.db.exec(SCHEMA)
+    this.registry = new Registry(this.db)
     if (!this.all('pragma table_info(links)').some(({ name }) => name === 'auto')) this.db.exec('alter table links add column auto integer')
     if (!this.all('pragma table_info(links)').some(({ name }) => name === 'quiet')) this.db.exec('alter table links add column quiet integer')
     this.prune(keepDays)

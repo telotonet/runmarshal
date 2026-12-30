@@ -1094,3 +1094,17 @@ test('cli says how to start a stopped daemon', async () => {
   assert.equal(result.code, 1)
   assert.match(result.out, /baton up/)
 })
+
+test('registry separates owner configuration and shared agent facts', async () => {
+  const owner = { authorization: 'Bearer '+await login() }
+  const url = '/api/registry'
+  assert.equal((await call('GET',url)).status,403)
+  assert.equal((await call('POST',url,{op:'policy',level:4})).status,400)
+  assert.equal((await call('POST',url,{op:'upsert',id:'hidden',name:'Private',kind:'note',private:true},owner)).status,200)
+  assert.equal((await call('POST',url,{op:'get',id:'hidden'})).status,400)
+  const body={op:'upsert',id:'demo',name:'Example',kind:'project'}
+  assert.equal((await call('POST',url,body)).body.version,1)
+  assert.equal((await call('POST',url,{...body,name:'Conflict'})).status,409)
+  assert.match((await call('POST',url,{op:'context',query:'Example'})).body.context,/Example/)
+  assert.equal((await call('GET',url,undefined,owner)).body.rows.length,2)
+})

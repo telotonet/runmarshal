@@ -80,7 +80,7 @@ test('the handshake: a known version is kept, an unknown method is refused, noti
     assert.equal((await box.send('server/discover')).error.code, -32601)
     assert.deepEqual((await box.send('ping')).result, {})
     const { tools } = (await box.send('tools/list')).result
-    assert.deepEqual(tools.map((tool: any) => tool.name).sort(), ['baton_accept', 'baton_canvas', 'baton_chart', 'baton_connect_provider', 'baton_exclude', 'baton_goal', 'baton_link', 'baton_mission', 'baton_models', 'baton_off', 'baton_open', 'baton_order', 'baton_result', 'baton_say', 'baton_settings', 'baton_source', 'baton_start', 'baton_status', 'baton_stop', 'baton_submit', 'baton_undo'])
+    assert.deepEqual(tools.map((tool: any) => tool.name).sort(), ['baton_accept', 'baton_canvas', 'baton_chart', 'baton_connect_provider', 'baton_context', 'baton_exclude', 'baton_goal', 'baton_link', 'baton_mission', 'baton_models', 'baton_off', 'baton_open', 'baton_order', 'baton_registry', 'baton_result', 'baton_say', 'baton_settings', 'baton_source', 'baton_start', 'baton_status', 'baton_stop', 'baton_submit', 'baton_undo'])
     for (const { inputSchema } of tools) for (const key of inputSchema.required) assert.ok(inputSchema.properties[key])
   } finally {
     await box.close()

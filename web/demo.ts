@@ -5,6 +5,7 @@ import { english, tr } from './language.ts'
 // ?together=1 several at once in the first crew, with roles that the owner has made; 2: one of them has stopped with a question, and one waits for a free place.
 // Crews speak to each other every ten seconds; PATCH links/:id {talk: false} silences them.
 // ?n=0..10 crews, ?sources=0 without their schedules, ?live=0 stops the invented events, ?attention=0 hides the requests to the owner.
+import { openStore } from '../src/store.ts'
 import { createServer, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { addRole, setCommon, setCrew, settingsOf } from '../src/settings.ts'
@@ -1255,6 +1256,10 @@ view.update(graph)`, headers: { ...page.headers, 'content-type': 'text/javascrip
 
 /** `asked` hears everything that would change something, and may refuse it. */
 export function serve(port: number, asked: (method: string, path: string, body: any) => string | void = () => {}) {
+  const sample = openStore(':memory:')
+  sample.registry.networks()
+  sample.registry.write({id:'content-en',version:1,name:'English network',aliases:['EN','Global studio'],fields:{cadence:'Daily',timezone:'UTC'},reason:'Publishing schedule approved'},'owner')
+  sample.registry.write({id:'launch',kind:'decision',name:'Publish short clips first',parent:'content-en',links:['content-ru'],fields:{reason:'Compare retention before translating long videos'}},'owner')
   const worlds = new Map<string, { graph: Graph, streams: Set<ServerResponse>, settings: ReturnType<typeof demoSettings>, sources?: ReturnType<typeof demoSources>, trackers: ReturnType<typeof demoTrackers>, ticket?: ReturnType<typeof demoTicket>, through: ReturnType<typeof demoThrough>, desk: ReturnType<typeof demoDesk>, goalRoute: ReturnType<typeof demoGoal>, skills: ReturnType<typeof demoSkills>, knows: ReturnType<typeof demoKnows>, talk: Map<string, TalkRow[]>, old: boolean, speaks(at?: number): void }>()
   const world = (key: string) => {
     let found = worlds.get(key)
@@ -1330,6 +1335,13 @@ export function serve(port: number, asked: (method: string, path: string, body: 
     const json = (data: unknown, status = 200) => void res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(data))
     const [, , kind, id, action] = url.pathname.split('/')
     if (url.pathname === '/ui/login') return json({ token: 'demo' })
+    if (url.pathname === '/api/registry') {
+      try {
+        if (req.method === 'GET') return json({...sample.registry.dashboard(),crews:[],demo:true})
+        if (body?.op === 'bind' || body?.op === 'sync') return json({error:{message:'Connect services in the local app.'}},400)
+        return json(sample.atomic(()=>sample.registry.request(body,true)))
+      } catch (e) { return json({error:{message:(e as Error).message}},400) }
+    }
     if (url.pathname === '/api/external') {
       const now = Date.now()
       return json({ limited: false, sessions: [
@@ -1470,6 +1482,7 @@ export function serve(port: number, asked: (method: string, path: string, body: 
     }
     return json(kind === 'graph' ? graph : { ok: true })
   }).listen(port, '127.0.0.1')
+  server.once('close',()=>sample.close())
   return { server, world }
 }
 

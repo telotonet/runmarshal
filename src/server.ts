@@ -1,3 +1,5 @@
+import { Problem } from './registry.ts'
+import { syncOne, monitor } from './monitor.ts'
 import { observed } from './observers.ts'
 import { counts } from './external.ts'
 import { randomBytes } from 'node:crypto'
@@ -1157,6 +1159,17 @@ async function api(deps: Deps, req: IncomingMessage, res: ServerResponse, url: U
 
   switch (route) {
     case 'GET state': return ok(state(deps))
+    case 'GET registry': return ok({ ...store.registry.dashboard(), crews: Object.keys(getConfig().crews) })
+    case 'POST registry': {
+      const data = await given()
+      try {
+        if (page && data?.op === 'sync') return ok(await syncOne(store, data.id))
+        return ok(store.atomic(() => store.registry.request(data, Boolean(page))))
+      } catch (e) {
+        if (e instanceof Problem) throw new HttpError(e.message.startsWith('Version conflict') ? 409 : 400, e.message)
+        throw e
+      }
+    }
     case 'GET external': {
       const snapshot = observed(store.knownSessions())
       return ok(page ? snapshot : counts(snapshot))
@@ -1684,10 +1697,12 @@ export async function start({ port }: { port?: number } = {}): Promise<Server> {
   await runner.start()
   sources.start()
   logins.start()
+  const stopMonitor = monitor(store,runner)
   const hub = startHub({ store, health, runner })
   return {
     port: server.port,
     async close() {
+      await stopMonitor()
       hub.close()
       logins.close()
       ratings.close()
