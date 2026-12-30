@@ -113,10 +113,14 @@ export function monitor(store:Store,runner:Runner) {
     }
     const changedProjects = new Set<string>()
     if (p.observe) {
-      for (const s of observed(store.knownSessions()).sessions.slice(0,100)) {
-        const changed = reg.signal('session:'+s.id,{id:s.id,source:s.source,state:s.state,project:s.project,parent:s.parent,tool:s.tool})
-        if (changed && s.state==='idle' && s.project && Date.now()-s.updated<120000) changedProjects.add(s.project)
-      }
+      const snapshot=observed(store.knownSessions())
+      store.atomic(()=>{
+        for (const s of snapshot.sessions) {
+          reg.observeSession(s)
+          const changed = reg.signal('session:'+s.id,{id:s.id,source:s.source,state:s.state,project:s.project,parent:s.parent,tool:s.tool})
+          if (changed && s.state==='idle' && s.project && Date.now()-s.updated<120000) changedProjects.add(s.project)
+        }
+      })
     }
     if (p.level >= 2) for (const t of store.listTasks({top:true,limit:100})) {
       if (!t.forget && t.state === 'running' && Date.now()-t.updatedAt > 3600000)

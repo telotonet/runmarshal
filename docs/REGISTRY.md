@@ -34,6 +34,12 @@ The same operations are JSON requests to `POST /api/registry`. Send the current 
 
 The page session also provides `GET /api/registry` and the operations `policy`, `networks`, `bind` and `sync`. Agents cannot use these operations through their main token. A host process with access to the owner's files or the ability to open an owner session must be trusted. Run untrusted tools under a separate OS identity.
 
+## Local activity
+
+Start the real dashboard with `node scripts/live.ts`. The Active tab keeps a working subagent alongside its parent. Recent lists inactive trees. Failed includes trees with a failed member. Status is inferred from the client, never from a simulated task. The last snapshot is marked disconnected if polling fails.
+
+Enable **Registry → Autopilot → Observe external session metadata** for project history. Expand a session and select **Project history**. The monitor samples once per minute, so short-lived steps can be missed. A digest of the local working directory separates unrelated folders with the same name. Paths that differ by symlink or checkout are tracked separately. The local database retains up to 3,000 changes across folders including session ID, source, status, folder basename, model, parent ID, timestamp and last tool name. It excludes transcripts, session titles, tool arguments and absolute paths. Use **Activity → Clear session history** to clear those records. Disable recording first to prevent repopulation.
+
 ## Credentials and profile checks
 
 The local vault encrypts each provider and slot independently using AES-256-GCM and a random nonce. Supply a separate 32-byte binary key file owned by your user, mode 0600. Keep its backup separate from the vault. Losing it loses access to the encrypted credentials. A process with access to the key and vault files can decrypt them. For an unattended launchd service, the service must receive the same key **path** in its environment. A shell export affects processes started from that shell.

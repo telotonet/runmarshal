@@ -146,3 +146,50 @@
   #desk .d-tabs { gap: 0 }
   #desk .d-tabs button { padding-inline: 8px }
 }
+
+#desk .sessions { margin:0 0 22px; padding:20px 24px 14px; border-radius:18px; border:1px solid var(--d-line); background:var(--d-card) }
+#desk .ss-head,#desk .ss-toolbar,#desk .ss-tabs,#desk .sessions ~ .d-welcome { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
+#desk .ss-head h2,#desk .sessions ~ .d-welcome h2 { margin:0; font-size:18px; letter-spacing:-.035em }
+#desk .ss-time,#desk .ss-info,#desk .sessions small,#desk .sessions time,#desk .ss-tool { font-size:12px; color:var(--d-muted) }
+#desk .ss-head button,#desk .ss-toolbar select,#desk .sessions ~ .d-welcome button { margin:0 0 0 auto }
+#desk .ss-more,#desk .d-registry { font-weight:600; color:var(--d-accent); padding:8px 10px; background:var(--d-base) }
+#desk .ss-toolbar { margin:14px 0; padding-bottom:14px; border-bottom:1px solid var(--d-line) }
+#desk .ss-toolbar select { padding:6px; background:var(--d-base); border:1px solid var(--d-line); border-radius:8px; max-width:100% }
+#desk .ss-tabs { gap:3px; background:var(--d-base); padding:3px; border-radius:11px }
+#desk .ss-tabs button { font-size:13px; font-weight:550; padding:7px 13px; color:var(--d-muted) }
+#desk .ss-tabs button[aria-pressed=true] { background:var(--d-card); box-shadow:0 1px 4px #0002; color:var(--d-ink) }
+#desk .ss-tree + .ss-tree { border-top:1px solid var(--d-line) }
+#desk .ss-session summary { display:grid; align-items:center; grid-template-columns:136px minmax(0,1fr) minmax(96px,20%) 64px; gap:14px; padding:12px 6px; border-radius:8px; list-style:none }
+#desk .ss-session summary::-webkit-details-marker { display:none }
+#desk .ss-session summary:hover,#desk .ss-session[open] { background:var(--d-base) }
+#desk .ss-session :is(strong,small,.ss-tool) { display:block; text-overflow:ellipsis; overflow:hidden; white-space:nowrap }
+#desk .ss-session small { margin-top:3px }
+#desk .ss-meta { padding:8px 20px; overflow-wrap:anywhere }
+#desk .ss-state { font-size:13px; color:var(--d-muted); font-weight:570 }
+#desk .ss-state::before { display:inline-block; content:''; width:7px; height:7px; background:currentColor; border-radius:50%; margin-right:8px }
+#desk .ss-state[data-state=busy] { color:var(--done) }
+#desk .ss-state[data-state=failed],#desk .ss-off .ss-time { color:var(--failed) }
+#desk .ss-info { padding-top:12px }
+#desk .sessions ~ .d-welcome { padding:20px 24px; text-align:left }
+#desk .sessions ~ .d-welcome p { margin:4px 0 }
+#desk .sessions ~ .d-welcome[hidden] { display:none }
+@media(max-width:720px) {
+  #desk .sessions { padding:14px 12px }
+  #desk .ss-head { gap:4px }
+  #desk .ss-time { order:3; width:100% }
+  #desk .ss-tabs button { padding:6px 9px }
+  #desk .ss-session summary { grid-template-columns:minmax(0,1fr) auto; gap:6px }
+  #desk .ss-session summary div { grid-area:2/1/3/-1 }
+  #desk .ss-session time { grid-area:1/2 }
+  #desk .ss-session .ss-tool { grid-column:1/-1 }
+}
+.ss-history { margin:auto; width:min(680px,94vw); max-height:80dvh; border:1px solid var(--edge); border-radius:18px; background:var(--plate); color:var(--ink); padding:22px; font:14px/1.5 system-ui,sans-serif; overflow:auto }
+.ss-history::backdrop { background:#0b162560; backdrop-filter:blur(10px) }
+.ss-history-head,.ss-event { display:flex; gap:20px; align-items:baseline; overflow-wrap:anywhere }
+.ss-history-head { justify-content:space-between }
+.ss-history-head button { padding:8px 12px; background:var(--well); border-radius:10px }
+.ss-history h2 { margin:0 }
+.ss-event { border-top:1px solid var(--edge); padding:14px 0 }
+.ss-event p { margin:4px 0 }
+.ss-event code,.ss-event time { color:var(--ink-2); font-size:12px }
+.ss-event time { flex:none }

@@ -14,15 +14,15 @@ Codex · Claude Code · OpenCode
 
 ## Quick start
 
-On **macOS with Node.js 24+ and Git**, try the local demo with sample tasks. No API keys or npm install required.
+On **macOS with Node.js 24+ and Git**, open your local sessions. No npm install required.
 
 ```sh
 git clone https://github.com/telotonet/runmarshal.git
 cd runmarshal
-node web/demo.ts
+node scripts/live.ts
 ```
 
-Open the URL printed in Terminal. Click an agent to inspect its work. Press **Ctrl+C** to stop.
+Open the private link from Terminal. Press **Ctrl+C** to stop.
 
 ### Run on your Mac
 
@@ -46,6 +46,8 @@ Open **Registry** from the dashboard. Group accounts into networks, find them by
 [Configure context, profile sync, the encrypted vault and autonomy levels](docs/REGISTRY.md)
 
 ### Find sessions you started elsewhere
+
+The dashboard separates active sessions from recent runs and failures. Expand a session to see its parent, last reported tool and timestamp. For a new local link run `node scripts/live.ts --link` in the same environment. The examples in the screenshots are synthetic and require an explicit `node web/demo.ts` launch.
 
 Open **Agents ↗** to see local Codex, Claude Code and OpenCode sessions, their subagents and the last tool used. External sessions are read-only.
 

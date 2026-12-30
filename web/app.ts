@@ -1386,6 +1386,10 @@ function start(): void {
     graph = next
     const { title, sub } = headline(next)
     $('headline').textContent = document.title = current === local ? title : current.name + ' · ' + title
+    if (document.documentElement.hasAttribute('data-demo')) {
+      document.title = 'Demo · ' + document.title
+      $('headline').textContent = 'Demo · ' + $('headline').textContent
+    }
     $('sub').textContent = sub.replace(/(\d) /g, '$1\u00a0')
     const bare = !next.crews.length
     // Only what is really seen there: a button replaced under a finger loses its press.
@@ -1590,6 +1594,7 @@ function start(): void {
       desk.update(graph)
     }
     $('desk').hidden = !on
+    desk.visible?.(on)
     for (const id of ['controls', 'picked', 'top', 'attention', 'course', 'graph', 'talk', 'say-box', 'cover', 'hint', 'panel']) $(id).inert = on
     if (!location.hash) history.replaceState(null, '', location.pathname + (on ? '?desk=1' : ''))
     if (!on) margins()

@@ -1321,7 +1321,7 @@ export function serve(port: number, asked: (method: string, path: string, body: 
     const url = new URL(req.url!, 'http://localhost')
     const file = pageFile(url.pathname) ?? canvasFile(url.pathname)
     if (['/ui', '/canvas'].includes(url.pathname)) shown = url.search.slice(1)
-    if (file) return void res.writeHead(200, file.headers).end(file.body)
+    if (file) return void res.writeHead(200, file.headers).end(url.pathname === '/ui' ? file.body.replace('<html ', '<html data-demo ') : file.body)
     const { graph, streams, settings, through, sources, trackers, ticket, desk, goalRoute, skills, knows, talk, old } = world(shown)
     let text = ''
     for await (const chunk of req) text += chunk

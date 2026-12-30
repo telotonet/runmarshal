@@ -1,3 +1,4 @@
+import { mountSessions } from './sessions.ts'
 import { tr } from './language.ts'
 import type { Graph, GraphCrew, GraphMember, RoleId } from '../src/types.ts'
 import { button, el, plural } from './parts.ts'
@@ -82,7 +83,9 @@ const rank = (c: GraphCrew) => ({ working: 0, checking: 1, you: 2, failed: 3, wa
 const filters = [['all', tr('Все')], ['active', tr('В работе')], ['failed', tr('Сбои')], ['done', tr('Готово')]] as const
 
 export function mountDesk(root: HTMLElement, actions: Actions) {
-  const brand = el('div', 'd-brand', icon('logo'), 'RunMarshal')
+  const sample = document.documentElement.hasAttribute('data-demo')
+  const feed = sample ? undefined : mountSessions(root,actions.outside)
+  const brand = el('div', 'd-brand', icon('logo'), sample ? 'RunMarshal · Demo' : 'RunMarshal')
   const nav = el('nav', '', control('space', tr('Холст'), actions.workspace), control('graph', tr('Граф'), actions.graph), control('tasks', tr('Все задачи'), actions.board),
     control('chart', tr('Диаграммы'), actions.charts), control('screen', tr('Машины'), actions.fleet))
   const project = control('plus', tr('Проект'), actions.project, 'd-add')
@@ -103,6 +106,7 @@ export function mountDesk(root: HTMLElement, actions: Actions) {
   const composer = el('section', 'd-compose', field, el('div', 'd-address', address, role, director, send))
   const welcome = el('section', 'd-welcome', icon('graph'), el('h2', '', tr('С чего начнём?')),
     el('p', '', tr('Выберите папку проекта. Затем дайте первое поручение ведущему команды.')), control('plus', tr('Добавить проект'), actions.project, 'd-add'))
+  if(!sample) welcome.replaceChildren(el('div','',el('h2','','Run a team here'),el('p','','Connect a project to assign tasks. Sessions started elsewhere stay read-only.')),control('plus','Add project',actions.project,'d-add'))
   const search = el('input')
   search.type = 'search'
   search.placeholder = tr('Поиск')
@@ -123,7 +127,7 @@ export function mountDesk(root: HTMLElement, actions: Actions) {
   const toolbar = el('div', 'd-tools', el('div', 'd-tabs', ...tabs), el('label', 'd-search', icon('search'), search, el('kbd', '', '/')))
   const work = el('div', 'd-work', composer, toolbar, list)
   const grid = el('div', 'd-grid', work, stack)
-  root.replaceChildren(header, el('div', 'd-wrap', intro, welcome, grid))
+  root.replaceChildren(header, el('div', 'd-wrap', intro, feed?.section, welcome, grid))
 
   let previous = '', selected = keptHere.get('baton-desk-crew') ?? ''
   const draftKey = () => 'baton-desk-text:' + address.value + ':' + role.value
@@ -266,6 +270,7 @@ export function mountDesk(root: HTMLElement, actions: Actions) {
     const count = crews.reduce((n, c) => n + c.queued + Number(c.task?.state === 'queued'), 0)
     summary.textContent = [plural(crews.length, tr('команда'), tr('команды'), tr('команд')), active ? plural(active, tr('агент в работе'), tr('агента в работе'), tr('агентов в работе')) : tr('Нет активных агентов'),
       helpers && plural(helpers, tr('помощник'), tr('помощника'), tr('помощников')), count && tr('В очереди ') + count].filter(Boolean).join('   ·   ')
+    if(!sample) summary.textContent = crews.length ? 'Managed · '+summary.textContent : 'No managed teams yet'
     welcome.hidden = Boolean(crews.length)
     grid.hidden = !crews.length
     const changed = JSON.stringify(crews.map(c => [c.id, c.name]))
@@ -304,5 +309,5 @@ export function mountDesk(root: HTMLElement, actions: Actions) {
     }
     draw()
   }
-  return { update }
+  return { update, visible:feed?.visible }
 }

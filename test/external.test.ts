@@ -104,3 +104,35 @@ test('Codex, Claude Code and custom producers keep separate trees and hide trans
   assert.equal(rows[1].parent, rows[0].id)
   assert.equal(observed(new Set(['t1'])).sessions.filter(s => s.source === 'Codex').length, 0)
 })
+
+test('live groups include a working grandchild without counting the parent as active',async()=>{
+  const {groupsOf}=await import('../web/sessions.ts')
+  const rows = ['a','b','c','d'].map((id,i)=>({id,source:i===3?'Codex':'OpenCode',parent:[null,'a','b',null][i],title:'',model:'',agent:'',project:'',updated:100,state:(['idle','idle','busy','failed'] as const)[i]}))
+  assert.deepEqual(groupsOf(rows,'Active','').flat().map(r=>r.row.id),['a','b','c'])
+  assert.deepEqual(groupsOf(rows,'Recent','').flat().map(r=>r.row.id),['d'])
+  assert.equal(groupsOf(rows,'Failed','OpenCode').length,0)
+  assert.equal(groupsOf([],'Active','').length,0)
+})
+
+test('activity isolates same-name folders and never saves titles or full paths',async()=>{
+  const {openStore}=await import('../src/store.ts')
+  const {folderKey}=await import('../src/external.ts')
+  const s=openStore(':memory:'), r=s.registry
+  const a=folderKey('/secret/one/shop')!, b=folderKey('/secret/two/shop')!
+  assert.notEqual(a,b)
+  const row={id:'Codex:a',folderId:a,project:'shop',parent:null,source:'Codex',title:'secret title',agent:'',model:'x',state:'busy' as const,updated:123}
+  r.observeSession(row)
+  assert.equal(r.timeline(a).length,0)
+  r.configure({observe:true})
+  r.observeSession(row)
+  r.observeSession({...row,updated:124})
+  r.observeSession({...row,updated:125,state:'idle'})
+  r.observeSession({...row,id:'OpenCode:b',source:'OpenCode'})
+  assert.equal(r.timeline(a).length,3)
+  assert.equal(r.timeline(b).length,0)
+  assert.doesNotMatch(JSON.stringify(r.timeline(a)),/secret/)
+  assert.throws(()=>r.request({op:'timeline',folder:a},false))
+  r.request({op:'clear_activity'},true)
+  assert.equal(r.timeline(a).length,0)
+  s.close()
+})

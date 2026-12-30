@@ -2,7 +2,7 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, readdir
 import { basename, join } from 'node:path'
 import { homedir } from 'node:os'
 import { paths, readInside } from './paths.ts'
-import { clean, outside, type Outside, type Snapshot } from './external.ts'
+import { clean, folderKey, outside, type Outside, type Snapshot } from './external.ts'
 
 const LIMIT = 100
 const fresh = (at: number, now: number) => now - at > 600_000 ? 'stale' : 'busy'
@@ -67,6 +67,7 @@ function transcripts(root: string, codex: boolean, now: number): Snapshot {
         if (!meta?.id) continue
         row.id = meta.id
         row.parent = meta.source?.subagent?.thread_spawn?.parent_thread_id ?? null
+        row.folderId = folderKey(meta.cwd)
         row.project = clean(basename(String(meta.cwd ?? '')))
         row.model = clean(lines.find(l => l.type === 'turn_context')?.payload?.model)
         row.tool = clean(lines.find(l => l.type === 'response_item' && l.payload?.type === 'function_call')?.payload.name)
@@ -76,6 +77,7 @@ function transcripts(root: string, codex: boolean, now: number): Snapshot {
         const event = lines.find(l => ['user','assistant'].includes(l.type))
         if (!event) continue
         if (!parent && event.sessionId) row.id = String(event.sessionId)
+        row.folderId = folderKey(event.cwd)
         row.project = clean(basename(String(event.cwd ?? '')))
         row.title = clean(lines.find(l => l.type === 'custom-title')?.customTitle)
         row.model = clean(lines.find(l => l.type === 'assistant')?.message?.model)
@@ -109,7 +111,7 @@ function codexSessions(home: string, now: number): Snapshot {
       const updated = Math.max(Number(r.updated_at_ms), Number(item.get(id)?.created_at_ms ?? 0), Number(t?.completed_at ?? t?.started_at ?? 0) * 1000)
       const state = t?.status === 'inProgress' ? fresh(updated, now) : t?.status === 'failed' ? 'failed'
         : ['completed','interrupted'].includes(String(t?.status)) ? 'idle' : 'unknown'
-      return { id, parent: r.parent_thread_id ? String(r.parent_thread_id) : null, project: clean(basename(String(r.cwd))),
+      return { id, folderId:folderKey(r.cwd), parent: r.parent_thread_id ? String(r.parent_thread_id) : null, project: clean(basename(String(r.cwd))),
         title: clean(r.name), agent: clean(r.agent_role), model: clean(r.model), tool: clean(tool.get(id)?.item_type), state, updated }
     })
     return { sessions, limited: rows.length > LIMIT }

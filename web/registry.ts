@@ -186,6 +186,9 @@ export function mountRegistry(api:Api) {
     if (tab==='Records') return records()
     if (tab==='Autopilot') return controls()
     const block=el('div','rg-form',el('h3','',tab))
+    if (tab==='Activity' && !data.demo) block.append(btn('Clear session history',async()=>{
+      if (confirm('Delete saved external session history? Recording will continue if enabled.')) await action({op:'clear_activity'})
+    }))
     if (tab==='Activity') for (const s of data.signals) block.append(el('div','rg-line',el('small','',when(s.at)),el('strong','',s.project || s.id || s.source),s.state))
     if (tab==='Usage') for (const s of data.stats) block.append(el('div','rg-line',el('strong','',s.agent),s.done+'/'+s.runs+' completed',s.tokens.toLocaleString()+' reported tokens · $'+s.usd.toFixed(2)+' recorded'))
     if (tab==='Vault') {

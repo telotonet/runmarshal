@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
+import type { Outside } from './external.ts'
 import { getConfig, own } from './config.ts'
 import { clean } from './secrets.ts'
 import { brief, rank, type Entry } from './context.ts'
@@ -45,6 +46,9 @@ export class Registry {
       CREATE TABLE IF NOT EXISTS bindings (id TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS preferences (id TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS signals (id TEXT PRIMARY KEY, at INTEGER, data TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS activity (seq INTEGER PRIMARY KEY, folder TEXT, session TEXT, at INTEGER, data TEXT);
+      CREATE INDEX IF NOT EXISTS activity_folder ON activity(folder,at);
+      CREATE INDEX IF NOT EXISTS activity_latest ON activity(session,seq);
       CREATE TABLE IF NOT EXISTS receipts (id TEXT PRIMARY KEY, item TEXT, version INTEGER, request TEXT);
     `)
     try {
@@ -200,6 +204,23 @@ export class Registry {
     check(providers.includes(b.provider) && /^[a-zA-Z0-9._-]{1,150}$/.test(b.remote) && (!b.slot || key(b.slot)))
     this.db.prepare('INSERT OR REPLACE INTO bindings VALUES (?,?)').run(id,JSON.stringify(b))
   }
+  observeSession(s:Outside) {
+    if (!this.policy.observe || !s.folderId || !s.project || !Number.isFinite(s.updated)) return
+    // No prompts, titles, raw paths, tool arguments, or outputs.
+    const data = JSON.stringify({project:s.project,source:s.source,state:s.state,model:s.model,tool:s.tool,status:s.status,parent:s.parent})
+    const last = this.db.prepare('SELECT folder,at,data FROM activity WHERE session=? ORDER BY seq DESC LIMIT 1').get(s.id)
+    if (last?.data===data && last.folder===s.folderId) {
+      if (Number(last.at)<s.updated) this.db.prepare('UPDATE activity SET at=? WHERE seq=(SELECT max(seq) FROM activity WHERE session=?)').run(s.updated,s.id)
+      return
+    }
+    this.db.prepare('INSERT INTO activity(folder,session,at,data) VALUES (?,?,?,?)').run(s.folderId,s.id,s.updated,data)
+    this.db.exec('DELETE FROM activity WHERE seq <= (SELECT seq FROM activity ORDER BY seq DESC LIMIT 1 OFFSET 3000)')
+  }
+  timeline(folder:string) {
+    check(typeof folder==='string' && /^[a-f0-9]{32}$/.test(folder))
+    return this.db.prepare('SELECT at,data,session FROM activity WHERE folder=? ORDER BY at DESC,seq DESC LIMIT 80').all(folder)
+      .map(r=>({at:r.at,session:r.session,...parse(r)}))
+  }
   forgetSignal(id:string) { this.db.prepare('DELETE FROM signals WHERE id=?').run(id) }
   signal(id:string, data:object) {
     const raw = JSON.stringify(data)
@@ -259,6 +280,11 @@ export class Registry {
         check(row && (owner || !row.private),'Record not found')
         return row
       }
+      case 'timeline': if (owner) return {observe:this.policy.observe,events:this.timeline(p.folder)}; break
+      case 'clear_activity': if (owner) {
+        this.db.exec("DELETE FROM activity; DELETE FROM signals WHERE id LIKE 'session:%'")
+        return {ok:true}
+      }; break
       case 'request_sync': {
         const row = this.item(key(p.id))
         check(row && !row.archived && !row.private && this.policy.level>0 && this.binding(row.id),'No accessible connection')

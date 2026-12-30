@@ -1,11 +1,18 @@
+import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, join, isAbsolute, normalize } from 'node:path'
 import { redact } from './secrets.ts'
 
 const LIMIT = 200
 type State = 'busy' | 'idle' | 'failed' | 'stale' | 'unknown'
+// Match sessions across clients without exposing absolute paths to the page.
+export function folderKey(path:unknown) {
+  if (typeof path!=='string'||!isAbsolute(path)) return undefined
+  return createHash('sha256').update(normalize(path).replace(/\/+$/,'')).digest('hex').slice(0,32)
+}
 export interface Outside {
+  folderId?: string
   source?: string, id: string, parent: string | null, project: string, title: string, agent: string, model: string,
   state: State, updated: number, tool?: string, status?: string
 }
@@ -48,7 +55,7 @@ export function outside(owned: Set<string>, file = join(process.env.XDG_DATA_HOM
       const updated = Math.max(Number(r.time_updated), Number(r.time_busy), Number(r.time_idle))
       const state = busy ? now - updated > 600_000 ? 'stale' : 'busy'
         : r.idle_outcome === 'failed' ? 'failed' : r.time_idle ? 'idle' : 'unknown'
-      sessions.push({ id, parent: r.parent_id ? String(r.parent_id) : null, project: clean(basename(String(r.directory))),
+      sessions.push({ id, folderId:folderKey(r.directory), parent: r.parent_id ? String(r.parent_id) : null, project: clean(basename(String(r.directory))),
         title: clean(r.title), agent: clean(r.agent), model: [clean(r.provider), clean(r.model_id)].filter(Boolean).join('/'),
         state, updated, ...(tool && { tool: clean(tool.name), status: clean(tool.status) }) })
     }
