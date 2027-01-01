@@ -33,9 +33,9 @@ function session(id: string, dir: string, asked: string, said: string, at = Date
 }
 
 /** `answers`: what the AI of the marshal says, turn by turn. */
-function marshal(answers: string[], config: object = {}, project = folder()) {
+function marshal(answers: string[], config: object = {}, project = folder(), keeps = true) {
   const heard: RunRequest[] = []
-  const driver: Pick<AgentDriver, 'run'> = { async *run(_id, _config, request) { heard.push(request); yield { type: 'session', id: 's1' }; yield say(answers.shift() ?? 'Готово'); yield end } }
+  const driver: Pick<AgentDriver, 'run'> = { async *run(_id, _config, request) { heard.push(request); if (keeps) yield { type: 'session', id: 's1' }; yield say(answers.shift() ?? 'Готово'); yield end } }
   const drivers = { claude: driver, codex: driver, opencode: driver, command: driver }
   const w = world({ lead: () => DONE }, { crews: { shop: { name: 'Лавка', project, steps: false } }, ...config })
   const look = () => observed(w.store.knownSessions())
@@ -60,6 +60,12 @@ test('the marshal hands work out, tells what came of it, and remembers the talk'
   assert.equal(m.heard[2].resume, 's1')
   assert.doesNotMatch(m.heard[2].prompt, /Ты Маршал/)
   assert.match(m.heard[2].prompt, /Починить корзину/)
+})
+
+test('an AI that keeps no session hears the whole story before it goes on', async () => {
+  const m = marshal([deed({ do: 'task', crew: 'shop', text: 'Починить корзину' }), 'Отдал.'], {}, folder(), false)
+  await m.ask('почини корзину')
+  assert.match(m.heard[1].prompt, /Ты Маршал[\s\S]*Владелец пишет:\nпочини корзину[\s\S]*Ты ответил:[\s\S]*взяла задачу[\s\S]*Если всё готово/)
 })
 
 test('what several crews can only do together becomes one common goal', async () => {
