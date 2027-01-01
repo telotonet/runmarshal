@@ -96,6 +96,7 @@ export interface Submit {
 export interface Deps {
   store: Store
   office?: Office
+  addCrew?: (body: { project: string, name?: string, duty?: string }) => Promise<{ id: string, message: string }>
   health: Health
   live?: Live
   engine: { run(request: ChatRequest, options: { signal: AbortSignal, policy?: () => Policy, project?: string, instead?: () => string[], only?: () => string[] | undefined }): AsyncGenerator<ServedEvent> }
@@ -1702,6 +1703,7 @@ export async function start({ port }: { port?: number } = {}): Promise<Server> {
   } })
   const sources = new Sources(store, runner)
   const deps: Deps = { store, health, live, runner, logins, ratings, sources, callUpstream, engine: new Engine(store, health), protocols: { chat, responses, messages } }
+  deps.addCrew = body => saveCrew(deps, body, true)
   const office = deps.office = new Office(store, runner, () => deps)
   const server = await startServer(deps, { port })
   for (const { id } of store.docs<{ id: string }>('secret')) resolveSecret(`vault:${id}`)

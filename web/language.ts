@@ -2508,7 +2508,10 @@ const labels: Record<string, string> = {
   "раз в день в": "daily at",
   "по будням": "on weekdays",
   "по выходным": "on weekends",
-  "общее дело": "common goal"
+  "общее дело": "common goal",
+  "команда «": "team \"",
+  "» собрана (": "\" is ready (",
+  "Команда на папке": "Team for the folder"
 }
 
 function translate(text: string): string {

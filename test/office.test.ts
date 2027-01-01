@@ -25,7 +25,7 @@ async function call(method: string, path: string, body?: object, token = page): 
 before(async () => {
   co = await company()
   writeFileSync(join(home, 'config.json'), JSON.stringify({
-    agents: { sh: { type: 'command', name: 'Эхо', command: ['sh', '-c', 'echo "На связи"'] } }, teams: { default: ['sh'] }, crews: { site: { name: 'Сайт', project: site } },
+    agents: { sh: { type: 'command', name: 'Эхо', command: ['sh', '-c', `[ -f '${home}/say' ] && cat '${home}/say' && rm '${home}/say' || echo "На связи"`] } }, teams: { default: ['sh'] }, crews: { site: { name: 'Сайт', project: site } },
   }))
   server = await start({ port: 0 })
   const { body: { url } } = await call('POST', '/api/ui', { marshal: true }, main())
@@ -57,6 +57,23 @@ test('a word to the marshal comes back with an answer', async () => {
   }
   await call('DELETE', '/api/marshal')
   assert.deepEqual((await call('GET', '/api/office')).body.words, [])
+})
+
+test('the marshal makes a team for the folder the owner has named', async () => {
+  mkdirSync(join(home, 'pay'))
+  writeFileSync(join(home, 'say'), 'Собираю.\n```marshal\n[{"do":"project","folder":"~/pay","name":"Платежи","duty":"оплата заказов"}]\n```\n')
+  await call('POST', '/api/marshal', { text: 'возьми проект ~/pay' })
+  for (let i = 0; ; i++) {
+    const { words, crews } = (await call('GET', '/api/office')).body
+    if (!words.at(-1).thinking) {
+      assert.match(words.at(-1).deeds[0].said, /^команда «Платежи» собрана/)
+      assert.deepEqual(crews.map(({ name }: any) => name), ['Сайт', 'Платежи'])
+      break
+    }
+    assert.ok(i < 200)
+    await new Promise(done => setTimeout(done, 20))
+  }
+  await call('DELETE', '/api/marshal')
 })
 
 test('services are connected with a key that goes to the safe and is never shown', async () => {
