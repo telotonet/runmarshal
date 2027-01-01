@@ -91,7 +91,7 @@ export function mountDesk(root: HTMLElement, actions: Actions) {
   const project = control('plus', tr('Проект'), actions.project, 'd-add')
   const header = el('header', '', brand, nav, control('tune', tr('Настройки'), actions.settings, 'd-icon'), project)
   const status = el('span', 'd-status', el('i'), current.name), summary = el('p')
-  const intro = el('div', 'd-intro', el('h1', '', tr('Обзор')), status, button(tr('Агенты ↗'), 'd-outside', actions.outside), button("Registry", "d-outside d-registry", actions.registry), summary)
+  const intro = el('div', 'd-intro', el('h1', '', tr('Обзор')), status, button(tr('Агенты ↗'), 'd-outside', actions.outside), button("Registry", "d-outside d-registry", actions.registry), button(tr('Маршал'), 'd-outside d-marshal', () => { location.href = '/ui/marshal' }), summary)
 
   const field = el('textarea'), address = el('select'), role = el('select')
   address.ariaLabel = tr('Команда')

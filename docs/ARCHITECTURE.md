@@ -107,6 +107,9 @@ journal: `addJournal(taskId, entry)`, `journal(taskId, limit?): JournalEntry[]` 
 ### src/server.ts
 `startServer(...)`: HTTP: `/v1/*` и `/api/*`. `docs/API.md` описывает всё. `allow` проекта применяется по заголовку `x-baton-task` (ставит opencode из `BATON_TASK`) или `x-baton-project` (ставит `baton claude`); без них ограничений нет.
 
+### src/office.ts, marshal.ts, flow.ts, outbox.ts, reach.ts, digest.ts, clock.ts, services.ts, caller.ts, think.ts, web/marshal*.ts
+Маршал и всё вокруг команд, см. [MARSHAL.md](MARSHAL.md). `Office` собирает части и отвечает на свои маршруты (`OFFICE_ROUTES`, только для страницы). Данные лежат в `docs` (`store.doc`, `putDoc`): одна строка на процесс, работу, связь, письмо, слово. Обращения к ИИ вне задач идут через `think()`: без инструментов, по тем же запретам проекта.
+
 ### src/hub.ts
 Раз в 5–20 с шлёт снимок (до 48 КБ, без ключей и кода) и получает команды: `stop`, `resume`, `switch`, `heal`. Произвольного текста оттуда не принимает, законченную задачу заново не запускает.
 

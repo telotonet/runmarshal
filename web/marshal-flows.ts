@@ -66,7 +66,7 @@ function board(host: Host, flow: Flow): HTMLElement {
   }, tr('Взято в работу'))
   box.onkeydown = event => { if (event.key === 'Enter') void begin() }
   const crew = host.office.crews.find(({ id }) => id === flow.crew)?.name ?? flow.crew
-  return el('section', 'flow', el('header', '', el('div', '', el('h2', '', flow.name), el('p', '', [crew, flow.auto ? tr`сам находит тикеты${flow.project ? ` ${flow.project}` : ''}${flow.take === 'now' ? tr(' и сразу берёт') : ''}` : tr('работу даёте вы'), flow.lookedAt ? tr`смотрел ${ago(flow.lookedAt)}` : ''].filter(Boolean).join(' · ')), flow.error && el('p', 'wrong', flow.error)),
+  return el('section', 'flow', el('header', '', el('div', '', el('h2', '', flow.name), el('p', '', [crew, flow.auto ? tr`сам находит тикеты ${flow.project ?? ''}${flow.take === 'now' ? tr(' и сразу берёт') : ''}` : tr('работу даёте вы'), flow.lookedAt ? tr`смотрел ${ago(flow.lookedAt)}` : ''].filter(Boolean).join(' · ')), flow.error && el('p', 'wrong', flow.error)),
     el('div', 'acts', box, main(tr('Взять'), begin), button(tr('Настроить'), '', () => host.open({ kind: 'flow', id: flow.id })))),
   scroll, !open.length && el('p', 'none', tr('Сейчас здесь пусто. Дайте номер тикета или опишите задачу словами.')),
   done.length > 1 && button(all ? tr('Скрыть законченные') : tr`Законченные: ${done.length}`, 'text', () => { write(`flow-${flow.id}-old`, all ? '' : 'yes'); host.draw() }))

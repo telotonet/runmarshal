@@ -138,6 +138,25 @@ curl -H "$H" -X POST $B/api/ui -d '{}'          # {url}: ссылка на ст�
 
 Для одной команды страница может передать `first` в `POST /api/tasks`. Берётся `ai` из `GET /api/ais?crew=ID`. Если предложения больше нет, оно недоступно или сервис учится на запросах, ответ 409. Без `first` работает обычный подбор.
 
+### Страница Маршала
+
+`POST /api/ui {"marshal": true}` даёт ссылку на `/ui/marshal`. Следующее доступно только странице, главный ключ получит отказ: агент не должен нажимать кнопки владельца. Смысл всего описан в [MARSHAL.md](MARSHAL.md).
+
+| Запрос | Что делает |
+| --- | --- |
+| `GET office` | всё для страницы сразу |
+| `POST marshal {text}`, `DELETE marshal`, `PATCH marshal {ai}` | написать, начать заново, выбрать ИИ |
+| `POST marshal/ID/press {index, yes}`, `POST marshal/ID/stop` | решить о предложенном деле, остановить ответ |
+| `GET outside/ID`, `POST outside/ID {text}` | прочитать сессию, написать в неё |
+| `POST pairs {a, b, note, live}`, `PATCH`, `DELETE pairs/ID` | связь двух сессий |
+| `POST flows`, `DELETE flows/ID`, `POST flows/ID/begin {ticket или text}`, `POST flows/ID/look` | процессы |
+| `POST runs/ID {word, text}` | `take`, `next`, `retry`, `stop`, `say`, `fix` |
+| `POST out/ID {yes, text}`, `POST unclear/ID` | письмо на «да», сообщение без работы |
+| `PATCH digest`, `POST digest` | чтение рабочего чата |
+| `POST secrets`, `DELETE secrets/ID`, `POST services`, `DELETE services/ID` | сейф и сервисы |
+
+В `/api/events` страница получает `doc {kind, id}`, когда что-то из этого поменялось, и `word` вместе с ответом Маршала, пока он пишет.
+
 ## Состояние и события
 
 ```sh

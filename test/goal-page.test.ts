@@ -813,7 +813,7 @@ check('a crew with a task of its own that is not in the common thing still shows
 })
 
 check('a common thing that waits is among the requests to the owner, and its panel opens from there', 'n=2&goal=ask&attention=0', DESK, async page => {
-  assert.equal(await page.run('document.title'), 'Нужны вы')
+  assert.equal(await page.run('document.title'), 'Demo · Нужны вы')
   assert.match(await text(page, '#attention li'), /^Общее дело.*старую цену.*Ответить$/s)
   await pressText(page, 'Ответить', '#attention')
   await page.until(`document.activeElement.id === 'goal-fix'`)

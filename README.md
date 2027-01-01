@@ -37,6 +37,26 @@ The installer starts a local launchd service and backs up supported clients’ s
 
 ## Inside RunMarshal
 
+### Talk to one lead
+
+Open **Marshal** and write what you need in plain words. It knows every team, job and session, hands work to the right team and tells you what came out of it. Whatever would reach other people waits for your OK.
+
+![The Marshal's page: a conversation in the middle, what waits for you and what is in progress on the right](docs/screenshots/marshal.png)
+
+### Take a ticket all the way to production
+
+A flow carries a Jira ticket through code, a GitLab merge request, review in GitLab and in the work chat, rollout, watching the service and its logs, and a report in the ticket. Every step can be changed, skipped or told not to ask. Several jobs run side by side, each with its own context.
+
+![A flow board with six jobs at different steps from ticket to production](docs/screenshots/flows.png)
+
+### Link two sessions
+
+Pick any two Claude Code, Codex or OpenCode sessions, even ones you started in a terminal. Each learns what the other has done and hears the news after every turn.
+
+![Linked sessions, project teams and every agent session on this Mac](docs/screenshots/agents.png)
+
+[Marshal, flows, keys and the work chat (in Russian)](docs/MARSHAL.md)
+
 ### Keep project context across agents
 
 Open **Registry** from the dashboard. Group accounts into networks, find them by alias, inspect changes and share a project brief with Codex, Claude Code or OpenCode through MCP. Start with the two-network template or create your own records.
@@ -49,7 +69,7 @@ Open **Registry** from the dashboard. Group accounts into networks, find them by
 
 The dashboard separates active sessions from recent runs and failures. Expand a session to see its parent, last reported tool and timestamp. For a new local link run `node scripts/live.ts --link` in the same environment. The examples in the screenshots are synthetic and require an explicit `node web/demo.ts` launch.
 
-Open **Agents ↗** to see local Codex, Claude Code and OpenCode sessions, their subagents and the last tool used. External sessions are read-only.
+Open **Agents ↗** to see local Codex, Claude Code and OpenCode sessions, their subagents and the last tool used. On this map external sessions are read-only. To write to one, open it on the Marshal's page.
 
 ![OpenCode parent session and two subagents alongside independent Codex and Claude Code sessions](docs/screenshots/sessions.png?v=en)
 
