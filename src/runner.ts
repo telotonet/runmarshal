@@ -1,3 +1,4 @@
+import { secretsFor } from './vault.ts'
 import { spawn } from 'node:child_process'
 import { randomInt } from 'node:crypto'
 import { existsSync, realpathSync, statSync } from 'node:fs'
@@ -14,7 +15,7 @@ import { changesOf } from './facts.ts'
 import { chartHint, chartRequested, publishChart } from './charts.ts'
 import { checkGoalCrews, crewFrom, GOAL_AGREEMENT_MAX, GOAL_CREWS_MAX, GOAL_CREWS_MIN, GOAL_FROM_LEAD, GOAL_HALTED, goalAgreementText, goalHandover, goalNext, goalResult, goalVoice, goalView, isApplied, isGoalLead, isGoalOver, isGoalRoot, isGoalStep, mayTake, readAgreement, readJoint } from './goal.ts'
 import type { GoalHandoverInput, GoalNext, GoalPart, GoalState } from './goal.ts'
-import { addWorktree, bring, carry, changedFiles, changedSince, checkCarry, cloneModules, commitBranch, countedFrom, filesNow, HalfWritten, inGit, isKey, lacking, mend, obstacle, onesided, removeBranch, removeWorktree, renew, resolveRef, restoreWorktree, snapshot, summary, takeBack, taken, unjoined, workRoot, worktreePath } from './git.ts'
+import { addWorktree, bring, carry, changedFiles, changedSince, checkCarry, cloneModules, commitBranch, commitNext, countedFrom, filesNow, HalfWritten, inGit, isKey, lacking, mend, obstacle, onesided, removeBranch, removeWorktree, renew, resolveRef, restoreWorktree, snapshot, summary, takeBack, taken, unjoined, workRoot, worktreePath } from './git.ts'
 import type { GitSummary } from './git.ts'
 import { blockReason, buildPrompt, capital, clip, clipLine, isOurs, NOT_INSTALLED, reasonText, remedy, RESERVED, times, verdict, when } from './handoff.ts'
 import { busyWith } from './graph.ts'
@@ -648,6 +649,28 @@ export class Runner {
       await this.settled(task)
       if (task.asks === 'start') this.store.dropTicket(task.id)
       return this.decide(task, { end: 'rejected' }, 'stopped', task.asks === 'start' ? NOT_TAKEN : REJECTED)
+    })
+  }
+
+  /** The finished work as a commit for a merge request. It goes on waiting in its copy, so the crew may still be asked to mend it. */
+  async publish(id: string, title: string, last?: string): Promise<string> {
+    const task = this.withCopy(id)
+    if (!isFinal(task.state)) throw new Error('команда ещё работает над этой задачей')
+    await this.settled(task)
+    return this.alone(`publish:${task.id}`, task.dir, async () => {
+      const range = await this.range(task)
+      if (!range) throw new Error('точно не известно, что изменила эта задача')
+      if (!(await changedFiles(task.project, range.before, range.after)).length) throw new Error('команда не изменила ни одного файла')
+      return commitNext(task.project, range.before, range.after, title, last)
+    })
+  }
+
+  /** It was taken on the server, so the copy is not needed any more. */
+  async merged(id: string, branch: string): Promise<Task> {
+    const task = this.withCopy(id)
+    return this.alone(acceptKey(task.id), task.dir, async () => {
+      await this.settled(task)
+      return this.decide(task, { end: 'accepted', branch }, 'done', `слито из ветки ${branch}`)
     })
   }
 
@@ -2581,7 +2604,7 @@ export class Runner {
     const events = driver.run(member.id, member.config, {
       dir: task.dir, prompt, resume, readonly: isReader(task), reads: this.goalReads(task), materials: this.materialsOf(task),
       tools: own(getConfig().crews, task.crew ?? '')?.tools, skills,
-      env: { BATON_TASK: task.id }, signal: abort.signal,
+      env: { ...secretsFor(this.store, task.crew), BATON_TASK: task.id }, signal: abort.signal,
     })
     this.live?.begin(task.id, leg, gatewayModel(member.config) !== undefined)
     const write = (kind: JournalEntry['kind'], text: string) => this.journal(task.id, leg, member.id, kind, text)

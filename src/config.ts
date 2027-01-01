@@ -89,8 +89,8 @@ const count = rule(value => Number.isInteger(value) && value > 0, 'нужно ц
 const price = rule(value => typeof value === 'number' && value >= 0, 'нужно число не меньше нуля')
 const port = rule(value => Number.isInteger(value) && value > 0 && value < 65536, 'нужен номер порта от 1 до 65535')
 const url = rule(value => typeof value === 'string' && /^https?:\/\//.test(value) && URL.canParse(value), 'нужен адрес http:// или https://')
-const secret = rule(value => typeof value === 'string' && /^(?:(?:env|file|opencode|keychain):.|mcp:.+\/[^/]+$)/.test(value),
-  'нужна ссылка на ключ (env:, file:, opencode:, keychain: или mcp:ИМЯ/ПЕРЕМЕННАЯ), а не сам ключ')
+const secret = rule(value => typeof value === 'string' && /^(?:(?:env|file|opencode|keychain|vault):.|mcp:.+\/[^/]+$)/.test(value),
+  'нужна ссылка на ключ (env:, file:, opencode:, keychain:, vault: или mcp:ИМЯ/ПЕРЕМЕННАЯ), а не сам ключ')
 /** The key goes there with every request, so in the open only to this very Mac. */
 export function isTrackerUrl(value: unknown): value is string {
   if (typeof value !== 'string' || !URL.canParse(value)) return false

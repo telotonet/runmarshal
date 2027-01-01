@@ -556,6 +556,27 @@ export async function commitBranch(dir: string, before: string, after: string, n
   throw new Error(`не нашлось свободного имени для ветки ${name}`)
 }
 
+/** The same for a branch that lives on a server and grows: each state of the work is one commit more. The same work gives the same commit. */
+export async function commitNext(dir: string, before: string, after: string, title: string, last?: string): Promise<string> {
+  const root = await topLevel(dir)
+  const base = await line(git(root, ['rev-parse', `${before}^`]))
+  const { tree, torn } = await merge(root, before, base, after)
+  if (torn.length) throw new Error(`ветка не собралась из-за файлов: ${torn.join(', ')}. Ничего не тронуто`)
+  if (!last) return commitTree(root, tree, base, title)
+  if (await line(git(root, ['rev-parse', `${last}^{tree}`])) === tree) return last
+  const grown = await git(root, ['merge-base', '--is-ancestor', base, last]).then(() => true, () => false)
+  return line(git(root, ['commit-tree', '--no-gpg-sign', tree, '-p', last, ...(grown ? [] : ['-p', base]), '-m', title]))
+}
+
+/** Only from the service itself: for agents pushing is closed, see withoutPush(). Never by force. */
+export async function pushCommit(dir: string, commit: string, branch: string, remote = 'origin'): Promise<void> {
+  const root = await topLevel(dir)
+  await git(root, ['check-ref-format', `refs/heads/${branch}`])
+  await git(root, ['push', '--quiet', '--no-verify', remote, `${commit}:refs/heads/${branch}`])
+}
+
+export const remoteUrl = async (dir: string, remote = 'origin'): Promise<string> => line(git(await topLevel(dir), ['remote', 'get-url', remote]))
+
 /** Removes a branch made by commitBranch, when a common goal is not accepted as a whole. */
 export async function removeBranch(dir: string, name: string): Promise<void> {
   const root = await topLevel(dir)

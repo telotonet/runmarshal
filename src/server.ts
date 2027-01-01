@@ -47,6 +47,7 @@ import { addRole, lay, limitsIn, plainCrew, setCommon, setCrew, settingsOf, text
 import { readText } from './setup/files.ts'
 import { PRESETS } from './setup/presets.ts'
 import { skillsRoute } from './skills.ts'
+import { Office, OFFICE_ROUTES } from './office.ts'
 import { Sources } from './sources.ts'
 import { openStore } from './store.ts'
 import type { Said, Store, TraceRow } from './store.ts'
@@ -94,6 +95,7 @@ export interface Submit {
 
 export interface Deps {
   store: Store
+  office?: Office
   health: Health
   live?: Live
   engine: { run(request: ChatRequest, options: { signal: AbortSignal, policy?: () => Policy, project?: string, instead?: () => string[], only?: () => string[] | undefined }): AsyncGenerator<ServedEvent> }
@@ -958,7 +960,9 @@ function events(res: ServerResponse, { store, live }: Deps, only: string | null,
   const onTrace = (row: TraceRow) => talk({ from: 'trace', ...row })
   store.on('event', onEvent).on('journal', onJournal).on('task', onTask).on('leg', onLeg).on('source', onSource)
   // What agents say among themselves is for the owner, and an agent holds the main token.
+  const onDoc = (kind: string, id: string) => send('doc', { kind, id, ...(kind === 'word' && { word: store.doc('word', id) }) })
   if (page && !only) {
+    store.on('doc', onDoc)
     live?.on('live', onLive)
     store.on('journal', onSaid).on('trace', onTrace).on('helper', onHelper).on('news', onNews)
   }
@@ -969,6 +973,7 @@ function events(res: ServerResponse, { store, live }: Deps, only: string | null,
     open.delete(res)
     store.off('event', onEvent).off('journal', onJournal).off('task', onTask).off('leg', onLeg).off('source', onSource)
       .off('journal', onSaid).off('trace', onTrace).off('helper', onHelper).off('news', onNews)
+    store.off('doc', onDoc)
     live?.off('live', onLive)
   })
 }
@@ -1142,6 +1147,8 @@ async function pickFolder({ mac = MAC }: Deps, res: ServerResponse, around: bool
   }
 }
 
+const pageOf = ({ desk, marshal }: Record<string, unknown>) => marshal === true ? '/marshal' : desk === true ? '?desk=1' : ''
+
 async function api(deps: Deps, req: IncomingMessage, res: ServerResponse, url: URL, { open, pages, page, clones }: { open: Streams, pages: PageAccess, page: boolean, clones: Clones }): Promise<void> {
   const [, , resource, rawId, action, extra] = url.pathname.split('/')
   const id = rawId === undefined ? undefined : decodeURIComponent(rawId)
@@ -1156,6 +1163,14 @@ async function api(deps: Deps, req: IncomingMessage, res: ServerResponse, url: U
   if (page && !pageMay(route)) throw new HttpError(403, 'Со страницы этого сделать нельзя')
   if (!page && pageOnly(route)) throw new HttpError(403, 'Это решает только владелец сам, на странице графа')
   if (extra !== undefined) throw new HttpError(404, 'Нет такого адреса')
+
+  if (deps.office && OFFICE_ROUTES.includes(route)) {
+    try {
+      return ok(await deps.office.route(route, id, given, runner))
+    } catch (error) {
+      throw error instanceof HttpError ? error : new HttpError(400, redact((error as Error).message))
+    }
+  }
 
   switch (route) {
     case 'GET state': return ok(state(deps))
@@ -1232,7 +1247,7 @@ async function api(deps: Deps, req: IncomingMessage, res: ServerResponse, url: U
       const bare = <T extends { title: string, key?: string }>(items: T[]): T[] => items.map(item => item.key ? { ...item, title: item.key } : item)
       return ok(page ? { ...graph, places: placesFor(store, graph) } : { ...graph, crews: graph.crews.map(crew => ({ ...crew, recent: bare(crew.recent), inbox: bare(crew.inbox) })) })
     }
-    case 'POST ui': return ok({ url: `http://127.0.0.1:${req.socket.localPort}/ui${(await given()).desk === true ? '?desk=1' : ''}#${pages.issue()}` })
+    case 'POST ui': return ok({ url: `http://127.0.0.1:${req.socket.localPort}/ui${pageOf(await given())}#${pages.issue()}` })
     case 'GET events': return events(res, deps, url.searchParams.get('task'), open, page)
     case 'GET providers': return ok(providerViews(getConfig(), health))
     case 'POST providers': {
@@ -1686,7 +1701,10 @@ export async function start({ port }: { port?: number } = {}): Promise<Server> {
     runner.tick()
   } })
   const sources = new Sources(store, runner)
-  const server = await startServer({ store, health, live, runner, logins, ratings, sources, callUpstream, engine: new Engine(store, health), protocols: { chat, responses, messages } }, { port })
+  const deps: Deps = { store, health, live, runner, logins, ratings, sources, callUpstream, engine: new Engine(store, health), protocols: { chat, responses, messages } }
+  const office = deps.office = new Office(store, runner, () => deps)
+  const server = await startServer(deps, { port })
+  for (const { id } of store.docs<{ id: string }>('secret')) resolveSecret(`vault:${id}`)
   resolveSecret(`file:${paths().token}`)
   const orphans = reapOrphans()
   if (orphans) console.log(`killed ${orphans} agents left by the previous daemon`)
@@ -1697,12 +1715,14 @@ export async function start({ port }: { port?: number } = {}): Promise<Server> {
   await runner.start()
   sources.start()
   logins.start()
+  office.start()
   const stopMonitor = monitor(store,runner)
   const hub = startHub({ store, health, runner })
   return {
     port: server.port,
     async close() {
       await stopMonitor()
+      await office.close()
       hub.close()
       logins.close()
       ratings.close()

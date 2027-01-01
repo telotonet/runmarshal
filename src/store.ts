@@ -56,6 +56,9 @@ export interface UsageTotal {
   cost: number
 }
 
+/** A message of a work chat. It is kept only until the digest has read it, see digest.ts. */
+export interface ChatRow { id: string, service: string, room: string, at: number, who: string, mine: boolean, text: string }
+
 const SCHEMA = `
   create table if not exists health (key text primary key, data text not null);
   create table if not exists limits (account text primary key, at integer not null, windows text not null);
@@ -102,6 +105,10 @@ const SCHEMA = `
   create table if not exists memories (
     id text primary key, crew text, at integer not null, forget integer not null default 0, data text not null);
   create index if not exists memories_crew on memories (crew, at);
+  -- Flows, their runs, links between sessions, letters that wait for the owner: one row each, see docs/MARSHAL.md.
+  create table if not exists docs (kind text not null, id text not null, at integer not null, data text not null, primary key (kind, id));
+  create table if not exists chat (id text primary key, service text not null, room text not null, at integer not null, who text not null, mine integer not null, text text not null);
+  create index if not exists chat_at on chat (at);
 `
 
 function openDatabase(file: string): DatabaseSync {
@@ -126,6 +133,7 @@ export interface Ticket { key: string, source: string, task?: string, version?: 
 export class Store extends EventEmitter<{
   source: [id: string], event: [StoreEvent], journal: [taskId: string, entry: JournalEntry], task: [Task], leg: [Leg], helper: [taskId: string, helper: Helper], trace: [TraceRow],
   news: [CrewNews] // said, and once more when a task gets it
+  doc: [kind: string, id: string]
 }> {
   readonly registry: Registry
   private db: DatabaseSync
@@ -177,6 +185,42 @@ export class Store extends EventEmitter<{
     if (item) this.run('insert into canvas values (?,?) on conflict(id) do update set data=excluded.data', id, JSON.stringify(item))
     else this.run('delete from canvas where id=?', id)
   }
+
+  doc<T>(kind: string, id: string): T | undefined {
+    const [row] = this.all('select data from docs where kind = ? and id = ?', kind, id)
+    return row && JSON.parse(row.data)
+  }
+
+  /** In the order in which they were made. */
+  docs<T>(kind: string): T[] {
+    return this.all('select data from docs where kind = ? order by at, rowid', kind).map(row => JSON.parse(row.data))
+  }
+
+  putDoc<T extends object>(kind: string, id: string, data: T): T {
+    this.run('insert into docs values (?, ?, ?, ?) on conflict (kind, id) do update set data = excluded.data', kind, id, Date.now(), JSON.stringify(data))
+    this.emit('doc', kind, id)
+    return data
+  }
+
+  dropDoc(kind: string, id: string): void {
+    this.run('delete from docs where kind = ? and id = ?', kind, id)
+    this.emit('doc', kind, id)
+  }
+
+  /** False when it is known already. */
+  addChat(row: ChatRow): boolean {
+    return this.prepare('insert or ignore into chat values (?, ?, ?, ?, ?, ?, ?)').run(row.id, row.service, row.room, row.at, row.who, Number(row.mine), row.text).changes > 0
+  }
+
+  chatSince(at: number, limit = 2000): ChatRow[] {
+    return this.all('select * from (select * from chat where at > ? order by at desc limit ?) order by at', at, limit).map(row => ({ ...row, mine: Boolean(row.mine) }) as ChatRow)
+  }
+
+  chatAbout(words: string, limit = 12): ChatRow[] {
+    return this.all("select * from (select * from chat where text like ? escape '\\' order by at desc limit ?) order by at", `%${words.replace(/[\\%_]/g, '\\$&')}%`, limit).map(row => ({ ...row, mine: Boolean(row.mine) }) as ChatRow)
+  }
+
+  dropChat(before: number): void { this.run('delete from chat where at < ?', before) }
 
   getHealth(key: string): HealthRow | undefined {
     const [row] = this.all('select data from health where key = ?', key)

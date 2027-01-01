@@ -5,6 +5,7 @@ import { isAbsolute, join } from 'node:path'
 import { getConfig, isTrackerUrl, parseJsonc } from './config.ts'
 import { expandHome } from './paths.ts'
 import type { Config, TrackerConfig } from './types.ts'
+import { credential } from './vault.ts'
 
 const KEYCHAIN_CACHE_MS = 30_000
 const HIDDEN = '[скрыто]'
@@ -26,13 +27,14 @@ export function rememberSecrets(config: Config): void {
 }
 
 function lookup(ref: string): string | undefined {
-  const [, scheme, name] = /^(env|file|opencode|keychain|mcp):(.+)$/s.exec(ref) ?? []
+  const [, scheme, name] = /^(env|file|opencode|keychain|mcp|vault):(.+)$/s.exec(ref) ?? []
   switch (scheme) {
     case 'env': return process.env[name]
     case 'file': return readOptional(expandHome(name))
     case 'opencode': return fromOpencode(name)
     case 'keychain': return fromKeychain(name)
     case 'mcp': return fromMcp(name)
+    case 'vault': return fromVault(name)
     default: throw new Error('unknown secret reference')
   }
 }
@@ -41,6 +43,14 @@ function readOptional(path: string): string | undefined {
   if (!isAbsolute(path)) return undefined
   try {
     return readFileSync(path, 'utf8')
+  } catch {
+    return undefined
+  }
+}
+
+function fromVault(name: string): string | undefined {
+  try {
+    return credential('key', name)
   } catch {
     return undefined
   }

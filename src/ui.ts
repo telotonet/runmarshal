@@ -2,6 +2,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { join } from 'node:path'
+import { OFFICE_ROUTES } from './office.ts'
 
 const CODE_LIFE = 2 * 60_000
 const PAGE_LIFE = 7 * 24 * 60 * 60_000
@@ -25,7 +26,7 @@ const PAGE_ROUTES = new Set([
   'PUT places', 'DELETE places', 'DELETE places/:id',
   'GET crews/:id/skills', 'PUT crews/:id/skills', 'PUT skills/:id',
 ])
-export const pageMay = (route: string): boolean => PAGE_ROUTES.has(route)
+export const pageMay = (route: string): boolean => PAGE_ROUTES.has(route) || OFFICE_ROUTES.includes(route)
 
 // An agent holds the main token, and what only the owner may decide is not for it.
 // This stops an agent that goes on without a word, not one that opens a page to get around it.
@@ -42,7 +43,7 @@ const OWNER_ROUTES = new Set([
   'PUT places', 'DELETE places', 'DELETE places/:id',
   'GET board',
 ])
-export const pageOnly = (route: string): boolean => OWNER_ROUTES.has(route)
+export const pageOnly = (route: string): boolean => OWNER_ROUTES.has(route) || OFFICE_ROUTES.includes(route)
 
 export function sameToken(given: string, token: string): boolean {
   const a = Buffer.from(given)
@@ -94,8 +95,9 @@ const HEADERS = {
 // A name has no dots or slashes, so nothing outside web/ can be asked for. Imports between modules keep their .ts.
 export function pageFile(pathname: string): { headers: Record<string, string>, body: string } | undefined {
   const [, name, kind] = /^\/ui\/([a-z][a-z0-9-]*)\.(js|ts|css|svg)$/.exec(pathname) ?? []
-  if (pathname !== '/ui' && !name) return undefined
-  const [file, type] = !name ? [process.env.RUNMARSHAL_LANG === 'ru' ? 'index.ru.html' : 'index.html', 'text/html'] : kind === 'css' ? [`${name}.css`, 'text/css']
+  const marshal = pathname === '/ui/marshal'
+  if (pathname !== '/ui' && !marshal && !name) return undefined
+  const [file, type] = marshal ? ['marshal.html', 'text/html'] : !name ? [process.env.RUNMARSHAL_LANG === 'ru' ? 'index.ru.html' : 'index.html', 'text/html'] : kind === 'css' ? [`${name}.css`, 'text/css']
     : kind === 'svg' ? [`${name}.svg`, 'image/svg+xml'] : [`${name}.ts`, 'text/javascript']
   try {
     const text = readFileSync(join(WEB, file), 'utf8')

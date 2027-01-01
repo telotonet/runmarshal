@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, before, test } from 'node:test'
+import { start } from '../src/server.ts'
+import type { Server } from '../src/server.ts'
+import { company } from './company.ts'
+import type { Company } from './company.ts'
+
+// The whole daemon and the page of the marshal over HTTP. The AI is a shell command.
+
+const home = process.env.HOME = process.env.BATON_HOME = realpathSync(mkdtempSync(join(tmpdir(), 'baton-office-')))
+process.env.BATON_BIN_OPENCODE = '/usr/bin/false'
+const site = join(home, 'site')
+mkdirSync(site)
+let server: Server, co: Company, page = ''
+
+const main = () => readFileSync(join(home, 'token'), 'utf8')
+async function call(method: string, path: string, body?: object, token = page): Promise<{ status: number, body: any }> {
+  const response = await fetch(`http://127.0.0.1:${server.port}${path}`, { method, headers: { ...(token && { authorization: `Bearer ${token}` }) }, body: body && JSON.stringify(body) })
+  const text = await response.text()
+  return { status: response.status, body: text.startsWith('{') || text.startsWith('[') ? JSON.parse(text) : text }
+}
+before(async () => {
+  co = await company()
+  writeFileSync(join(home, 'config.json'), JSON.stringify({
+    agents: { sh: { type: 'command', name: 'Эхо', command: ['sh', '-c', 'echo "На связи"'] } }, teams: { default: ['sh'] }, crews: { site: { name: 'Сайт', project: site } },
+  }))
+  server = await start({ port: 0 })
+  const { body: { url } } = await call('POST', '/api/ui', { marshal: true }, main())
+  assert.match(url, /\/ui\/marshal#/)
+  page = (await call('POST', '/ui/login', { code: url.split('#')[1] }, '')).body.token
+})
+after(async () => { await server.close(); await co.close(); rmSync(home, { recursive: true, force: true }) })
+
+test('only the page gives orders: an agent with the main token may not press the buttons of the owner', async () => {
+  assert.equal((await call('GET', '/api/office')).status, 200)
+  for (const [method, path] of [['GET', 'office'], ['POST', 'marshal'], ['POST', 'out/x'], ['POST', 'secrets'], ['GET', 'outside/x'], ['POST', 'services'], ['POST', 'runs/x']]) {
+    const { status } = await call(method, `/api/${path}`, method === 'POST' ? {} : undefined, main())
+    assert.ok(status === 403 || status === 404, `${path}: ${status}`)
+  }
+  const html = await fetch(`http://127.0.0.1:${server.port}/ui/marshal`)
+  assert.match(html.headers.get('content-security-policy')!, /default-src 'self'/)
+})
+
+test('a word to the marshal comes back with an answer', async () => {
+  assert.equal((await call('POST', '/api/marshal', { text: 'ты тут?' })).status, 200)
+  for (let i = 0; ; i++) {
+    const { words, ai } = (await call('GET', '/api/office')).body
+    if (!words.at(-1).thinking) {
+      assert.deepEqual([words.length, words[1].text, words[1].error, ai.name], [2, 'На связи', undefined, 'Эхо'])
+      break
+    }
+    assert.ok(i < 200)
+    await new Promise(done => setTimeout(done, 20))
+  }
+  await call('DELETE', '/api/marshal')
+  assert.deepEqual((await call('GET', '/api/office')).body.words, [])
+})
+
+test('services are connected with a key that goes to the safe and is never shown', async () => {
+  const wrong = await call('POST', '/api/services', { type: 'gitlab', url: co.url, token: 'wrong' })
+  assert.match(JSON.stringify(wrong.body), /не принял ключ/)
+  assert.deepEqual((await call('GET', '/api/office')).body.secrets, [], 'a key that does not fit is not kept')
+  for (const body of [{ type: 'gitlab' }, { type: 'rocketchat', user: 'u1' }, { type: 'jira' }]) {
+    const { status, body: answer } = await call('POST', '/api/services', { ...body, url: co.url, token: `key-of-${body.type}-0123456789` })
+    assert.equal(status, 200, JSON.stringify(answer))
+  }
+  const office = await call('GET', '/api/office')
+  assert.deepEqual(office.body.services.map(({ type, me }: any) => [type, me]), [['gitlab', 'me'], ['rocketchat', 'me']])
+  assert.equal(office.body.trackers.length, 1)
+  assert.doesNotMatch(JSON.stringify(office.body), /key-of-|vault:/)
+  const [secret] = office.body.secrets
+  assert.match((await call('DELETE', `/api/secrets/${secret.id}`)).body.error?.message ?? '', /Этим ключом пользуется/)
+  const flow = await call('POST', '/api/flows', { template: 'prod', crew: 'site', tracker: office.body.trackers[0].id, gitlab: office.body.services[0].id })
+  assert.equal(flow.status, 200, JSON.stringify(flow.body))
+  assert.match(JSON.stringify((await call('DELETE', `/api/services/${office.body.services[0].id}`)).body), /использует процесс/)
+  await call('DELETE', `/api/flows/${flow.body.id}`)
+  for (const { id } of [...office.body.services, ...office.body.trackers]) assert.equal((await call('DELETE', `/api/services/${id}`)).status, 200)
+  const empty = (await call('GET', '/api/office')).body
+  assert.deepEqual([empty.services, empty.trackers, empty.secrets], [[], [], []], 'the keys go with the services')
+})
