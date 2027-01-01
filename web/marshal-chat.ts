@@ -64,7 +64,7 @@ export function sendWord(host: Host, text: string): void {
 const grow = (box: HTMLTextAreaElement) => { box.style.height = 'auto'; box.style.height = `${Math.min(box.scrollHeight + 2, 220)}px` }
 
 function composer(host: Host): HTMLElement {
-  const { words, ai } = host.office, busy = words.at(-1)?.thinking
+  const { words, ai } = host.office, busy = words.some(({ thinking }) => thinking)
   const box = area(SAY, '', { hint: tr('Что сделать или что узнать?'), rows: 1 })
   box.ariaLabel = tr('Сообщение Маршалу')
   box.addEventListener('input', () => grow(box))
@@ -132,10 +132,10 @@ function welcome(host: Host): HTMLElement {
 }
 
 export function homeView(host: Host): Child[] {
-  const { words } = host.office, last = words.at(-1), stop = last?.deeds?.some(({ state }) => state === 'offered')
+  const { words } = host.office, stop = words.at(-1)?.deeds?.some(({ state }) => state === 'offered')
   const list = el('div', 'words', ...(words.length ? words.map(word => wordView(host, word)) : [welcome(host)]))
   Object.assign(list.dataset, { scroll: 'words', end: '' })
   const face = el('div', 'face')
-  face.append(wands(last?.thinking ? 'think' : stop || (!words.length && asks(host).length) ? 'stop' : 'rest'))
+  face.append(wands(words.some(({ thinking }) => thinking) ? 'think' : stop || (!words.length && asks(host).length) ? 'stop' : 'rest'))
   return [el('section', 'talk', list, el('div', 'say', face, composer(host))), nowSide(host)]
 }

@@ -62,6 +62,20 @@ test('the marshal hands work out, tells what came of it, and remembers the talk'
   assert.match(m.heard[2].prompt, /Починить корзину/)
 })
 
+test('the marshal tells by himself how the work he has handed out came out', async () => {
+  const m = marshal([deed({ do: 'task', crew: 'shop', text: 'Починить корзину' }), 'Отдал.', 'Да.'], {}, folder(), false)
+  await m.ask('почини корзину')
+  const [{ id }] = m.store.listTasks({ top: true })
+  m.store.updateTask(id, { state: 'stopped', note: 'в каком магазине?' })
+  m.store.updateTask(id, { title: 'Починить корзину' })
+  m.store.updateTask(id, { state: 'running', note: '' })
+  m.store.updateTask(id, { state: 'done', note: 'Корзина считает верно' })
+  m.store.updateTask(id, { state: 'done', note: 'ещё раз' })
+  assert.deepEqual(m.lead.words().slice(2).map(({ text, ai }) => [text, ai]), [['**Остановлено: «Починить корзину».**\n\nв каком магазине?', 'Лавка'], ['**Готово: «Починить корзину».**\n\nКорзина считает верно', 'Лавка']])
+  await m.ask('и как?')
+  assert.match(m.heard.at(-1)!.prompt, /Команда shop: \*\*Готово/)
+})
+
 test('an AI that keeps no session hears the whole story before it goes on', async () => {
   const m = marshal([deed({ do: 'task', crew: 'shop', text: 'Починить корзину' }), 'Отдал.'], {}, folder(), false)
   await m.ask('почини корзину')

@@ -16,6 +16,7 @@ import { services } from './services.ts'
 import type { Store } from './store.ts'
 import { jsonIn, think } from './think.ts'
 import type { Thought } from './think.ts'
+import type { Task } from './types.ts'
 import type { Secret } from './vault.ts'
 import { tr } from '../web/language.ts'
 
@@ -23,7 +24,8 @@ import { tr } from '../web/language.ts'
 // Any AI will do: it answers with words and, when something has to be done, with a list of deeds, and the service does them.
 
 export interface Deed { do: string, args: Record<string, any>, state: 'done' | 'failed' | 'offered' | 'refused', said?: string, open?: string }
-export interface Word { id: string, at: number, by: 'owner' | 'marshal', text: string, deeds?: Deed[], error?: string, ai?: string, thinking?: true }
+export interface Word { id: string, at: number, by: 'owner' | 'marshal', text: string, deeds?: Deed[], error?: string, ai?: string, thinking?: true, crew?: string } // crew: whose news it is
+interface Promised { id: string, told?: string }
 interface Memory { session?: string, ai?: string, turns: number }
 
 const ROUNDS = 6
@@ -68,10 +70,11 @@ export class Marshal {
     this.deps = deps
     this.look = look
     this.ask = ask
+    store.on('task', this.news)
     for (const word of this.words()) if (word.thinking) this.put({ ...word, thinking: undefined, error: tr('Служба перезапускалась. Спросите ещё раз') })
   }
 
-  async close(): Promise<void> { this.closed = true; this.abort?.abort(); await this.work?.catch(() => {}) }
+  async close(): Promise<void> { this.closed = true; this.store.off('task', this.news); this.abort?.abort(); await this.work?.catch(() => {}) }
 
   words(): Word[] { return this.store.docs<Word>('word').slice(-KEEP) }
   private put(word: Word): Word { return this.store.putDoc('word', word.id, word) }
@@ -97,6 +100,19 @@ export class Marshal {
     if (this.work) throw new Error(tr('Маршал ещё отвечает'))
     for (const { id } of this.store.docs<Word>('word')) this.store.dropDoc('word', id)
     this.store.dropDoc('settings', 'marshal-session')
+  }
+
+  // What he has handed out himself he also tells about, in the words of the crew and without asking an AI.
+  private promise(task: Task): void { this.store.putDoc<Promised>('promise', task.id, { id: task.id }) }
+  private news = ({ id, state, note, asks, title, crew }: Task): void => {
+    if (this.closed || !['done', 'failed', 'stopped'].includes(state)) return
+    const promised = this.store.doc<Promised>('promise', id), told = `${state} ${note ?? ''}`
+    if (!promised || promised.told === told) return
+    if (state === 'stopped') this.store.putDoc<Promised>('promise', id, { id, told })
+    else this.store.dropDoc('promise', id)
+    const what = state === 'done' ? tr`Готово: «${title}».` : asks ? tr`Нужен ваш ответ: «${title}».` : state === 'failed' ? tr`Не получилось: «${title}».` : tr`Остановлено: «${title}».`
+    const at = Date.now()
+    this.put({ id: `${at}-${randomBytes(3).toString('hex')}`, at, by: 'marshal', ai: crew && getConfig().crews[crew]?.name, text: [`**${what}**`, redact(note ?? '').slice(0, 1500)].filter(Boolean).join('\n\n'), ...(crew && { crew }) })
   }
 
   halt(): void { this.abort?.abort() }
@@ -128,7 +144,7 @@ export class Marshal {
     }
     try {
       const memory = this.store.doc<Memory>('settings', 'marshal-session'), goesOn = memory?.session && memory.ai === ai && memory.turns < FRESH
-      const whole = () => [this.rules(), this.view(ai), this.before(word), `Владелец пишет:\n${text}`].filter(Boolean).join('\n\n')
+      const whole = () => [this.rules(), this.view(ai), this.before(word, ai), `Владелец пишет:\n${text}`].filter(Boolean).join('\n\n')
       let prompt = goesOn ? [this.view(ai), `Владелец пишет:\n${text}`].join('\n\n') : whole()
       let story = '' // what has been done and said in this answer, for an AI that keeps no session
       let thought: Thought = { text: '', session: goesOn ? memory.session : undefined }
@@ -197,6 +213,7 @@ export class Marshal {
       switch (name) {
         case 'task': {
           const crew = crewOf(), task = this.runner.submit({ dir: crew.project, crew: crew.id, prompt: text('text') })
+          this.promise(task)
           return done(tr`«${crew.name}» взяла задачу ${task.id}`, `crew:${crew.id}`)
         }
         case 'project': {
@@ -205,6 +222,7 @@ export class Marshal {
         }
         case 'goal': {
           const crews = (Array.isArray(args.crews) ? args.crews : []).map(one => this.crewId(String(one))), task = this.runner.submitGoal({ crews, goal: text('text') })
+          this.promise(task)
           return done(tr`общее дело ${task.id}: ${crews.map(id => config.crews[id].name).join(', ')}`, `crew:${crews[0]}`)
         }
         case 'say': { const task = taskOf(); this.runner.say(task.id, text('text')); return done(tr`передано в «${task.title}»`, task.crew && `crew:${task.crew}`) }
@@ -322,9 +340,9 @@ ${Object.entries(DEEDS).map(([name, { args, about }]) => `- ${name} ${args}: ${a
     return lines.join('\n\n')
   }
 
-  private before(word: Word): string {
-    const said = this.words().filter(({ id, text }) => id < word.id && text).slice(-13, -1)
-    return said.length ? `До этого вы говорили:\n${said.map(({ by, text }) => `${by === 'owner' ? 'Владелец' : 'Ты'}: ${text.slice(0, 800)}`).join('\n')}` : ''
+  private before(word: Word, ai: string): string {
+    const said = this.words().filter(({ id, text, crew }) => id < word.id && text && (!crew || this.mayHear(ai, own(getConfig().crews, crew)?.project ?? '/', crew))).slice(-13, -1)
+    return said.length ? `До этого вы говорили:\n${said.map(({ by, text, crew }) => `${by === 'owner' ? 'Владелец' : crew ? `Команда ${crew}` : 'Ты'}: ${text.slice(0, 800)}`).join('\n')}` : ''
   }
 }
 

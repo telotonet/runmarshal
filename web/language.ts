@@ -2511,7 +2511,12 @@ const labels: Record<string, string> = {
   "общее дело": "common goal",
   "команда «": "team \"",
   "» собрана (": "\" is ready (",
-  "Команда на папке": "Team for the folder"
+  "Команда на папке": "Team for the folder",
+  "Готово: «": "Done: \"",
+  "Нужен ваш ответ: «": "Your answer is needed: \"",
+  "Не получилось: «": "It did not work out: \"",
+  "Остановлено: «": "Stopped: \"",
+  "».": "\"."
 }
 
 function translate(text: string): string {
