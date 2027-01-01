@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { RequestListener } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { afterEach, test } from 'node:test'
 import { Chat } from '../src/digest.ts'
 import { checkSteps, Flows } from '../src/flow.ts'
 import type { Flow, Run } from '../src/flow.ts'
 import { Outbox } from '../src/outbox.ts'
+import { deployedAt } from '../src/services.ts'
+import type { Service } from '../src/services.ts'
 import type { Store } from '../src/store.ts'
 import { company } from './company.ts'
 import type { Company } from './company.ts'
@@ -249,4 +254,128 @@ test('the steps of a flow are checked', () => {
   assert.throws(() => checkSteps([{ type: 'wait', hours: 9999 }]), /нужно число/)
   const [step] = checkSteps([{ type: 'work', free: true, title: ' ' }])
   assert.deepEqual([step.title, step.free], ['Сделать', undefined])
+})
+
+/** A job whose merge request is open and under review. */
+async function inReview(more: Parameters<typeof office>[0] = {}) {
+  const w = await office({ judge: () => true, ...more }), flow = w.at.flows.save({ template: 'merge', crew: 'app' }), { id } = await w.at.flows.begin(flow.id, { text: 'Починить оплату' })
+  await w.on(id, 'Открыть MR', 'you')
+  await w.yes(id)
+  await w.on(id, 'Пройти ревью', 'waits')
+  return { ...w, id, remark: (text: string) => w.co.merges[0].notes.push({ id: 11, who: 'lead', text }), heard: (text: string) => w.until(id, () => w.built().some(({ prompt }) => prompt.includes(text)), `the crew hears «${text}»`) }
+}
+async function serving(listener: RequestListener) {
+  process.env.COMPANY_KEY = 'company-key-0123456789'
+  const server = createServer(listener)
+  await new Promise<void>(done => server.listen(0, '127.0.0.1', done))
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, close: () => { server.close(); server.closeAllConnections() } }
+}
+
+test('a merge request merged while the crew mends does not turn his yes into another one', async () => {
+  let go = () => {}
+  const hold = new Promise<void>(done => { go = done })
+  const w = await inReview({ work: async function* ({ dir }, call) { appendFileSync(join(dir, 'a.txt'), `правка ${call}\n`); if (call > 1) await hold; yield* DONE } })
+  w.remark('переименуй')
+  await w.later(6 * 60_000)
+  await w.on(w.id, 'Сделать', 'waits')
+  merged(w.co)
+  go()
+  await w.on(w.id, 'Открыть MR', 'you')
+  assert.equal(w.co.merges.length, 1)
+  await w.yes(w.id)
+  await w.until(w.id, run => run.merge?.iid === 2, 'the new one is opened after a new yes')
+  assert.match(w.co.merges[1].branch, /-fix1$/)
+})
+
+test('a remark after the last round, or one the crew could not be told, is not lost', async () => {
+  const w = await inReview(), { flows } = w.at
+  w.store.putDoc('run', w.id, { ...flows.run(w.id), rounds: 8 })
+  w.remark('закрой утечку')
+  await w.later(6 * 60_000)
+  const run = await w.on(w.id, 'Пройти ревью', 'you')
+  assert.match(run.by[run.steps[run.at].id].note!, /8 кругов.*закрой утечку/s)
+  const say = w.runner.say.bind(w.runner)
+  let busy = true
+  w.runner.say = (...words) => { if (busy) { busy = false; throw new Error('занято') } return say(...words) }
+  await flows.decide(w.id, { word: 'retry' })
+  await w.on(w.id, 'Сделать', 'you')
+  await flows.decide(w.id, { word: 'retry' })
+  await w.heard('закрой утечку')
+  await w.on(w.id, 'Пройти ревью', 'waits')
+})
+
+test('a word of the owner said during a look is kept', async () => {
+  const w = await inReview(), { flows } = w.at
+  w.clock.skew += 6 * 60_000
+  flows.tick()
+  flows.hear(w.id, { id: 'm1', who: 'ann', text: 'и проверь ноль', at: Date.now(), room: 'бэкенд' })
+  await flows.decide(w.id, { word: 'say', text: 'добавь тест' })
+  await w.heard('добавь тест')
+})
+
+test('one ticket is one job, whoever finds it', async () => {
+  const w = await office(), { flows } = w.at
+  w.co.tickets = { 'APP-1': { summary: 'Оплата', description: 'Падает', status: 'To Do' } }
+  for (const template of ['merge', 'answer']) { const flow = flows.save({ template, crew: 'app', tracker: 'jira' }); w.store.putDoc('flow', flow.id, { ...flow, auto: true }) }
+  flows.tick()
+  await flows.settled()
+  assert.deepEqual(flows.runs().map(({ ticket }) => ticket.key), ['APP-1'])
+})
+
+test('a dead service is noticed while its logs are out of reach, and blind looks call the owner too', async () => {
+  const w = await office(), { flows } = w.at
+  w.store.putDoc('service', 'loki', { id: 'loki', type: 'loki', name: 'Loki', url: 'http://127.0.0.1:9', token: 'env:COMPANY_KEY', at: 1 })
+  const flow = flows.save({ crew: 'app', steps: [{ type: 'watch', env: 'prod', hours: 4, every: 10, probes: [...probe(w.co), { kind: 'loki', service: 'loki', query: '{a="b"}' }] }] })
+  const note = (run: Run) => run.by[run.steps[0].id].note!
+  w.co.health = 500
+  const one = await flows.begin(flow.id, { text: 'Первая' })
+  await w.later(0)
+  await w.later(61_000) // a trouble is looked at again in a minute
+  assert.match(note(await w.until(one.id, ({ state }) => state === 'you', 'the dead one')), /отвечает 500/)
+  w.co.health = 200
+  const two = await flows.begin(flow.id, { text: 'Вторая' })
+  for (let i = 0; i < 4; i++) await w.later(11 * 60_000)
+  assert.match(note(await w.until(two.id, ({ state }) => state === 'you', 'the blind one')), /не могу проверить prod: Loki/)
+})
+
+test('a letter about what is over is withdrawn', async () => {
+  const w = await office(), { co } = w, { flows } = w.at
+  co.tickets = { 'APP-1': { summary: 'Оплата', description: 'Падает', status: 'To Do' } }
+  const flow = flows.save({ crew: 'app', tracker: 'jira', steps: [{ type: 'work' }, { type: 'merge', free: true }, { type: 'review' }, { type: 'comment', text: 'Проверено' }] })
+  const { id } = await flows.begin(flow.id, { ticket: 'APP-1' })
+  await w.on(id, 'Пройти ревью', 'waits')
+  merged(co)
+  await w.later(6 * 60_000)
+  await w.on(id, 'Написать в тикет', 'you')
+  await flows.decide(id, { word: 'fix', text: 'сломано' })
+  await w.until(id, run => run.merge?.iid === 2, 'the fix')
+  assert.deepEqual(w.at.outbox.waiting(), [])
+  merged(co, 2)
+  await w.later(6 * 60_000)
+  await w.on(id, 'Написать в тикет', 'you')
+  await flows.decide(id, { word: 'next' })
+  await w.until(id, ({ state }) => state === 'done', 'the end')
+  assert.deepEqual([w.at.outbox.waiting(), co.comments], [[], []])
+})
+
+test('a rollout is found in a busy project, and no deployment is looked at for nothing', async () => {
+  const all = Array.from({ length: 70 }, (_, at) => ({ id: at + 1, created_at: new Date(at * 60_000).toISOString(), deployable: { finished_at: new Date(at * 60_000).toISOString() } }))
+  const { url, close } = await serving((req, res) => {
+    const { pathname, searchParams: query } = new URL(req.url!, 'http://x'), one = /deployments\/(\d+)\/merge/.exec(pathname)?.[1], per = Number(query.get('per_page'))
+    res.end(JSON.stringify(one ? [{ iid: Number(one) }] : all.filter(({ created_at }) => created_at > query.get('finished_after')!).slice((Number(query.get('page')) - 1) * per, Number(query.get('page')) * per)))
+  })
+  const service = { id: 'g', type: 'gitlab', name: 'GitLab', url, token: 'env:COMPANY_KEY', at: 1 } as Service
+  try {
+    assert.deepEqual(await deployedAt(service, 'a/b', 'production', 60, 0), { here: true })
+    assert.deepEqual(await deployedAt(service, 'a/b', 'production', 99, 0), { here: false, upTo: 69 * 60_000 })
+  } finally { close() }
+})
+
+test('silence after a letter was taken is not called a letter that did not go', async () => {
+  const w = await office(), { url, close } = await serving(req => req.socket.destroy())
+  w.store.putDoc('service', 'rocketchat', { id: 'rocketchat', type: 'rocketchat', name: 'RC', url, token: 'env:COMPANY_KEY', user: 'u', at: 1 })
+  try {
+    const { id } = w.at.outbox.add({ title: 't', text: 'привет', post: { kind: 'chat', to: '#x' } })
+    assert.match((await w.at.outbox.send(id)).error!, /Проверьте, не ушло ли уже/)
+  } finally { close() }
 })

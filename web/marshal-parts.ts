@@ -10,6 +10,7 @@ export interface Host {
   office: OfficeView
   graph: Graph
   panel?: Panel
+  away?: number // when the owner was last here, while he has not read what went on since
   api(path: string, method?: string, body?: unknown): Promise<any>
   /** Does it, tells what went wrong, and brings fresh data. */
   attempt(run: () => Promise<unknown>, done?: string): Promise<boolean>

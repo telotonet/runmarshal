@@ -2,7 +2,7 @@ import { tr } from './language.ts'
 import { button, el } from './parts.ts'
 import type { Child } from './parts.ts'
 import { reader } from './live.ts'
-import { tab } from './kept.ts'
+import { kept, tab } from './kept.ts'
 import { local, requestPage } from './peers.ts'
 import { agentsView, crewPanel, projectPanel, sessionPanel } from './marshal-agents.ts'
 import { homeView, isBusy } from './marshal-chat.ts'
@@ -172,6 +172,16 @@ function route(): void {
   if (ready) { draw(); $('main').scrollTo(0, 0) }
 }
 
+// He was here when he last moved the mouse or pressed a key: an open page alone says nothing.
+const SEEN = 'baton-marshal-seen', AWAY = 20 * 60_000
+function here(): void {
+  const now = Date.now(), last = Number(kept.get(SEEN))
+  if (last && now - last < 5000) return
+  kept.set(SEEN, String(now))
+  if (last && now - last > AWAY && !host.away) { host.away = last; draw() }
+}
+for (const sign of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(sign, here, { passive: true })
+
 const code = location.hash.slice(1)
 if (code && !(code in VIEWS)) {
   history.replaceState(null, '', location.pathname)
@@ -181,6 +191,7 @@ if (code && !(code in VIEWS)) {
 addEventListener('hashchange', route)
 addEventListener('keydown', event => { if (event.key === 'Escape' && host.panel && !(event.target as HTMLElement).closest('select')) host.open() })
 setInterval(draw, 30_000)
+here()
 route()
 if (tab.get('baton-page')) void listen()
 else lock()

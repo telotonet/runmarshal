@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { getConfig, own } from './config.ts'
 import { pushCommit } from './git.ts'
 import { redact } from './secrets.ts'
-import { jiraComment, jiraLink, jiraMove, openMerge, openRequest, sayInChat, serviceOf } from './services.ts'
+import { jiraComment, jiraLink, jiraMove, mergeRequest, openMerge, openRequest, sayInChat, serviceOf } from './services.ts'
 import type { MergeRequest } from './services.ts'
 import type { Store } from './store.ts'
 import { tr } from '../web/language.ts'
@@ -14,7 +14,7 @@ export type Post =
   | { kind: 'comment', tracker: string, key: string }
   | { kind: 'move', tracker: string, key: string, status: string }
   | { kind: 'request', service?: string }
-  | { kind: 'merge', service: string, project: string, dir: string, commit: string, branch: string, target: string, tracker?: string, key?: string }
+  | { kind: 'merge', service: string, project: string, dir: string, commit: string, branch: string, target: string, iid?: number, tracker?: string, key?: string } // iid: only this one may grow
 
 export interface Out {
   id: string
@@ -79,8 +79,15 @@ export class Outbox {
       case 'request': return { key: await openRequest(serviceOf(this.store, 'desk', post.service), subject, text) }
       case 'merge': {
         const service = serviceOf(this.store, 'gitlab', post.service)
+        // The owner has agreed to one merge request: when it is over, his yes does not open another.
+        const same = async () => {
+          const old = await mergeRequest(service, post.project, post.iid!)
+          if (old.state !== 'opened') throw new Error(tr`MR !${old.iid} уже не открыт. Нажмите «Повторить», и правки пойдут новым MR`)
+          return old
+        }
+        if (post.iid) await same()
         await pushCommit(post.dir, post.commit, post.branch)
-        const merge = await openMerge(service, post.project, { branch: post.branch, target: post.target, title: subject, text })
+        const merge = post.iid ? await same() : await openMerge(service, post.project, { branch: post.branch, target: post.target, title: subject, text })
         // The ticket points to it; without that link the work still goes on.
         if (post.tracker && post.key) await jiraLink(tracker(post.tracker), post.key, merge.url, `MR !${merge.iid}: ${subject}`).catch(error => console.error(`no link in ${post.key}: ${redact(error.message)}`))
         return { url: merge.url, merge }

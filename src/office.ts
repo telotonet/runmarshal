@@ -38,6 +38,7 @@ export interface OfficeView {
   sessions: Outside[], limited: boolean, pairs: Pair[], letters: Letter[]
   secrets: Secret[], services: Omit<Service, 'token'>[], trackers: { id: string, name: string, host: string }[], kinds: typeof SERVICES
   digest: DigestSettings, digests: Digest[], jobs: Job[]
+  ended: { id: string, title: string, crew?: string, state: string, note?: string, at: number }[] // tasks that are over, without those of the flows
   crews: { id: string, name: string, folder?: string, work?: true, closed?: string }[]
 }
 
@@ -81,13 +82,16 @@ export class Office {
   async view(runner: Deps['runner']): Promise<OfficeView> {
     const config = getConfig(), { sessions, limited } = this.sessions(), pairs = this.reach.pairs()
     const ais = (() => { try { return runner.ais({ project: process.env.HOME ?? '/' }).offers.map(({ ai, name, now }) => ({ ai, name, now })) } catch { return [] } })()
+    const runs = this.flows.runs(), ofRuns = new Set(runs.map(({ task }) => task))
     return {
       words: this.marshal.words(), ai: { chosen: this.marshal.settings().ai, now: this.marshal.ai(), name: nameOf(this.marshal.ai()), all: ais },
-      flows: this.flows.flows(), runs: this.flows.runs().slice(-200), templates: TEMPLATES, steps: STEP_TITLES,
+      flows: this.flows.flows(), runs: runs.slice(-200), templates: TEMPLATES, steps: STEP_TITLES,
       out: this.outbox.waiting(), unclear: this.store.docs<Unclear>('unclear').slice(-50),
       sessions, limited: limited === true, pairs, letters: this.reach.letters(),
       secrets: this.store.docs<Secret>('secret'), services: services(this.store).map(({ token: _, ...service }) => service), trackers: trackerViews(config).trackers, kinds: SERVICES,
       digest: this.chat.settings(), digests: this.chat.digests(), jobs: await jobs(),
+      ended: this.store.listTasks({ top: true, limit: 60 }).filter(({ id, state }) => ['done', 'failed', 'stopped'].includes(state) && !ofRuns.has(id))
+        .map(({ id, title, crew, state, note, updatedAt }) => ({ id, title, crew, state, note: note?.slice(0, 300), at: updatedAt })),
       crews: Object.entries(config.crews).map(([id, { name, project }]) => { const { work } = policyOf(config, { crew: id }); return { id, name, folder: project.split('/').at(-1), ...(work && { work: true as const }), ...(work?.closed && { closed: work.closed }) } }),
     }
   }

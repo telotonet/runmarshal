@@ -5,6 +5,8 @@ import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { start } from '../src/server.ts'
 import type { Server } from '../src/server.ts'
+import type { OfficeView } from '../src/office.ts'
+import { missed } from '../web/marshal-chat.ts'
 import { company } from './company.ts'
 import type { Company } from './company.ts'
 
@@ -97,4 +99,12 @@ test('services are connected with a key that goes to the safe and is never shown
   for (const { id } of [...office.body.services, ...office.body.trackers]) assert.equal((await call('DELETE', `/api/services/${id}`)).status, 200)
   const empty = (await call('GET', '/api/office')).body
   assert.deepEqual([empty.services, empty.trackers, empty.secrets], [[], [], []], 'the keys go with the services')
+})
+
+test('what went on while the owner was away: what has ended or broken, newest first', () => {
+  const log = (at: number, text: string, tone?: string) => ({ at, text, tone })
+  const office = { crews: [{ id: 'shop', name: 'Лавка' }], ended: [{ id: 't1', title: 'Давняя', crew: 'shop', state: 'done', at: 5 }, { id: 't2', title: 'Сборка', crew: 'shop', state: 'failed', note: 'упала', at: 20 }],
+    runs: [{ id: 'r1', state: 'done', ticket: { key: 'A-1', title: 'Оплата' }, log: [log(12, 'Ревью: слит', 'good'), log(30, 'Готово', 'good')] }, { id: 'r2', state: 'you', ticket: { title: 'Чеки' }, log: [log(22, 'Сделать: готово', 'good'), log(25, 'нужно ваше «да»', 'you')] }] } as unknown as OfficeView
+  assert.deepEqual(missed({ office, away: 10 }).map(({ state, sign, title, note }) => [state, sign, title, note]), [['done', 'A-1', 'Оплата', 'Готово'], ['bad', 'Лавка', 'Сборка', 'упала']])
+  assert.deepEqual(missed({ office }), [])
 })

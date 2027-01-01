@@ -58,9 +58,10 @@ export function officeDemo(graph: () => Graph, tell: (kind: string, id: string, 
     trackers: [{ id: 'jira', name: 'Jira', host: 'jira.example.com' }], kinds: SERVICES,
     digest: { on: true, at: '18:30', ai: 'agent:opus', skip: [] },
     digests: [{ id: 'd1', at: at(700), messages: 84, text: tr('Договорились перенести релиз на вторник: ждём проверку безопасников. Анна подтвердила, что ноль в сумме значит отмену платежа. С понедельника стенд переезжает на новый адрес.'), facts: [], todo: [tr('Ответить Анне про возвраты'), tr('Согласовать окно релиза с Иваном')] }],
+    ended: [{ id: 't1', title: tr('Поиск по заметкам на странице'), crew: one, state: 'done', note: tr('Ищет по словам и по дате, проверено на телефоне.'), at: at(70) }, { id: 't2', title: tr('Обновить зависимости'), crew: two, state: 'failed', note: tr('Тесты падают на новой версии, вернули как было.'), at: at(150) }],
     jobs: [{ id: 'cron:1', name: 'backup.sh', from: 'cron', how: tr('каждый день в 03:00'), what: '~/bin/backup.sh', nextAt: new Date(now + 24 * HOUR).setHours(3, 0, 0, 0) }],
   }
-  if (empty) Object.assign(data, { words: [], flows: [], runs: [], out: [], unclear: [], pairs: [], letters: [], secrets: [], services: [], trackers: [], digests: [], jobs: [], digest: { on: false, at: '18:30', skip: [] } })
+  if (empty) Object.assign(data, { words: [], flows: [], runs: [], out: [], unclear: [], pairs: [], letters: [], secrets: [], services: [], trackers: [], digests: [], ended: [], jobs: [], digest: { on: false, at: '18:30', skip: [] } })
 
   const view = (): OfficeView => ({ ...data, crews: graph().crews.map(({ id, name, project, work, locked }) => ({ id, name, folder: project, ...(work && { work }), ...(locked && { closed: locked }) })) })
   /** Undefined: not one of ours. */

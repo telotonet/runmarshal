@@ -113,11 +113,31 @@ export function working(host: Host): HTMLElement[] {
   ]
 }
 
+/** What has ended or gone wrong since the owner was last here. What goes on and what waits for him stand apart. */
+export function missed({ office, away = Infinity }: Pick<Host, 'office' | 'away'>): { state: Mark, kind: 'crew' | 'run', id?: string, sign: string, title: string, note: string, at: number }[] {
+  const names = new Map(office.crews.map(({ id, name }) => [id, name]))
+  return [
+    ...office.ended.map(({ crew, state, title, note = '', at }) => ({ state: (state === 'done' ? 'done' : 'bad') as Mark, kind: 'crew' as const, id: crew, sign: names.get(crew ?? '') ?? '', title, note, at })),
+    ...office.runs.flatMap(({ id, state, ticket, log }) => {
+      const last = log.findLast(({ at, tone }) => at > away && (tone === 'good' || tone === 'bad'))
+      return last && (state === 'done' || last.tone === 'bad') ? [{ state: (state === 'done' ? 'done' : 'bad') as Mark, kind: 'run' as const, id, sign: ticket.key ?? '', title: ticket.title, note: last.text, at: last.at }] : []
+    }),
+  ].filter(({ at }) => at > away).sort((a, b) => b.at - a.at)
+}
+
+function awaySide(host: Host): HTMLElement | false {
+  const rows = missed(host)
+  if (!rows.length) return false
+  return el('div', 'part away', el('header', '', el('h2', '', tr('Пока вас не было')), button(tr('Понятно'), 'text', () => { host.away = undefined; host.draw() })),
+    ...rows.slice(0, 5).map(({ kind, id, at, ...row }) => strip({ ...row, at: clock(at), ...(id && { open: () => host.open({ kind, id }) }) })), rows.length > 5 && el('p', 'none', tr`И ещё ${rows.length - 5}`))
+}
+
 function nowSide(host: Host): HTMLElement {
   const wait = asks(host), work = working(host), next = soon(host).slice(0, 4)
   const more = (text: string, view: string) => button(text, 'text', () => host.go(view))
   return el('section', 'side',
     wait.length > 0 && el('div', 'part', el('h2', 'you', tr('Ждут вас')), ...wait.slice(0, 4).map(({ id, title, about }) => strip({ state: 'you', sign: '', title, note: about, open: () => { host.go('you'); document.getElementById(id)?.scrollIntoView({ block: 'center' }) } })), wait.length > 4 && more(tr`Ещё ${wait.length - 4}`, 'you')),
+    awaySide(host),
     el('div', 'part', el('h2', '', tr('Сейчас в работе')), ...(work.length ? work : [el('p', 'none', tr('Никто не работает.'))])),
     next.length > 0 && el('div', 'part', el('h2', '', tr('Скоро начнётся')), ...next.map(({ at, title, note, open }) => strip({ state: 'next', sign: day(at), title, note, open })), more(tr('Всё расписание'), 'time')))
 }

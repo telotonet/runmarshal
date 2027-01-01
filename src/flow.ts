@@ -56,7 +56,7 @@ export interface Flow {
   lookedAt?: number
 }
 
-export interface StepState { since?: number, ended?: number, note?: string, out?: string, asked?: boolean, confirmed?: boolean, looks?: number, bad?: string[], row?: number, lookedAt?: number }
+export interface StepState { since?: number, ended?: number, note?: string, out?: string, asked?: boolean, confirmed?: boolean, looks?: number, bad?: string[], row?: number, blind?: number, lookedAt?: number, upTo?: number }
 export interface Run {
   id: string
   flow: string
@@ -69,6 +69,8 @@ export interface Run {
   facts: string[]          // what is known about it from elsewhere
   log: { at: number, text: string, tone?: 'good' | 'bad' | 'you' }[]
   task?: string
+  found?: true             // came from Jira by itself: the owner has not vouched for its words yet
+  pushed?: string          // the commit that is in the merge request
   redo?: string            // what the crew still has to hear
   rounds: number
   branch?: string
@@ -86,6 +88,7 @@ export interface Run {
 type Result = { next: string } | { wait: number, note: string } | { you: string } | { back: string, note: string }
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE
+const BLIND = 3            // looks in a row that could not see everything, then the owner is called
 const ROUNDS = 8           // times the crew mends one merge request without the owner
 const LOG = 200
 const KEY = /\b[A-Z][A-Z0-9_]+-\d+\b/g
@@ -114,6 +117,8 @@ export const TEMPLATES: { id: string, name: string, about: string, steps: Omit<S
 const newId = () => randomBytes(5).toString('hex')
 const hours = (ms: number) => ms < HOUR ? tr`${Math.max(1, Math.round(ms / MINUTE))} мин` : tr`${Math.round(ms / HOUR * 10) / 10} ч`.replace('.', ',')
 const clip = (text: string, most: number) => text.length > most ? `${text.slice(0, most - 1)}…` : text
+/** What was merged is mended on a branch of its own. */
+const nextBranch = (branch = ''): string => { const [, base, n] = /^(.*?)(?:-fix(\d+))?$/.exec(branch)!; return `${base}-fix${Number(n ?? 0) + 1}` }
 export const isOver = ({ state }: Run) => state === 'done' || state === 'stopped'
 const atWork = ({ state }: Run) => state === 'going' || state === 'waits' || state === 'you'
 class NeedsOwner extends Error {}
@@ -130,6 +135,7 @@ export class Flows {
   private now: () => number
   private timer?: NodeJS.Timeout
   private moving = new Map<string, Promise<void>>()
+  private quiet = false
   private again = new Set<string>()
   private looking = new Map<string, Promise<unknown>>()
   private closed = false
@@ -163,7 +169,7 @@ export class Flows {
   }
   private onDoc = (kind: string, id: string) => {
     const run = kind === 'out' ? this.outbox.get(id)?.run : undefined
-    if (run && !this.closed) this.wake(run)
+    if (run && !this.closed && !this.quiet) this.wake(run)
   }
 
   flows(): Flow[] { return this.store.docs<Flow>('flow') }
@@ -217,11 +223,11 @@ export class Flows {
     return this.enter(flow, { title: clip(words.split('\n')[0], 100), text: words }, true)
   }
 
-  private enter(flow: Flow, ticket: Pick<Ticket, 'title' | 'text'> & Partial<Ticket>, agreed: boolean): Run {
+  private enter(flow: Flow, ticket: Pick<Ticket, 'title' | 'text'> & Partial<Ticket>, agreed: boolean, found = false): Run {
     const at = this.now(), { key, url, title, text, version } = ticket
     const run: Run = {
       id: newId(), flow: flow.id, crew: flow.crew, ticket: { title, text, ...defined({ key, url, version }), ...(key && flow.tracker && { tracker: flow.tracker }) },
-      state: agreed ? 'queued' : 'asks', steps: flow.steps.filter(({ off }) => !off), at: 0, by: {}, facts: [], log: [], rounds: 0, heard: [], chat: [], createdAt: at, updatedAt: at,
+      state: agreed ? 'queued' : 'asks', steps: flow.steps.filter(({ off }) => !off), at: 0, by: {}, facts: [], log: [], rounds: 0, heard: [], chat: [], createdAt: at, updatedAt: at, ...(found && { found }),
     }
     this.log(run, agreed ? tr('Взято в работу') : tr('Нашлось в Jira, ждёт вашего слова'), agreed ? undefined : 'you')
     this.put(run)
@@ -231,18 +237,31 @@ export class Flows {
 
   /** The owner's word about a run. */
   async decide(id: string, { word, text }: { word: string, text?: string }): Promise<Run> {
-    await this.moving.get(id)
+    // A look that is under way ends with writing down its own copy of the run.
+    while (this.moving.has(id)) await this.moving.get(id)
     const run = this.run(id), step = run.steps[run.at], state = step && (run.by[step.id] ??= {})
     if (isOver(run)) fail(tr('Эта работа уже закончена'))
+    run.rounds = 0
     switch (word) {
-      case 'take': if (run.state !== 'asks') fail(tr('Уже взято')); run.state = 'queued'; this.log(run, tr('Вы разрешили начать')); break
+      case 'take': if (run.state !== 'asks') fail(tr('Уже взято')); run.state = 'queued'; run.found = undefined; this.log(run, tr('Вы разрешили начать')); break
       case 'stop':
-        if (run.task && ['queued', 'running', 'waiting'].includes(this.store.getTask(run.task)?.state ?? '')) await this.runner.stop(run.task)
-        for (const out of this.outbox.waiting()) if (out.run === id) this.outbox.refuse(out.id)
         run.state = 'stopped'
+        run.wakeAt = undefined
         this.log(run, tr('Вы остановили работу'))
+        this.put(run)
+        for (const out of this.outbox.waiting()) if (out.run === id) this.outbox.refuse(out.id)
+        if (run.task && ['queued', 'running', 'waiting'].includes(this.store.getTask(run.task)?.state ?? '')) await this.runner.stop(run.task)
+        this.tick()
+        return this.run(id)
+      case 'retry':
+        run.state = 'going'
+        run.fails = 0
+        // What has failed is made anew, for things may have changed since.
+        if (state) { if (this.withdraw(state)) state.out = undefined; state.row = 0; state.blind = 0; state.bad = undefined }
+        this.log(run, tr('Пробуем ещё раз'))
+        // The crew has not heard yet what people have asked for.
+        if (run.redo && step?.type === 'review') this.go(run, 'work')
         break
-      case 'retry': run.state = 'going'; run.fails = 0; if (state) { state.asked = undefined; state.row = 0; state.bad = undefined }; this.log(run, tr('Пробуем ещё раз')); break
       // The step is over by his word: it was rolled out by hand, or what was seen does not matter.
       case 'next': if (!step) fail(tr('Шагов больше нет')); this.leave(run, text?.trim() || tr('Вы сказали идти дальше')); break
       case 'say': {
@@ -268,7 +287,7 @@ export class Flows {
   private fix(run: Run, why: string): Run {
     const old = run.merge && tr`${run.merge.url} уже слит`
     run.facts = [...run.facts, ...(old ? [old] : []), `После этого: ${why}`]
-    Object.assign(run, { task: undefined, merge: undefined, commit: undefined, redo: undefined, branch: run.branch && `${run.branch.replace(/-fix\d*$/, '')}-fix${run.rounds + 1}`, rounds: run.rounds + 1, state: 'going', wakeAt: undefined })
+    Object.assign(run, { task: undefined, merge: undefined, commit: undefined, pushed: undefined, redo: undefined, branch: run.branch && nextBranch(run.branch), state: 'going', wakeAt: undefined })
     this.go(run, 'work')
     this.log(run, tr`Чиним: ${why}`, 'bad')
     this.put(run)
@@ -289,7 +308,7 @@ export class Flows {
       }
       if (flow.auto && now - (flow.lookedAt ?? 0) > 5 * MINUTE) void this.look(flow.id)
     }
-    for (const run of runs) if ((run.state === 'going' || run.state === 'waits') && (run.wakeAt ?? 0) <= now) this.wake(run.id)
+    for (const run of runs) if ((run.state === 'going' || run.state === 'waits') && (run.wakeAt ?? 0) <= now && !this.moving.has(run.id)) this.wake(run.id)
   }
 
   /** New tickets of the flow. */
@@ -302,7 +321,11 @@ export class Flows {
       const known = new Set(this.runs().flatMap(({ ticket }) => ticket.key ?? []))
       let error: string | undefined
       try {
-        for (const ticket of await find(tracker, flow, key => known.has(key))) if (!known.has(ticket.key) && !this.closed) this.enter(this.flow(id), ticket, flow.take === 'now' && ticket.described)
+        for (const ticket of await find(tracker, flow, key => known.has(key))) {
+          // Another flow or the owner may have taken it while Jira was answering.
+          if (this.closed || this.runs().some(run => run.ticket.key === ticket.key)) continue
+          this.enter(this.flow(id), ticket, flow.take === 'now' && ticket.described, true)
+        }
       } catch (problem) {
         error = redact((problem as Error).message)
       }
@@ -326,8 +349,26 @@ export class Flows {
   /** All runs stand still; for tests. */
   async settled(): Promise<void> { while (this.moving.size || this.looking.size) await Promise.allSettled([...this.moving.values(), ...this.looking.values()]) }
 
+  /** A letter about what is over must not go out later. True when there was one. */
+  private withdraw({ out }: StepState): boolean {
+    const waits = out !== undefined && ['asks', 'failed'].includes(this.outbox.get(out)?.state ?? '')
+    this.quiet = true // the one who withdraws it writes the run down himself
+    try { if (waits) this.outbox.refuse(out) } finally { this.quiet = false }
+    return waits
+  }
+
+  // The chat and the owner may have said something while a step was asking around.
+  private keep(run: Run): void {
+    const now = this.store.doc<Run>('run', run.id), key = ({ at, text }: Run['log'][number]) => `${at} ${text}`
+    if (!now) return
+    const own = new Set(run.log.map(key)), heard = new Set([...run.heard, ...run.chat.map(({ id }) => id)])
+    run.log = [...run.log, ...now.log.filter(row => !own.has(key(row)))].sort((a, b) => a.at - b.at).slice(-LOG)
+    run.chat = [...run.chat, ...now.chat.filter(({ id }) => !heard.has(id))]
+  }
+
   private leave(run: Run, note: string): void {
     const step = run.steps[run.at]
+    this.withdraw(run.by[step.id] ?? {})
     run.by[step.id] = { ...run.by[step.id], ended: this.now(), note }
     this.log(run, `${step.title}: ${note}`, 'good')
     run.at++
@@ -339,7 +380,7 @@ export class Flows {
     const to = run.steps.findIndex(step => step.type === type)
     if (to < 0) throw new NeedsOwner(tr('в процессе нет шага, где работает команда'))
     // Whatever comes after it happens once more.
-    for (const { id } of run.steps.slice(to)) delete run.by[id]
+    for (const { id } of run.steps.slice(to)) { if (run.by[id]) this.withdraw(run.by[id]); delete run.by[id] }
     run.at = to
   }
 
@@ -347,7 +388,7 @@ export class Flows {
     for (let turns = 0; turns < 50; turns++) {
       const run = this.store.doc<Run>('run', id)
       if (!run || (run.state !== 'going' && run.state !== 'waits' && run.state !== 'you')) return
-      const step = run.steps[run.at], said = run.chat.length, logged = run.log.length
+      const step = run.steps[run.at]
       if (!step) {
         run.state = 'done'
         run.wakeAt = undefined
@@ -366,11 +407,9 @@ export class Flows {
         run.fails = (run.fails ?? 0) + 1
         result = late ? { wait: Math.min(MINUTE * 2 ** Math.min(run.fails, 5), 30 * MINUTE), note: tr`${why}. Попробую ещё` } : { you: why }
       }
-      // The chat and the owner may have said something while the step was asking around.
       const now = this.store.doc<Run>('run', id)
       if (!now || isOver(now)) return
-      run.log = [...run.log, ...now.log.slice(logged).filter(row => !run.log.includes(row) && now.updatedAt !== run.updatedAt)].sort((a, b) => a.at - b.at)
-      run.chat = [...run.chat, ...now.chat.slice(said)].filter(({ id }) => !run.heard.includes(id))
+      this.keep(run)
       if ('next' in result) { this.leave(run, result.next); this.put(run); continue }
       if ('back' in result) {
         this.log(run, `${step.title}: ${result.note}`)
@@ -425,12 +464,13 @@ export class Flows {
         })
         run.task = task.id
         run.redo = undefined
+        this.keep(run)
         this.put(run)
       } else if (run.redo) {
-        const words = run.redo
+        task = this.runner.say(task.id, run.redo)
         run.redo = undefined
+        this.keep(run)
         this.put(run)
-        task = this.runner.say(task.id, words)
       }
       if (task.asks) return { you: tr('команда задала вопрос, ответьте ей') }
       if (task.state === 'done') return { next: clip(task.note || tr('сделано'), 200) }
@@ -443,17 +483,19 @@ export class Flows {
       const service = this.gitlab(flow), sent = state.out === undefined ? undefined : this.outbox.get(state.out)
       if (sent?.state === 'sent') {
         run.merge = sent.result!.merge!
+        run.pushed = (sent.post as { commit?: string }).commit
         return { next: `!${run.merge.iid} ${run.merge.url}` }
       }
       if (sent) return this.waiting(sent)
       const { key, title } = run.ticket, subject = clip(key ? `${key} ${title}` : title, 200)
       run.gitlab ??= { service: service.id, project: projectOn(service, await remoteUrl(dir)) }
       run.branch ??= `${key ?? 'marshal'}-${run.id}`
+      // The owner has agreed to this merge request already, now it only grows. One that has been merged or closed meanwhile does not.
+      const old = run.merge && (run.merge = await mergeRequest(service, run.gitlab.project, run.merge.iid)), grows = old?.state === 'opened'
       const commit = await this.runner.publish(run.task!, subject, run.commit)
-      const post: Post = { kind: 'merge', service: service.id, project: run.gitlab.project, dir, commit, branch: run.branch, target: flow.target ?? await defaultBranch(service, run.gitlab.project), ...(run.ticket.tracker && key && { tracker: run.ticket.tracker, key }) }
-      // The owner has agreed to this merge request already, now it only grows.
-      const grows = run.merge?.state === 'opened'
-      if (grows && commit === run.commit) return { next: tr('новых правок нет') }
+      if (old && commit === run.pushed) return { next: tr('новых правок нет') }
+      if (old && !grows) run.branch = nextBranch(run.branch)
+      const post: Post = { kind: 'merge', ...(grows && { iid: old!.iid }), service: service.id, project: run.gitlab.project, dir, commit, branch: run.branch, target: flow.target ?? await defaultBranch(service, run.gitlab.project), ...(run.ticket.tracker && key && { tracker: run.ticket.tracker, key }) }
       run.commit = commit
       const task = this.store.getTask(run.task!)
       const text = step.text ? this.fill(run, step) : [task?.note, run.ticket.url && tr`Тикет: ${run.ticket.url}`].filter(Boolean).join('\n\n')
@@ -478,18 +520,18 @@ export class Flows {
         run.heard = [...run.heard, ...news.map(({ id }) => id)].slice(-500)
         run.chat = []
         if (!wants) this.log(run, tr`${people}: правок не просят`)
-        else if (run.rounds >= ROUNDS) return { you: tr`замечания после ${ROUNDS} кругов правок. Решите, что делать дальше` }
         else {
           run.redo = `Пришли замечания к MR. Их написали люди на ревью: исправь то, что относится к этой задаче, остальное не трогай. Если с замечанием не согласен, объясни почему.\n\n${words}`
+          if (run.rounds >= ROUNDS) return { you: tr`замечания после ${ROUNDS} кругов правок. Решите, что делать дальше: ${clip(words, 400)}` }
           return { back: 'work', note: tr`${people}: есть замечания, ${news.length}` }
         }
       }
       const { pipeline } = fresh
       if (pipeline?.status === 'failed' && !run.heard.includes(`ci${pipeline.id}`)) {
         run.heard = [...run.heard, `ci${pipeline.id}`]
-        if (run.rounds >= ROUNDS) return { you: tr`сборка падает после ${ROUNDS} кругов правок` }
         const jobs = await failedJobs(service, gitlab.project, pipeline.id)
         run.redo = `Сборка MR упала. Найди причину и исправь.\n\n${jobs.map(({ name, log }) => `Задание «${name}», конец журнала:\n${log}`).join('\n\n') || pipeline.url}`
+        if (run.rounds >= ROUNDS) return { you: tr`сборка падает после ${ROUNDS} кругов правок` }
         return { back: 'work', note: tr('сборка упала') }
       }
       if (fresh.conflicts && !run.heard.includes(`clash${run.commit}`)) {
@@ -499,11 +541,12 @@ export class Flows {
       return { wait: (step.every ?? 5) * MINUTE, note: tr`ждём ревью${fresh.reviewers.length ? `: ${fresh.reviewers.join(', ')}` : ''}${pipeline ? tr`, сборка ${PIPELINE[pipeline.status] ?? pipeline.status}` : ''}` }
     },
 
-    deploy: async (run, step) => {
+    deploy: async (run, step, state) => {
       const { gitlab, merge } = run, env = step.env || 'production'
       if (!gitlab || !merge?.mergedAt) return { you: tr`нечего ждать на ${env}: нет слитого MR` }
-      const at = await deployedAt(serviceOf(this.store, 'gitlab', gitlab.service), gitlab.project, env, merge.iid, merge.mergedAt)
-      if (at !== undefined) return { next: tr`на ${env}` }
+      const found = await deployedAt(serviceOf(this.store, 'gitlab', gitlab.service), gitlab.project, env, merge.iid, state.upTo ?? merge.mergedAt)
+      if (found.upTo !== undefined) state.upTo = found.upTo
+      if (found.here) return { next: tr`на ${env}` }
       return { wait: (step.every ?? 10) * MINUTE, note: tr`ждём выкатку на ${env}` }
     },
 
@@ -512,17 +555,21 @@ export class Flows {
       if (!probes.length) return { you: tr`не сказано, за чем следить на ${env}. Добавьте проверки в этот шаг или идите дальше` }
       const every = (step.every ?? 10) * MINUTE, now = this.now()
       // Woken by something else: the looks stay even.
-      if (state.lookedAt !== undefined && now - state.lookedAt < every - 1000) return { wait: state.lookedAt + every - now, note: state.note ?? '' }
+      const gap = state.row ? Math.min(every, MINUTE) : every
+      if (state.lookedAt !== undefined && now - state.lookedAt < gap - 1000) return { wait: state.lookedAt + gap - now, note: state.note ?? '' }
       const minutes = Math.max(1, Math.round((now - (state.lookedAt ?? now - every)) / MINUTE))
       state.lookedAt = now
-      const bad = (await Promise.all(probes.map(probe => ask(probe, services(this.store), minutes)))).filter(why => why !== undefined)
-      state.looks = (state.looks ?? 0) + 1
+      // Logs that cannot be read say nothing of the service, and nothing is wrong with what the others have seen.
+      const unseen: string[] = [], bad = (await Promise.all(probes.map(probe => ask(probe, services(this.store), minutes).catch(error => void unseen.push(redact((error as Error).message)))))).filter(why => why !== undefined)
+      if (unseen.length < probes.length) state.looks = (state.looks ?? 0) + 1
       state.row = bad.length ? (state.row ?? 0) + 1 : 0
+      state.blind = unseen.length ? (state.blind ?? 0) + 1 : 0
       if (bad.length) state.bad = [...state.bad ?? [], bad.join('; ')].slice(-20)
       if (state.row >= 2) return { you: tr`на ${env} неладно: ${bad.join('; ')}` }
-      const left = state.since! + long - now
+      if (state.blind >= BLIND) return { you: tr`не могу проверить ${env}: ${unseen.join('; ')}` }
+      const left = Math.max(unseen.length || bad.length ? MINUTE : 0, state.since! + long - now)
       if (left <= 0) return { next: this.checked(run, step) }
-      return { wait: Math.min(bad.length ? Math.min(every, MINUTE) : every, left), note: tr`${bad.length ? tr`заметил: ${bad[0]}, перепроверю` : tr('всё спокойно')}, проверок ${state.looks}, ещё ${hours(left)}` }
+      return { wait: Math.min(bad.length ? Math.min(every, MINUTE) : every, left), note: tr`${bad.length ? tr`заметил: ${bad[0]}, перепроверю` : unseen.length ? tr`часть проверок не прошла: ${unseen[0]}` : tr('всё спокойно')}, проверок ${state.looks ?? 0}, ещё ${hours(left)}` }
     },
 
     comment: (run, step, state) => {
@@ -558,6 +605,7 @@ export class Flows {
   private post(run: Run, step: Step, state: StepState, out: Pick<Out, 'title' | 'subject' | 'text' | 'post'>, free = step.free === true): Result {
     const made = this.outbox.add({ ...out, run: run.id, crew: run.crew })
     state.out = made.id
+    this.keep(run)
     this.put(run)
     if (!free) return { you: tr`${out.title}: нужно ваше «да»` }
     void this.outbox.send(made.id)

@@ -32,6 +32,14 @@ test('the owner talks to the marshal, keeps a key, connects Jira and sets up a f
   await press('Отправить')
   await shows('На связи, всё тихо')
 
+  // He was away for an hour, and the first move of the mouse tells him what has ended meanwhile.
+  await page.run(`(async () => { await fetch('/api/tasks', { method: 'POST', headers: { authorization: 'Bearer ' + sessionStorage.getItem('baton-page'), 'content-type': 'application/json' }, body: JSON.stringify({ crew: 'site', prompt: 'Проверь сборку' }) }) })()`)
+  await page.until(`fetch('/api/office', { headers: { authorization: 'Bearer ' + sessionStorage.getItem('baton-page') } }).then(answer => answer.json()).then(({ ended }) => ended.length === 1)`)
+  await page.run(`localStorage.setItem('baton-marshal-seen', String(Date.now() - 3600_000)); dispatchEvent(new Event('pointermove'))`)
+  await shows('Проверь сборку', '.away')
+  await press('Понятно')
+  await page.until(`!document.querySelector('.away')`)
+
   await page.run(`location.hash = 'keys'`)
   await press('Добавить ключ или пароль')
   const fields = await page.run<string[]>(`[...document.querySelectorAll('details.add label')].map(node => node.textContent)`)

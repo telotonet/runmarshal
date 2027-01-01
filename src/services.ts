@@ -71,6 +71,8 @@ export async function call(name: string, url: string, { method = 'GET', headers 
   } catch (error) {
     if (error instanceof ServiceError) throw error
     const code = String((error as any)?.cause?.code ?? '')
+    // It was connected and then fell silent: what has been written may be there already.
+    if (method !== 'GET' && !/CERT|SELF_SIGNED|UNABLE_TO|ERR_TLS|ERR_SSL|REFUSED|NOTFOUND|EAI_AGAIN|UNREACH|CONNECT_TIMEOUT/.test(code)) throw new ServiceError(tr`${name} не ответил вовремя. Проверьте, не ушло ли уже, и повторите, если нет`, { late: true })
     throw new ServiceError(/CERT|SELF_SIGNED|UNABLE_TO|ERR_TLS|ERR_SSL/.test(code) ? tr`Мак не доверяет сертификату ${name}` : tr`${name} не отвечает. Проверьте сеть или VPN`, { late: true })
   }
   if (text && status < 300) return answer
@@ -82,6 +84,7 @@ export async function call(name: string, url: string, { method = 'GET', headers 
   }
   if (status >= 300 && status < 400) throw new ServiceError(tr`${name} отправляет на другой адрес, ключ туда не ушёл. Проверьте адрес`, { status })
   if (status === 401) throw new ServiceError(tr`${name} не принял ключ. Он мог кончиться`, { status })
+  if (method !== 'GET' && (status === 502 || status === 504)) throw new ServiceError(tr`${name} не ответил вовремя. Проверьте, не ушло ли уже, и повторите, если нет`, { late: true, status })
   if (status === 429 || status >= 500) throw new ServiceError(tr`${name} сейчас не справляется (${status})`, { late: true, status })
   const said = json?.message ?? json?.error ?? json?.errorMessages ?? json?.errorMessage ?? json?.description
   const why = clean(typeof said === 'string' ? said : said ? JSON.stringify(said) : '').replace(/\s+/g, ' ').slice(0, 300)
@@ -155,15 +158,22 @@ export async function failedJobs(service: Service, project: string, pipeline: nu
   })))
 }
 
-/** When this merge request reached the environment; undefined while it has not. */
-export async function deployedAt(service: Service, project: string, environment: string, iid: number, since: number): Promise<number | undefined> {
+/** Has this merge request reached the environment? `upTo`: where the next look may begin, so that in a busy project none is missed. */
+export async function deployedAt(service: Service, project: string, environment: string, iid: number, since: number): Promise<{ here: boolean, upTo?: number }> {
   const path = `projects/${part(project)}/deployments`
-  const rows: any[] = await gitlab(service, path, { query: { environment, status: 'success', order_by: 'finished_at', sort: 'desc', finished_after: new Date(since).toISOString(), per_page: 20 } })
-  for (const row of rows) {
-    const inside: any[] = await gitlab(service, `${path}/${row.id}/merge_requests`, { query: { per_page: 100 } })
-    if (inside.some(mr => mr.iid === iid)) return Date.parse(row.updated_at ?? row.created_at) || Date.now()
+  let upTo: number | undefined
+  for (let page = 1; page <= 3; page++) {
+    const rows: any[] = await gitlab(service, path, { query: { environment, status: 'success', order_by: 'finished_at', sort: 'asc', finished_after: new Date(since).toISOString(), per_page: 50, page } })
+    for (const row of rows) {
+      const inside: any[] = await gitlab(service, `${path}/${row.id}/merge_requests`, { query: { per_page: 100 } })
+      if (inside.some(mr => mr.iid === iid)) return { here: true }
+      // A little back: a deployment is touched after it has finished too.
+      const at = Date.parse(row.deployable?.finished_at ?? row.created_at)
+      if (at) upTo = Math.max(upTo ?? since, at)
+    }
+    if (rows.length < 50) break
   }
-  // A later deployment holds the earlier ones too, but names only its own merge requests.
+  return { here: false, upTo }
 }
 
 // ---------- Rocket.Chat ----------

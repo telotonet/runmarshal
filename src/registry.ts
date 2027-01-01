@@ -171,7 +171,8 @@ export class Registry {
     }
     return best
   }
-  context(query:string, crew?:string, root?:string) {
+  /** `may`: whoever asks may not see everything; told the crew of a record and its id. */
+  context(query:string, crew?:string, root?:string, may?:(crew:string, id:string)=>boolean) {
     const all = this.rows(), map = new Map(all.map(r => [r.id,r]))
     const rows = all.filter(r => {
       let scope = '', inside = !root
@@ -180,7 +181,7 @@ export class Registry {
         if (node.id === root) inside = true
         scope ||= node.crew
       }
-      return inside && (crew === undefined || scope === crew || !scope && r.kind === 'preference')
+      return inside && (crew === undefined || scope === crew || !scope && r.kind === 'preference') && (!may || may(scope, r.id))
     })
     const hits = this.matches(rows,query,12)
     const words = query.toLowerCase()

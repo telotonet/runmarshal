@@ -19,7 +19,7 @@ test('the owner is called once about what has waited for a few minutes, and a wo
   const server = createServer(async (req, res) => { let text = ''; for await (const piece of req) text += piece; said.push(JSON.parse(text).text); res.end('{"ok":true}') }).listen(0, '127.0.0.1')
   await new Promise(done => server.once('listening', done))
   writeFileSync(join(home, 'config.json'), JSON.stringify({
-    agents: { sh: { type: 'command', command: ['true'] } }, teams: { default: ['sh'] }, crews: { own: { name: 'Свой', project: join(home, 'own') }, corp: { name: 'Платежи', project: join(home, 'corp') } }, projects: { [join(home, 'corp')]: { work: true } },
+    agents: { sh: { type: 'command', command: ['true'] } }, teams: { default: ['sh'] }, crews: { own: { name: 'Свой', project: join(home, 'own') }, corp: { name: 'Платежи', project: join(home, 'corp') } }, trackers: { jira: { type: 'jira', url: 'https://jira.corp.example', token: 'env:X' } }, projects: { [join(home, 'corp')]: { work: true } },
   }))
   loadConfig()
   const store = new Store(join(home, 'db')), outbox = new Outbox(store)
@@ -42,6 +42,11 @@ test('the owner is called once about what has waited for a few minutes, and a wo
     now += 4 * 60_000
     await caller.tick()
     await caller.tick()
-    assert.deepEqual(said, ['Ждут вас:\n• Сообщение @a\n• Платежи: нужно ваше решение'])
+    assert.deepEqual(said.splice(0), ['Ждут вас:\n• Сообщение @a\n• Платежи: нужно ваше решение'])
+    store.putDoc('run', 'r', { id: 'r', crew: 'own', state: 'asks', at: 0, steps: [], by: {}, ticket: { key: 'PAY-1', title: 'CORP-TITLE', tracker: 'jira' } })
+    await caller.tick()
+    now += 4 * 60_000
+    await caller.tick()
+    assert.deepEqual(said, ['Ждут вас:\n• Свой: нужно ваше решение'], 'a ticket of a company is not told either')
   } finally { await caller.close(); await outbox.close(); store.close(); server.close() }
 })

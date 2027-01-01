@@ -4,7 +4,7 @@ import type { Flows } from './flow.ts'
 import { policyOf } from './policy.ts'
 import type { Policy } from './policy.ts'
 import { clean, redact } from './secrets.ts'
-import { history, rooms, services } from './services.ts'
+import { history, rooms, ServiceError, services } from './services.ts'
 import type { Service } from './services.ts'
 import type { ChatRow, Store } from './store.ts'
 import { jsonIn } from './think.ts'
@@ -77,18 +77,31 @@ export class Chat {
     const mark = `chat:${service.id}`, started = this.now()
     const since = this.store.doc<{ at: number }>('mark', mark)?.at ?? started - DAY
     try {
-      const { skip } = this.settings()
-      for (const room of await rooms(service, since)) {
-        if (room.at <= since || skip.includes(room.name)) continue
-        for (const message of await history(service, room, since)) {
+      const { skip } = this.settings(), marks = this.store.doc<{ rooms?: Record<string, number> }>('mark', mark)?.rooms ?? {}
+      let trouble: Error | undefined
+      // Each room has a mark of its own: one that fails, or a limit of the service, does not hold the others, and the next pass begins with those not read yet.
+      for (const room of (await rooms(service, since)).sort((a, b) => (marks[a.id] ?? 0) - (marks[b.id] ?? 0))) {
+        const from = Math.max(since, marks[room.id] ?? 0)
+        if (room.at <= from || skip.includes(room.name)) continue
+        let messages: Awaited<ReturnType<typeof history>>
+        try {
+          messages = await history(service, room, from)
+        } catch (error) {
+          trouble = error as Error
+          if (error instanceof ServiceError && error.late) break
+          continue
+        }
+        for (const message of messages) {
           const row: ChatRow = { ...message, id: `${service.id}:${message.id}`, service: service.id, room: room.name, mine: message.who === service.me }
           if (!this.store.addChat(row)) continue
           const runs = this.flows.heard(row, room.kind === 'd')
           if (runs.length) this.store.putDoc<Unclear>('unclear', row.id, { id: row.id, row, runs, at: row.at })
         }
+        marks[room.id] = started - MINUTE
       }
       // A little back: clocks differ, and a message that is there already is not taken twice.
-      this.store.putDoc('mark', mark, { at: started - MINUTE })
+      this.store.putDoc('mark', mark, trouble ? { at: since, rooms: marks } : { at: started - MINUTE })
+      if (trouble) throw trouble
       if (service.error) this.store.putDoc('service', service.id, { ...service, error: undefined })
     } catch (error) {
       const why = redact((error as Error).message)

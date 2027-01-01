@@ -2516,7 +2516,18 @@ const labels: Record<string, string> = {
   "Нужен ваш ответ: «": "Your answer is needed: \"",
   "Не получилось: «": "It did not work out: \"",
   "Остановлено: «": "Stopped: \"",
-  "».": "\"."
+  "».": "\".",
+  "кругов правок. Решите, что делать дальше:": "rounds of fixes. Decide what to do next:",
+  "не могу проверить": "cannot check",
+  "часть проверок не прошла:": "some checks could not be made:",
+  "уже не открыт. Нажмите «Повторить», и правки пойдут новым MR": "is no longer open. Press \"Retry\" and the changes will go in a new MR",
+  "не ответил вовремя. Проверьте, не ушло ли уже, и повторите, если нет": "did not answer in time. Check whether it has gone already, and retry if not",
+  "владелец не разрешал этому ИИ читать рабочий чат": "the owner has not allowed this AI to read the work chat",
+  "Поиск по заметкам на странице": "Search through the notes on the page",
+  "Ищет по словам и по дате, проверено на телефоне.": "Searches by words and by date, checked on a phone.",
+  "Обновить зависимости": "Update the dependencies",
+  "Тесты падают на новой версии, вернули как было.": "The tests fail on the new version, so it was put back as it was.",
+  "Пока вас не было": "While you were away",
 }
 
 function translate(text: string): string {

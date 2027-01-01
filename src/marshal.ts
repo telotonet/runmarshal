@@ -16,6 +16,7 @@ import { services } from './services.ts'
 import type { Store } from './store.ts'
 import { jsonIn, think } from './think.ts'
 import type { Thought } from './think.ts'
+import { companyOf } from './trackers.ts'
 import type { Task } from './types.ts'
 import type { Secret } from './vault.ts'
 import { tr } from '../web/language.ts'
@@ -24,12 +25,13 @@ import { tr } from '../web/language.ts'
 // Any AI will do: it answers with words and, when something has to be done, with a list of deeds, and the service does them.
 
 export interface Deed { do: string, args: Record<string, any>, state: 'done' | 'failed' | 'offered' | 'refused', said?: string, open?: string }
-export interface Word { id: string, at: number, by: 'owner' | 'marshal', text: string, deeds?: Deed[], error?: string, ai?: string, thinking?: true, crew?: string } // crew: whose news it is
+export interface Word { id: string, at: number, by: 'owner' | 'marshal', text: string, deeds?: Deed[], error?: string, ai?: string, thinking?: true, from?: string, crew?: string, tracker?: string } // from: the AI who said it; crew, tracker: whose news it is
 interface Promised { id: string, told?: string }
 interface Memory { session?: string, ai?: string, turns: number }
 
 const ROUNDS = 6
 const KEEP = 200
+const clip = (text: string, most = 160) => text.length > most ? `${text.slice(0, most - 1)}…` : text
 const FRESH = 40           // turns of one session of the AI, then it begins anew with the last words
 const PLAIN_TASK = ['running', 'queued', 'waiting']
 
@@ -40,7 +42,7 @@ const DEEDS: Record<string, { args: string, about: string, looks?: true }> = {
   goal: { args: '{"crews": [id, id], "text": общая цель целиком}', about: 'общее дело 2-4 команд, когда одной нужен результат другой: договорятся между собой и сдадут вместе. Не для рабочих проектов' },
   say: { args: '{"task": номер, "text": слова}', about: 'уточнить идущую задачу или ответить команде на вопрос' },
   stop: { args: '{"task": номер}', about: 'остановить задачу' },
-  result: { args: '{"task": номер}', about: 'подробности задачи: что сделано, шаги, ответ', looks: true },
+  result: { args: '{"task": номер} или {"run": номер}', about: 'подробности: что за задача или тикет, что сделано, шаги, ответ, журнал', looks: true },
   order: { args: '{"crew": id, "text": "по будням в 09:00 проверяй сборку"}', about: 'завести, перенести или остановить регулярное дело команды' },
   session: { args: '{"id": id сессии}', about: 'прочитать, что происходит в сессии Claude Code, Codex или OpenCode', looks: true },
   write: { args: '{"id": id сессии, "text": слова}', about: 'написать в такую сессию' },
@@ -49,6 +51,7 @@ const DEEDS: Record<string, { args: string, about: string, looks?: true }> = {
   flow_new: { args: `{"template": "${TEMPLATES.map(({ id }) => id).join('" | "')}", "crew": id, "name": имя, "tracker": id Jira, "project": ключ проекта, "auto": true}`, about: 'создать процесс, по которому тикеты идут сами' },
   run: { args: '{"run": номер, "word": "take" | "next" | "retry" | "stop" | "say", "text": слова}', about: 'решение о работе в процессе: взять, дальше, повторить, остановить, уточнить' },
   find: { args: '{"query": слова}', about: 'поискать в памяти: решения, договорённости, переписка', looks: true },
+  chat: { args: '{}', about: 'последняя сводка рабочего чата: что решили и чего ждут от владельца', looks: true },
   remember: { args: '{"text": факт, "kind": "note" | "decision" | "preference"}', about: 'запомнить для всех команд' },
 }
 
@@ -104,7 +107,7 @@ export class Marshal {
 
   // What he has handed out himself he also tells about, in the words of the crew and without asking an AI.
   private promise(task: Task): void { this.store.putDoc<Promised>('promise', task.id, { id: task.id }) }
-  private news = ({ id, state, note, asks, title, crew }: Task): void => {
+  private news = ({ id, state, note, asks, title, crew, tracker }: Task): void => {
     if (this.closed || !['done', 'failed', 'stopped'].includes(state)) return
     const promised = this.store.doc<Promised>('promise', id), told = `${state} ${note ?? ''}`
     if (!promised || promised.told === told) return
@@ -112,7 +115,7 @@ export class Marshal {
     else this.store.dropDoc('promise', id)
     const what = state === 'done' ? tr`Готово: «${title}».` : asks ? tr`Нужен ваш ответ: «${title}».` : state === 'failed' ? tr`Не получилось: «${title}».` : tr`Остановлено: «${title}».`
     const at = Date.now()
-    this.put({ id: `${at}-${randomBytes(3).toString('hex')}`, at, by: 'marshal', ai: crew && getConfig().crews[crew]?.name, text: [`**${what}**`, redact(note ?? '').slice(0, 1500)].filter(Boolean).join('\n\n'), ...(crew && { crew }) })
+    this.put({ id: `${at}-${randomBytes(3).toString('hex')}`, at, by: 'marshal', ai: crew && getConfig().crews[crew]?.name, text: [`**${what}**`, redact(note ?? '').slice(0, 1500)].filter(Boolean).join('\n\n'), ...(crew && { crew }), ...(tracker && { tracker }) })
   }
 
   halt(): void { this.abort?.abort() }
@@ -126,7 +129,7 @@ export class Marshal {
     if (!ai) throw new Error(tr('Отвечать некому: подключите Claude, Codex или OpenCode в настройках'))
     const now = Date.now()
     this.put({ id: `${now}-${randomBytes(3).toString('hex')}`, at: now, by: 'owner', text: words })
-    const answer = this.put({ id: `${now + 1}-${randomBytes(3).toString('hex')}`, at: now + 1, by: 'marshal', text: '', ai: aiOf(getConfig(), ai)?.config.name ?? ai, thinking: true })
+    const answer = this.put({ id: `${now + 1}-${randomBytes(3).toString('hex')}`, at: now + 1, by: 'marshal', text: '', ai: aiOf(getConfig(), ai)?.config.name ?? ai, from: ai, thinking: true })
     const abort = this.abort = new AbortController()
     this.work = this.answer(answer, words, ai, abort.signal).finally(() => { this.work = undefined })
     return answer
@@ -180,7 +183,8 @@ export class Marshal {
         prompt = `${thought.session ? results : whole() + story}\n\nЕсли всё готово, ответь владельцу обычными словами без дел.`
       }
       this.put({ ...word, text: wordsOf(thought.text) || tr('Готово.'), ...(deeds.length && { deeds }), thinking: undefined })
-      this.store.putDoc<Memory>('settings', 'marshal-session', { session: thought.session, ai, turns: goesOn ? memory.turns + 1 : 1 })
+      // Words of others stay in the session of the AI and could ask for something at the next question, so that one begins anew.
+      this.store.putDoc<Memory>('settings', 'marshal-session', { session: strange ? undefined : thought.session, ai, turns: goesOn ? memory.turns + 1 : 1 })
     } catch (error) {
       if (this.closed) return
       const before = this.store.doc<Word>('word', word.id)
@@ -228,8 +232,13 @@ export class Marshal {
         case 'say': { const task = taskOf(); this.runner.say(task.id, text('text')); return done(tr`передано в «${task.title}»`, task.crew && `crew:${task.crew}`) }
         case 'stop': { const task = taskOf(); this.runner.stop(task.id); return done(tr`остановлена «${task.title}»`) }
         case 'result': {
+          if (text('run')) {
+            const run = flows.run(text('run'))
+            if (!this.runOpen(ai, run)) throw new Error(tr('это рабочий проект, и этому ИИ его показывать нельзя'))
+            return done([`${run.ticket.key ?? ''} «${run.ticket.title}»: ${runWords(run)}`, run.ticket.text.slice(0, 2000), 'Журнал:', ...run.log.slice(-15).map(({ text }) => `- ${text.slice(0, 300)}`)].join('\n'))
+          }
           const task = taskOf()
-          if (!this.mayHear(ai, task.project, task.crew)) throw new Error(tr('это рабочий проект, и этому ИИ его показывать нельзя'))
+          if (!this.mayHear(ai, task.project, task.crew, task.tracker)) throw new Error(tr('это рабочий проект, и этому ИИ его показывать нельзя'))
           const steps = this.store.steps(task.id)
           return done([`«${task.title}»: ${task.state}${task.note ? `. ${task.note}` : ''}`, ...steps.map(step => `- ${step.who ?? step.role ?? step.step}: ${step.title}, ${step.state}${step.note ? `. ${step.note.slice(0, 300)}` : ''}`),
             steps.findLast(({ answer }) => answer)?.answer?.slice(0, 3000)].filter(Boolean).join('\n'))
@@ -250,7 +259,14 @@ export class Marshal {
           const run = await flows.decide(text('run'), { word: text('word'), text: text('text') || undefined })
           return done(`${run.ticket.key ?? run.ticket.title}: ${runWords(run)}`, `run:${run.id}`)
         }
-        case 'find': return done(this.store.registry.context(text('query').slice(0, 900)) || tr('в памяти ничего нет'))
+        case 'chat': {
+          const { ai: reader } = this.parts.chat.settings(), [last] = this.parts.chat.digests()
+          // Who reads the work chat has been named by the owner, and nobody else hears of it.
+          if (reader !== ai) throw new Error(tr('владелец не разрешал этому ИИ читать рабочий чат'))
+          return done(last?.text ? `Из рабочего чата за ${last.id}:\n${last.text.slice(0, 3000)}${last.todo.length ? `\nЖдут от владельца:\n${last.todo.map(item => `- ${item}`).join('\n')}` : ''}` : tr('в памяти ничего нет'))
+        }
+        case 'find': return done(this.store.registry.context(text('query').slice(0, 900), undefined, undefined, (crew, id) =>
+          (!crew || this.mayHear(ai, own(config.crews, crew)?.project ?? '/', crew)) && (!id.startsWith('chat-') || this.parts.chat.settings().ai === ai)) || tr('в памяти ничего нет'))
         case 'remember': {
           const kind = ['note', 'decision', 'preference'].includes(text('kind')) ? text('kind') : 'note', fact = text('text')
           this.store.registry.write({ id: `said-${randomBytes(6).toString('hex')}`, kind, name: fact.slice(0, 180), fields: { что: fact.slice(0, 1500) }, reason: 'Со слов владельца' }, 'owner')
@@ -274,10 +290,11 @@ export class Marshal {
   // ---------- what he knows ----------
 
   /** A project of a company is open only to whom the owner has named, and he is one more reader of it. */
-  private mayHear(ai: string, project: string, crew?: string): boolean {
-    const config = getConfig(), policy = policyOf(config, { project, crew })
+  private mayHear(ai: string, project: string, crew?: string, tracker?: string): boolean {
+    const config = getConfig(), policy = policyOf(config, { project, crew, tracker })
     return !policy.work?.closed && agentAllowed(config, policy, ai)
   }
+  private runOpen = (ai: string, { crew, ticket }: Run): boolean => this.mayHear(ai, own(getConfig().crews, crew)?.project ?? '/', crew, companyOf(getConfig(), ticket))
   private sessionOpen(ai: string, key: string): boolean {
     const place = this.parts.reach.placeOf(key)
     return place !== undefined && this.mayHear(ai, place.dir)
@@ -310,19 +327,25 @@ ${Object.entries(DEEDS).map(([name, { args, about }]) => `- ${name} ${args}: ${a
   /** What goes on right now. Nothing of a project this AI may not see. */
   view(ai: string): string {
     const config = getConfig(), { flows, chat, outbox, reach } = this.parts, now = Date.now()
+    // The summary is read with every question, so words that anybody could have put into a ticket are not in it: `result` shows them.
+    const taken = new Set(flows.runs().flatMap(({ task, found }) => task && !found ? task : []))
     const closed = new Set<string>(), lines: string[] = [`Сводка на ${new Date(now).toLocaleString('ru', { dateStyle: 'long', timeStyle: 'short' })}.`]
     const crews = Object.entries(config.crews).map(([id, crew]) => {
       if (!this.mayHear(ai, crew.project, id)) { closed.add(id); return `- ${id}: рабочий проект, закрыт для тебя` }
-      const tasks = this.store.listTasks({ top: true, crew: id, limit: 30 }), open = tasks.filter(({ state }) => PLAIN_TASK.includes(state))
+      const tasks = this.store.listTasks({ top: true, crew: id, limit: 30 }).filter(({ project, tracker }) => this.mayHear(ai, project, id, tracker)), open = tasks.filter(({ state }) => PLAIN_TASK.includes(state))
       const shown = [...open, ...tasks.filter(({ state }) => !PLAIN_TASK.includes(state)).slice(0, 3)]
-      return [`- ${id} «${crew.name}»${crew.duty ? `, ${crew.duty}` : ''}`, ...shown.map(({ id, title, state, note, asks }) => `  - ${id} «${title}»: ${state}${asks ? ', ждёт ответа владельца' : ''}${note ? `. ${note.slice(0, 160)}` : ''}`)].join('\n')
+      return [`- ${id} «${crew.name}»${crew.duty ? `, ${crew.duty}` : ''}`, ...shown.map(({ id, title, state, note, asks, ticket, tracker }) => {
+        const plain = !ticket && !tracker
+        return `  - ${id} ${plain || taken.has(id) ? `«${clip(title)}»` : `тикет ${ticket?.key ?? ''}`}: ${state}${asks ? ', ждёт ответа владельца' : ''}${note && plain ? `. ${clip(note)}` : ''}`
+      })].join('\n')
     })
     lines.push(`Команды:\n${crews.join('\n') || 'пока нет, владелец создаёт их кнопкой «Проект»'}`)
     const known = flows.flows().filter(({ crew }) => !closed.has(crew))
     if (known.length) lines.push(`Процессы:\n${known.map(({ id, name, crew, steps }) => `- ${id} «${name}», команда ${crew}: ${steps.map(({ title }) => title).join(' → ')}`).join('\n')}`)
+    const sees = (run?: Run) => run !== undefined && !closed.has(run.crew) && this.runOpen(ai, run)
     const runs = flows.runs().filter(({ crew, state }) => !closed.has(crew) && state !== 'done' && state !== 'stopped')
-    if (runs.length) lines.push(`Работа в процессах:\n${runs.slice(-40).map(run => `- ${run.id} ${run.ticket.key ?? ''} «${run.ticket.title}»: ${runWords(run)}`).join('\n')}`)
-    const waits = outbox.waiting().filter(({ crew }) => !crew || !closed.has(crew))
+    if (runs.length) lines.push(`Работа в процессах:\n${runs.slice(-40).map(run => sees(run) ? `- ${run.id} ${run.ticket.key ?? ''}${run.found ? '' : ` «${clip(run.ticket.title)}»`}: ${clip(runWords(run, true))}` : `- ${run.id} ${run.ticket.key ?? ''}: рабочий тикет, закрыт для тебя`).join('\n')}`)
+    const waits = outbox.waiting().filter(({ run, crew }) => run !== undefined ? sees(this.store.doc<Run>('run', run)) : !crew || !closed.has(crew))
     if (waits.length) lines.push(`Ждут «да» владельца:\n${waits.map(({ title }) => `- ${title}`).join('\n')}`)
     const sessions = this.sessions().filter(({ updated }) => now - updated < 3 * 24 * 3600_000).slice(0, 25)
     if (sessions.length) lines.push(`Сессии, которые владелец открыл сам:\n${sessions.map(({ id, source, project, title, state }) => this.sessionOpen(ai, id) ? `- ${id} (${source}, ${project})${title ? ` «${title}»` : ''}: ${STATES[state]}` : `- ${source}: рабочий проект, закрыт для тебя`).join('\n')}`)
@@ -330,9 +353,8 @@ ${Object.entries(DEEDS).map(([name, { args, about }]) => `- ${name} ${args}: ${a
     if (pairs.length) lines.push(`Связанные сессии:\n${pairs.map(({ a, b }) => `- ${a} и ${b}`).join('\n')}`)
     const plans = Object.values(config.sources).filter(({ crew }) => !closed.has(crew))
     if (plans.length) lines.push(`Регулярные дела:\n${plans.map(({ name, crew, enabled }) => `- «${name}», ${crew}${enabled === false ? ', на паузе' : ''}`).join('\n')}`)
-    const { ai: reader } = chat.settings(), [last] = chat.digests()
-    // Who reads the work chat has been named by the owner, and nobody else hears of it.
-    if (last?.text && reader === ai) lines.push(`Из рабочего чата за ${last.id}:\n${last.text.slice(0, 1500)}${last.todo.length ? `\nЖдут от владельца:\n${last.todo.map(item => `- ${item}`).join('\n')}` : ''}`)
+    const [last] = chat.digests()
+    if (last?.text && chat.settings().ai === ai) lines.push(`Есть сводка рабочего чата за ${last.id}, прочитать: chat`)
     const trackers = Object.keys(config.trackers ?? {}), others = services(this.store).map(({ type, name }) => `${name} (${type})`)
     if (trackers.length || others.length) lines.push(`Подключено: ${[...trackers.map(id => `Jira (${id})`), ...others].join(', ')}`)
     const secrets = this.store.docs<Secret>('secret')
@@ -340,17 +362,19 @@ ${Object.entries(DEEDS).map(([name, { args, about }]) => `- ${name} ${args}: ${a
     return lines.join('\n\n')
   }
 
+  // Only what this very AI has said: another one may have been allowed to see more. Of a crew's news only the first line, the rest was written by others.
   private before(word: Word, ai: string): string {
-    const said = this.words().filter(({ id, text, crew }) => id < word.id && text && (!crew || this.mayHear(ai, own(getConfig().crews, crew)?.project ?? '/', crew))).slice(-13, -1)
-    return said.length ? `До этого вы говорили:\n${said.map(({ by, text, crew }) => `${by === 'owner' ? 'Владелец' : crew ? `Команда ${crew}` : 'Ты'}: ${text.slice(0, 800)}`).join('\n')}` : ''
+    const said = this.words().filter(({ id, by, text, from, crew, tracker }) => id < word.id && text && (by === 'owner' || (crew ? this.mayHear(ai, own(getConfig().crews, crew)?.project ?? '/', crew, tracker) : from === ai))).slice(-13, -1)
+    return said.length ? `До этого вы говорили:\n${said.map(({ by, text, crew, tracker }) => `${by === 'owner' ? 'Владелец' : crew ? `Команда ${crew}` : 'Ты'}: ${crew ? tracker ? 'новость о задаче из тикета' : text.split('\n')[0] : text.slice(0, 800)}`).join('\n')}` : ''
   }
 }
 
 const STATES: Record<Outside['state'], string> = { busy: 'работает', idle: 'закончила ход', failed: 'сбой', stale: 'давно молчит', unknown: 'неизвестно' }
-const runWords = ({ state, steps, at, by }: Run): string => {
-  const step = steps[at]
+/** `own`: only the words of the service itself, without what colleagues, logs and crews have said. */
+const runWords = ({ state, steps, at, by }: Run, own = false): string => {
+  const step = steps[at], said = by[step?.id]?.note, note = own && ['work', 'review', 'watch'].includes(step?.type) ? said?.split(': ')[0] : said
   return state === 'asks' ? 'ждёт разрешения начать' : state === 'queued' ? 'в очереди' : state === 'done' ? 'готово' : state === 'stopped' ? 'остановлено'
-    : `шаг «${step?.title ?? 'конец'}»${by[step?.id]?.note ? `, ${by[step.id].note}` : ''}${state === 'you' ? ' (нужен владелец)' : ''}`
+    : `шаг «${step?.title ?? 'конец'}»${note ? `, ${note}` : ''}${state === 'you' ? ' (нужен владелец)' : ''}`
 }
 
 const BLOCK = /```marshal\s*\n([\s\S]*?)(?:```|$)/g
