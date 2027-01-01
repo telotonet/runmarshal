@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, test } from 'node:test'
@@ -59,6 +60,16 @@ test('the marshal hands work out, tells what came of it, and remembers the talk'
   assert.equal(m.heard[2].resume, 's1')
   assert.doesNotMatch(m.heard[2].prompt, /Ты Маршал/)
   assert.match(m.heard[2].prompt, /Починить корзину/)
+})
+
+test('what several crews can only do together becomes one common goal', async () => {
+  const [one, two] = [folder(), folder()]
+  for (const dir of [one, two]) execFileSync('git', ['init', '-q', dir])
+  const m = marshal([deed({ do: 'goal', crews: ['Лавка', 'bot'], text: 'Скидка, о которой расскажет бот' }), 'Делают вместе.', deed({ do: 'goal', crews: ['shop'], text: 'Одному' }), 'Одной команды мало.'], { crews: { shop: { name: 'Лавка', project: one, steps: false }, bot: { name: 'Бот', project: two, steps: false } } })
+  const word = await m.ask('сделайте скидку и расскажите о ней')
+  assert.deepEqual(word.deeds!.map(({ state, said }) => [state, /Лавка, Бот$/.test(said!)]), [['done', true]], word.deeds![0].said)
+  assert.deepEqual(m.store.listTasks({ top: true }).filter(({ mode }) => mode === 'goal').map(({ crews }) => crews), [['shop', 'bot']])
+  assert.equal((await m.ask('ещё')).deeds![0].state, 'failed')
 })
 
 test('after words of strangers the owner presses the button himself', async () => {

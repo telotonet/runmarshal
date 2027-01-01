@@ -2507,7 +2507,8 @@ const labels: Record<string, string> = {
   "каждый час": "every hour",
   "раз в день в": "daily at",
   "по будням": "on weekdays",
-  "по выходным": "on weekends"
+  "по выходным": "on weekends",
+  "общее дело": "common goal"
 }
 
 function translate(text: string): string {

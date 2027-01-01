@@ -18,6 +18,7 @@ function deedWords(host: Host, { do: name, args }: Deed): string {
   const session = (id: string) => { const row = host.office.sessions.find(row => row.id === id); return row ? row.title || row.project : id }
   switch (name) {
     case 'task': return tr`Задача для «${crew}»: ${short(args.text)}`
+    case 'goal': return tr`Общее дело: ${short(args.text)}`
     case 'say': return tr`Передать команде: ${short(args.text)}`
     case 'stop': return tr`Остановить задачу ${args.task}`
     case 'order': return tr`Расписание «${crew}»: ${short(args.text)}`
