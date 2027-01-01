@@ -1,0 +1,114 @@
+import { tr } from './language.ts'
+import type { OfficeView } from '../src/office.ts'
+import { STEP_TITLES, TEMPLATES } from '../src/flow.ts'
+import type { Flow, Run, StepState, StepType } from '../src/flow.ts'
+import type { Word } from '../src/marshal.ts'
+import { SERVICES } from '../src/services.ts'
+import type { Graph } from '../src/types.ts'
+
+// Invented data for the page of the marshal. It answers the buttons, but only in memory.
+
+const MINUTE = 60_000, HOUR = 60 * MINUTE
+
+export function officeDemo(graph: () => Graph, tell: (kind: string, id: string, word?: Word) => void, empty = false) {
+  const now = Date.now(), at = (minutes: number) => now - minutes * MINUTE, crews = graph().crews.slice(0, 4), [one, two] = [crews[0]?.id ?? 'a', crews[1]?.id ?? 'b']
+  const steps = (id: string) => TEMPLATES.find(template => template.id === id)!.steps.map((step, index) => ({ ...step, id: `${id}${index}`, title: tr(step.title), ...(step.type === 'watch' && { probes: [{ kind: 'http' as const, url: 'https://dev.example.com/health' }] }) }))
+  const flow = (id: string, name: string, crew: string, more: Partial<Flow> = {}): Flow => ({ id, name, crew, steps: steps(id), auto: false, take: 'ask', most: 3, at: at(9000), ...more })
+  const flows = [flow('prod', tr('Тикет до прода'), one, { tracker: 'jira', project: 'PAY', auto: true, lookedAt: at(2) }), flow('answer', tr('Разобраться и ответить'), two, { tracker: 'jira' })]
+  const url = 'https://gitlab.example.com/pay/core/-/merge_requests/'
+  const run = (id: string, of: Flow, key: string, title: string, state: Run['state'], step: number, note: string, more: Partial<Run> = {}): Run => ({
+    id, flow: of.id, crew: of.crew, ticket: { key, title, text: title, url: `https://jira.example.com/browse/${key}`, tracker: 'jira' }, state, steps: of.steps, at: step,
+    by: Object.fromEntries(of.steps.slice(0, step + 1).map(({ id }, index): [string, StepState] => [id, index < step ? { ended: at((step - index) * 47), note: tr('готово') } : { since: at(30), note }])),
+    facts: [tr('PAY-204 «Новый биллинг»: сейчас на ревью'), tr('В чате «Платежи» Анна: ноль в сумме значит отмену, это не ошибка')], log: [{ at: at(200), text: tr('Взято в работу') }, { at: at(90), text: tr('Сделать: готово'), tone: 'good' }, { at: at(12), text: note }],
+    rounds: 0, heard: [], chat: [], createdAt: at(300), updatedAt: at(4), ...more,
+  })
+  const merge = (iid: number) => ({ iid, url: url + iid, state: 'opened' as const, sha: '', conflicts: false, reviewers: ['ivan'], pipeline: { id: iid, status: 'success', url } })
+  const [prod, answer] = flows
+  const data: Omit<OfficeView, 'crews'> = {
+    words: [
+      { id: '1', at: at(9), by: 'owner', text: tr('Что с PAY-211? И свяжи сессию про API с той, где витрина') },
+      { id: '2', at: at(8), by: 'marshal', ai: 'Opus', text: tr('**PAY-211** на ревью: Иван попросил вынести проверку суммы в отдельную функцию, команда уже правит. Сборка зелёная.\n\nСессии связал, теперь витрина узнает, когда поменяется формат ответа.'), deeds: [{ do: 'link', args: { a: 'Claude Code:s1', b: 'Codex:s2' }, state: 'done', said: tr('сессии связаны и узнают новости друг друга'), open: 'session:Claude Code:s1' }] },
+      { id: '3', at: at(3), by: 'owner', text: tr('Загляни в сессию про перенос базы, там всё хорошо?') },
+      { id: '4', at: at(2), by: 'marshal', ai: 'Opus', text: tr('Перенос дошёл до конца, но два индекса не создались: не хватило места. Агент остановился и спрашивает, можно ли почистить старые копии.\n\nПредлагаю сначала проверить, что копии есть на втором диске:'), deeds: [{ do: 'write', args: { id: 'OpenCode:s3', text: tr('Сначала проверь, что копии за декабрь есть на втором диске, потом удаляй') }, state: 'offered' }] },
+    ],
+    ai: { now: 'agent:opus', name: 'Opus', all: [{ ai: 'agent:opus', name: 'Opus', now: '' }, { ai: 'agent:codex', name: 'Codex', now: '' }, { ai: 'model:qwen', name: 'Qwen', now: '' }] },
+    flows, runs: [
+      run('r1', prod, 'PAY-198', tr('Возврат не виден в истории платежей'), 'done', prod.steps.length, '', { updatedAt: at(900) }),
+      run('r2', prod, 'PAY-220', tr('Показать комиссию до оплаты'), 'asks', 0, ''),
+      run('r3', prod, 'PAY-215', tr('Повторный платёж при обрыве связи'), 'going', 1, tr('команда работает')),
+      run('r4', prod, 'PAY-207', tr('Чеки за прошлый месяц'), 'you', 6, tr('Комментарий в PAY-207: нужно ваше «да»'), { merge: { ...merge(411), state: 'merged' } }),
+      run('r5', prod, 'PAY-211', tr('Платёж на ноль рублей падает'), 'waits', 3, tr('ждём ревью: ivan, сборка зелёная'), { merge: merge(418), wakeAt: now + 4 * MINUTE, rounds: 1 }),
+      run('r6', prod, 'PAY-190', tr('Лимиты на переводы между счетами'), 'waits', 8, tr('всё спокойно, проверок 41, ещё 13 ч'), { merge: { ...merge(402), state: 'merged' }, wakeAt: now + 9 * MINUTE }),
+      run('r7', answer, 'SUP-31', tr('Почему письма приходят дважды'), 'going', 1, tr('команда работает')),
+    ],
+    templates: TEMPLATES.map(template => ({ ...template, name: tr(template.name), about: tr(template.about) })), steps: Object.fromEntries(Object.entries(STEP_TITLES).map(([type, title]) => [type, tr(title)])) as Record<StepType, string>,
+    out: [{ id: 'o1', run: 'r4', title: tr('Комментарий в PAY-207'), text: tr('Проверено на dev. Наблюдали 4 ч, проверок 25, сбоев нет.\n') + url + '411', post: { kind: 'comment', tracker: 'jira', key: 'PAY-207' }, state: 'asks', at: at(6) }],
+    unclear: [{ id: 'u1', at: at(14), runs: ['r5', 'r3'], row: { id: 'u1', service: 'rc', room: tr('Платежи'), who: 'ivan', text: tr('глянул твой MR, там тест забыли на отрицательную сумму'), at: at(14), mine: false } }],
+    sessions: [
+      { id: 'Claude Code:s1', parent: null, source: 'Claude Code', project: 'api', title: tr('Новый формат ответа API'), model: 'opus', agent: '', tool: 'Edit', state: 'busy', updated: at(.3) },
+      { id: 'Codex:s2', parent: null, source: 'Codex', project: 'storefront', title: tr('Витрина на новом API'), model: 'gpt', agent: '', state: 'idle', updated: at(7) },
+      { id: 'OpenCode:s3', parent: null, source: 'OpenCode', project: 'infra', title: tr('Перенос базы на новый сервер'), model: 'qwen', agent: '', state: 'idle', updated: at(21) },
+      { id: 'OpenCode:s4', parent: 'OpenCode:s3', source: 'OpenCode', project: 'infra', title: 'explore', model: 'qwen', agent: 'explore', state: 'idle', updated: at(22) },
+      { id: 'Claude Code:s5', parent: null, source: 'Claude Code', project: 'notes', title: tr('Поиск по заметкам'), model: 'sonnet', agent: '', state: 'failed', updated: at(190) },
+    ], limited: false,
+    pairs: [{ id: 'p1', a: 'Claude Code:s1', b: 'Codex:s2', note: tr('Первая меняет API, вторая на нём строит витрину'), live: true, seen: {}, sent: [], at: at(8) }],
+    letters: [{ id: 'l1', to: 'Codex:s2', text: '', by: 'pair', pair: 'p1', state: 'done', at: at(7), doneAt: at(7), answer: tr('Учту: цена теперь в копейках, поправлю карточку товара.') }],
+    secrets: [{ id: 'k1', name: tr('Бот в Telegram'), env: 'TELEGRAM_TOKEN', login: '@shop_bot', crews: [one], at: at(8000) }, { id: 'k2', name: tr('Тестовый стенд'), env: 'STAGE_PASSWORD', login: 'qa', note: tr('до 1 марта'), crews: [], at: at(40000) }],
+    services: [{ id: 'gl', type: 'gitlab', name: 'GitLab', url: 'https://gitlab.example.com', me: 'aleksei', at: at(9000) }, { id: 'rc', type: 'rocketchat', name: 'Rocket.Chat', url: 'https://chat.example.com', me: 'aleksei', at: at(9000) }],
+    trackers: [{ id: 'jira', name: 'Jira', host: 'jira.example.com' }], kinds: SERVICES,
+    digest: { on: true, at: '18:30', ai: 'agent:opus', skip: [] },
+    digests: [{ id: 'd1', at: at(700), messages: 84, text: tr('Договорились перенести релиз на вторник: ждём проверку безопасников. Анна подтвердила, что ноль в сумме значит отмену платежа. С понедельника стенд переезжает на новый адрес.'), facts: [], todo: [tr('Ответить Анне про возвраты'), tr('Согласовать окно релиза с Иваном')] }],
+    jobs: [{ id: 'cron:1', name: 'backup.sh', from: 'cron', how: tr('каждый день в 03:00'), what: '~/bin/backup.sh', nextAt: new Date(now + 24 * HOUR).setHours(3, 0, 0, 0) }],
+  }
+  if (empty) Object.assign(data, { words: [], flows: [], runs: [], out: [], unclear: [], pairs: [], letters: [], secrets: [], services: [], trackers: [], digests: [], jobs: [], digest: { on: false, at: '18:30', skip: [] } })
+
+  const view = (): OfficeView => ({ ...data, crews: graph().crews.map(({ id, name, project, work, locked }) => ({ id, name, folder: project, ...(work && { work }), ...(locked && { closed: locked }) })) })
+  /** Undefined: not one of ours. */
+  return (method: string, path: string, body: any): object | undefined => {
+    const [kind, id = '', action] = path.slice('/api/'.length).split('/').map(decodeURIComponent)
+    const find = <T extends { id: string }>(list: T[]) => list.find(item => item.id === id), drop = (list: { id: string }[]) => { const at = list.findIndex(item => item.id === id); if (at >= 0) list.splice(at, 1) }
+    if (kind === 'office') return view()
+    if (kind === 'marshal') {
+      if (method === 'DELETE') data.words = []
+      if (method === 'PATCH') data.ai.chosen = body.ai || undefined
+      if (action === 'press') { const deed = find(data.words)!.deeds![body.index]; deed.state = body.yes ? 'done' : 'refused'; if (body.yes) deed.said = tr('сообщение уйдёт, как только сессия освободится') }
+      if (method === 'POST' && !id) {
+        const time = Date.now(), answer: Word = { id: `${time}b`, at: time, by: 'marshal', ai: 'Opus', text: '', thinking: true }
+        data.words.push({ id: `${time}a`, at: time, by: 'owner', text: body.text }, answer)
+        setTimeout(() => { answer.text = tr('Это выдуманный пример, поэтому я ничего не запускаю. В настоящей программе здесь будет ответ.'); delete answer.thinking; tell('word', answer.id, answer) }, 1500)
+      }
+      return { ok: true }
+    }
+    if (kind === 'outside') return method === 'POST' ? { ok: true } : { entries: [{ at: at(30), kind: 'user', text: tr('Перенеси базу на новый сервер, старую пока не трогай') }, { at: at(28), kind: 'tool', text: 'bash: pg_dump --format=custom shop' }, { at: at(24), kind: 'text', text: tr('База перенесена, **214 таблиц** сошлись по числу строк.\n\n- два индекса не создались: на диске осталось 3 ГБ\n- старая база не тронута\n\nМожно удалить копии за декабрь?') }], letters: [] }
+    if (kind === 'letters') return drop(data.letters), { ok: true }
+    if (kind === 'pairs') {
+      if (method === 'POST') data.pairs.push({ id: `p${Date.now()}`, a: body.a, b: body.b, note: body.note, live: body.live, seen: {}, sent: [], at: Date.now() })
+      if (method === 'PATCH') find(data.pairs)!.live = body.live
+      if (method === 'DELETE') drop(data.pairs)
+      return { ok: true }
+    }
+    if (kind === 'flows') {
+      if (method === 'DELETE') return drop(data.flows), { ok: true }
+      if (action === 'begin') { const of = find(data.flows)!; data.runs.push(run(`r${Date.now()}`, of, body.ticket ?? '', body.text ?? body.ticket, 'going', 0, tr('смотрю, что связано'), { createdAt: Date.now() })); return { ok: true } }
+      const old = data.flows.find(({ id }) => id === body.id), made = { ...(old ?? flow(body.template, tr('Новый процесс'), one)), ...body, steps: (body.steps ?? old?.steps ?? steps(body.template)).map((step: any, index: number) => ({ id: `n${Date.now()}${index}`, ...step })) }
+      if (old) Object.assign(old, made)
+      else data.flows.push({ ...made, id: `f${Date.now()}`, name: body.name || tr('Новый процесс') })
+      return made
+    }
+    if (kind === 'runs') {
+      const own = find(data.runs)!, step = own.steps[own.at]
+      if (body.word === 'stop') own.state = 'stopped'
+      else { own.state = 'going'; if (body.word === 'next') { own.by[step.id] = { ended: Date.now(), note: tr('готово') }; own.at++ } }
+      return own
+    }
+    if (kind === 'out') { const out = find(data.out)!, own = data.runs.find(({ id }) => id === out.run); drop(data.out); if (own) { own.by[own.steps[own.at].id] = { ended: Date.now(), note: body.yes ? tr('отправлено') : tr('вы решили не отправлять') }; own.at++; own.state = 'waits' } return { ...out, state: body.yes ? 'sent' : 'refused' } }
+    if (kind === 'unclear') return drop(data.unclear), { ok: true }
+    if (kind === 'digest') { if (method === 'PATCH') Object.assign(data.digest, body); return data.digest }
+    if (kind === 'secrets') {
+      if (method === 'DELETE') drop(data.secrets)
+      else { const old = data.secrets.find(({ id }) => id === body.id); if (old) Object.assign(old, { crews: body.crews ?? old.crews }); else if (body.name) data.secrets.push({ id: `k${Date.now()}`, name: body.name, env: body.env || 'KEY', login: body.login, note: body.note, crews: [], at: Date.now() }) }
+      return { ok: true }
+    }
+    if (kind === 'services') { if (method === 'DELETE') drop(data.services); else data.services.push({ id: `s${Date.now()}`, type: body.type, name: body.type, url: body.url, at: Date.now() }); return { ok: true, message: tr('Подключено') } }
+  }
+}

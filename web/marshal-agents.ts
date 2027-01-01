@@ -1,0 +1,122 @@
+import { tr } from './language.ts'
+import { button, el, plural, sure } from './parts.ts'
+import type { Child } from './parts.ts'
+import { isBusy } from './marshal-chat.ts'
+import { ago, area, clock, day, empty, field, forget, head, input, main, quiet, rich, strip, tick, typed, write } from './marshal-parts.ts'
+import type { Host, Mark } from './marshal-parts.ts'
+import type { Outside } from '../src/external.ts'
+import type { Pair } from '../src/reach.ts'
+import type { FoundProjects, GraphCrew } from '../src/types.ts'
+
+// Every agent on this Mac: the crews, and the sessions the owner has opened himself in other programs. Any two of those can be tied.
+
+const STATES: Record<Outside['state'], [Mark, string]> = { busy: ['now', tr('работает')], idle: ['done', tr('закончил ход')], failed: ['bad', tr('сбой')], stale: ['next', tr('давно молчит')], unknown: ['next', tr('неизвестно')] }
+export const sessionName = (row: Outside) => row.title || row.project || row.id.slice(row.id.indexOf(':') + 1, 20)
+let linking: string | undefined
+
+function pairView(host: Host, pair: Pair): HTMLElement {
+  const end = (id: string) => { const row = host.office.sessions.find(row => row.id === id); const node = button('', 'end', () => host.open({ kind: 'session', id })); node.append(el('small', '', row?.source ?? id.split(':')[0]), el('b', '', row ? sessionName(row) : tr('сессия закрыта'))); return node }
+  const last = host.office.letters.filter(letter => letter.pair === pair.id).at(-1), url = `/api/pairs/${pair.id}`
+  return el('article', `tie${pair.live ? ' live' : ''}`, el('div', 'ends', end(pair.a), el('i', 'rope'), end(pair.b)),
+    pair.note && el('p', '', pair.note), pair.error && el('p', 'wrong', pair.error),
+    last && el('p', 'last', last.state === 'waits' ? tr('Новость ждёт, пока сессия закончит ход') : last.state === 'going' ? tr('Передаю новость…') : last.state === 'failed' ? tr`Не дошло: ${last.error ?? ''}` : tr`${ago(last.doneAt ?? last.at)}: ${last.answer ?? ''}`),
+    el('div', 'acts', tick(`pair-${pair.id}`, tr('Передавать новости'), pair.live, live => void host.attempt(() => host.api(url, 'PATCH', { live }))), sure(tr('Разорвать'), tr('Точно разорвать?'), () => host.attempt(() => host.api(url, 'DELETE')))))
+}
+
+function sessionRow(host: Host, row: Outside, helpers: number): HTMLElement {
+  const [mark, words] = STATES[row.state], tied = host.office.pairs.some(({ a, b }) => a === row.id || b === row.id), first = linking === row.id
+  const node = strip({ state: mark, sign: row.source ?? '', title: sessionName(row), note: [row.title && row.project, words, row.state === 'busy' && row.tool, helpers > 0 && plural(helpers, tr('помощник'), tr('помощника'), tr('помощников')), tied && tr('связана')].filter(Boolean).join(' · '), at: ago(row.updated),
+    open: () => { if (!linking) return host.open({ kind: 'session', id: row.id }); if (linking !== row.id) { write('tie-b', row.id); host.draw() } } })
+  if (first || typed('tie-b') === row.id) node.classList.add('picked')
+  return node
+}
+
+export function startLink(host: Host, id: string): void { linking = id; forget('tie-'); host.open(); host.go('agents') }
+
+function linkBar(host: Host): HTMLElement | false {
+  if (!linking) return false
+  const name = (id: string) => { const row = host.office.sessions.find(row => row.id === id); return row ? `${row.source} · ${sessionName(row)}` : '' }, other = typed('tie-b'), stop = () => { linking = undefined; forget('tie-'); host.draw() }
+  return el('section', 'linking', el('p', '', el('b', '', name(linking)), ' ⇄ ', other ? el('b', '', name(other)) : tr('выберите вторую сессию ниже')),
+    other && field(tr('Зачем им знать друг о друге'), input('tie-why', '', { hint: tr('Например: первая меняет API, вторая на нём строит витрину') })),
+    other && tick('tie-live', tr('Передавать новости и дальше'), true, undefined, tr('Когда одна закончит ход, другая узнает, что изменилось. Не больше 12 раз в сутки')),
+    el('div', 'acts', other && main(tr('Связать'), () => host.attempt(async () => { await host.api('/api/pairs', 'POST', { a: linking, b: other, note: typed('tie-why'), live: typed('tie-live') === 'true' }); stop() }, tr('Связал. Обе сейчас прочитают друг о друге'))), button(tr('Отмена'), '', stop)))
+}
+
+const crewState = (crew: GraphCrew): Mark => crew.state === 'you' ? 'you' : crew.state === 'failed' ? 'bad' : isBusy(crew) ? 'now' : 'next'
+export const crewNote = (crew: GraphCrew) => crew.locked ? tr('закрыт, пока вы не разрешите') : crew.task && (isBusy(crew) || crew.state === 'you') ? [crew.task.title, crew.task.step].filter(Boolean).join(' · ') : crew.queued ? tr`в очереди ${crew.queued}` : crew.duty || tr('свободна')
+
+export function agentsView(host: Host): Child[] {
+  const { office, graph } = host, find = typed('agents-find').toLowerCase(), helpers = new Map<string, number>()
+  for (const { parent } of office.sessions) if (parent) helpers.set(parent, (helpers.get(parent) ?? 0) + 1)
+  const rows = office.sessions.filter(row => !row.parent && (!find || `${row.source} ${row.title} ${row.project} ${row.model}`.toLowerCase().includes(find))).sort((a, b) => Number(b.state === 'busy') - Number(a.state === 'busy') || b.updated - a.updated)
+  const box = input('agents-find', '', { hint: tr('Проект, название, программа'), type: 'search' }), most = typed('agents-all') ? 200 : 12
+  box.ariaLabel = tr('Найти сессию')
+  box.addEventListener('input', host.draw)
+  return [head(tr('Агенты'), tr('Команды проектов и все сессии Claude Code, Codex и OpenCode на этом компьютере. В любую можно заглянуть, написать и связать её с другой.')),
+    linkBar(host),
+    office.pairs.length > 0 && !linking && el('section', 'part', el('h2', '', tr('Связаны')), el('div', 'ties', ...office.pairs.map(pair => pairView(host, pair)))),
+    !linking && el('section', 'part', el('h2', '', tr('Команды проектов')), ...graph.crews.map(crew => strip({ state: crewState(crew), sign: '', title: crew.name, note: crewNote(crew), marks: crew.members.filter(({ state }) => state !== 'idle').map(({ state }) => state === 'done' ? 'done' : state === 'working' || state === 'checking' ? 'now' : state === 'you' ? 'you' : state === 'failed' ? 'bad' : 'next'), open: () => host.open({ kind: 'crew', id: crew.id }) })),
+      !graph.crews.length && empty(tr('Команд пока нет'), tr('Команда появится вместе с первым проектом.'), button(tr('Добавить проект'), 'main', () => host.open({ kind: 'project' })))),
+    el('section', 'part', el('header', '', el('h2', '', tr('Ваши сессии')), box), ...rows.slice(0, most).map(row => sessionRow(host, row, helpers.get(row.id) ?? 0)),
+      rows.length > most && button(tr`Показать ещё ${rows.length - most}`, 'text', () => { write('agents-all', 'yes'); host.draw() }),
+      !rows.length && el('p', 'none', find ? tr('Ничего не нашлось.') : tr('Запустите Claude Code, Codex или OpenCode в любой папке, и сессия появится здесь.')))]
+}
+
+// ---------- panels ----------
+
+type Entry = { at: number, kind: string, text: string }
+let read: { id: string, updated: number, entries?: Entry[], error?: string } | undefined
+
+export function sessionPanel(host: Host, id: string): Child[] | undefined {
+  const row = host.office.sessions.find(row => row.id === id)
+  if (!row) return
+  if (read?.id !== id || read.updated !== row.updated) {
+    const now = read = { id, updated: row.updated, entries: read?.id === id ? read.entries : undefined } as NonNullable<typeof read>
+    void host.api(`/api/outside/${encodeURIComponent(id)}`).then(({ entries }) => { now.entries = entries }, error => { now.error = error.message }).then(() => { if (read === now) host.draw() })
+  }
+  const say = `session-${id}`, [mark, words] = STATES[row.state], letters = host.office.letters.filter(({ to, by, state }) => to === id && by !== 'pair' && state !== 'done')
+  const list = el('div', 'script', ...(read.entries ?? []).slice(-60).map(({ kind, text, at }) => kind === 'user' ? el('div', 'word owner', el('p', '', text)) : kind === 'text' ? el('div', 'word', rich(text)) : kind === 'tool' ? el('p', 'tool', text.slice(0, 160)) : el('p', 'tool', text.slice(0, 160), ' ', clock(at))),
+    !read.entries && el('p', 'none', read.error ?? tr('Читаю сессию…')), read.entries?.length === 0 && el('p', 'none', tr('Здесь ещё ничего не сказано.')))
+  Object.assign(list.dataset, { scroll: 'script', end: '' })
+  return [
+    el('header', '', el('small', '', [row.source, row.project, row.model].filter(Boolean).join(' · ')), el('h2', '', sessionName(row)), el('p', mark === 'now' ? 'go' : '', `${words} · ${ago(row.updated)}`),
+      el('div', 'acts links', button(tr('Связать с другой'), 'text', () => startLink(host, id)))),
+    list, ...letters.map(({ text, state, error, id }) => el('div', 'letter', el('p', '', text.slice(0, 300)), el('small', state === 'failed' ? 'wrong' : '', state === 'waits' ? tr('Уйдёт, как только сессия закончит ход') : state === 'going' ? tr('Отвечает…') : tr`Не дошло: ${error ?? ''}`), state !== 'going' && button(tr('Убрать'), 'text', () => void host.attempt(() => host.api(`/api/letters/${id}`, 'DELETE'))))),
+    el('div', 'foot', field(tr('Написать в сессию'), area(say, '', { rows: 2 }), tr('Ответ появится здесь. Если сессия открыта в терминале, там его видно после повторного входа.')), el('div', 'acts', main(tr('Отправить'), () => host.attempt(async () => { await host.api(`/api/outside/${encodeURIComponent(id)}`, 'POST', { text: typed(say) }); forget(say) })))),
+  ]
+}
+
+const MEMBER: Record<string, string> = { working: tr('работает'), checking: tr('проверяет'), next: tr('следующий'), waiting: tr('ждёт'), you: tr('ждёт вас'), failed: tr('сбой'), done: tr('готово'), idle: tr('свободен') }
+export function crewPanel(host: Host, id: string): Child[] | undefined {
+  const crew = host.graph.crews.find(crew => crew.id === id)
+  if (!crew) return
+  const say = `crew-${id}-say`, { task } = crew, busy = task && (isBusy(crew) || crew.state === 'you'), plans = (host.graph.sources ?? []).filter(({ crew }) => crew === id)
+  const send = (fresh: boolean) => host.attempt(async () => {
+    await (fresh ? host.api('/api/tasks', 'POST', { crew: id, prompt: typed(say) }) : host.api(`/api/tasks/${encodeURIComponent(task!.id)}/say`, 'POST', { text: typed(say) }))
+    forget(say)
+  }, fresh ? tr('Задача у команды') : tr('Передал'))
+  return [
+    el('header', '', el('small', '', crew.project), el('h2', '', crew.name), crew.duty && el('p', '', crew.duty), crew.locked && el('p', 'need', crew.locked)),
+    busy && el('section', 'part', el('h3', '', task.title), el('p', '', task.step)),
+    el('ol', 'steps', ...crew.members.filter(({ state, role }) => state !== 'idle' || role !== 'builder').map(member => el('li', member.state === 'done' ? 'done' : member.state === 'working' || member.state === 'checking' ? 'now' : member.state === 'you' ? 'you' : member.state === 'failed' ? 'bad' : 'next', el('b', '', member.title), el('small', '', [member.doing ?? member.result ?? MEMBER[member.state], member.agent && (member.model && member.model !== member.agent ? `${member.agent} · ${member.model}` : member.agent)].filter(Boolean).join(' · '))))),
+    el('div', 'foot', field(busy ? tr('Сказать команде') : tr('Новая задача'), area(say, '', { rows: 3, hint: busy ? tr('Уточнение к этой задаче или новая задача') : tr('Что сделать') })),
+      el('div', 'acts', main(busy ? tr('Уточнить') : tr('Отдать'), () => send(!busy)), busy && quiet(tr('Новой задачей'), () => send(true)), busy && sure(tr('Остановить'), tr('Точно остановить?'), () => host.attempt(() => host.api(`/api/tasks/${encodeURIComponent(task.id)}/stop`, 'POST', {}))))),
+    crew.inbox.length > 0 && el('section', 'part', el('h3', '', tr('Ждёт вас')), ...crew.inbox.map(({ id, title, note, asks }) => strip({ state: 'you', sign: '', title, note, open: () => asks ? host.go('you') : host.go(`map:inbox:${id}`) }))),
+    plans.length > 0 && el('section', 'part', el('h3', '', tr('По расписанию')), ...plans.map(({ name, how, nextAt }) => strip({ state: 'next', sign: nextAt ? day(nextAt) : '', title: name, note: how, open: () => host.go('time') }))),
+    crew.recent.length > 0 && el('section', 'part', el('h3', '', tr('Недавно')), ...crew.recent.slice(0, 6).map(({ title, state, note, at }) => strip({ state: state === 'done' ? 'done' : state === 'failed' ? 'bad' : 'next', sign: '', title, note, at: ago(at) }))),
+    button(tr('Роли, ИИ и запреты на карте'), 'text', () => host.go(`map:${id}`)),
+  ]
+}
+
+let found: FoundProjects | undefined, looking = false
+export function projectPanel(host: Host): Child[] {
+  if (!found && !looking) { looking = true; void host.api('/api/projects').then(answer => { found = answer }, () => { found = { items: [], places: [] } }).then(() => { looking = false; host.draw() }) }
+  const path = typed('project-path'), take = (to: string, name: string) => { write('project-path', to); write('project-name', name); host.draw() }, used = new Set(host.graph.crews.map(({ project }) => project))
+  return [
+    el('header', '', el('h2', '', tr('Новый проект')), el('p', '', tr('У папки появится своя команда: ведущий, исполнители и проверяющий.'))),
+    el('div', 'acts', quiet(tr('Выбрать папку…'), () => host.attempt(async () => { const { place } = await host.api('/api/pick', 'POST', {}); if (place) take(place.path, place.name) }))),
+    path ? el('div', '', el('p', 'path', path), field(tr('Имя команды'), input('project-name')), field(tr('О чём проект'), input('project-duty', '', { hint: tr('не обязательно') })),
+      el('div', 'acts', main(tr('Создать команду'), () => host.attempt(async () => { const duty = typed('project-duty').trim(); const { crew } = await host.api('/api/crews', 'POST', { project: path, name: typed('project-name'), ...(duty && { duty }) }); forget('project-'); host.open(crew ? { kind: 'crew', id: typeof crew === 'string' ? crew : crew.id } : undefined) }, tr('Команда готова'))), button(tr('Другая папка'), '', () => { forget('project-'); host.draw() })))
+      : el('section', 'part', el('h3', '', tr('Недавние папки')), ...(found?.items ?? []).filter(({ name }) => !used.has(name)).slice(0, 12).map(({ path, name, where, at }) => strip({ state: 'next', sign: '', title: name, note: where, at: at ? ago(at) : undefined, open: () => take(path, name) })), !found && el('p', 'none', tr('Ищу проекты…')), found?.items.length === 0 && el('p', 'none', tr('Ничего не нашлось, выберите папку сами.'))),
+  ]
+}

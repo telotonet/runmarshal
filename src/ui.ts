@@ -100,7 +100,7 @@ export function pageFile(pathname: string): { headers: Record<string, string>, b
   const [file, type] = marshal ? ['marshal.html', 'text/html'] : !name ? [process.env.RUNMARSHAL_LANG === 'ru' ? 'index.ru.html' : 'index.html', 'text/html'] : kind === 'css' ? [`${name}.css`, 'text/css']
     : kind === 'svg' ? [`${name}.svg`, 'image/svg+xml'] : [`${name}.ts`, 'text/javascript']
   try {
-    const text = readFileSync(join(WEB, file), 'utf8')
+    const read = readFileSync(join(WEB, file), 'utf8'), text = marshal && process.env.RUNMARSHAL_LANG !== 'ru' ? read.replace('lang="ru"', 'lang="en"') : read
     return { headers: { ...HEADERS, 'content-type': `${type}; charset=utf-8` }, body: type === 'text/javascript' ? stripTypeScriptTypes(text) : text }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined

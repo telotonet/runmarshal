@@ -3,65 +3,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
-<title>RunMarshal · Граф агентов</title>
+<title>RunMarshal</title>
 <link rel="icon" href="/ui/icon.svg">
-<link rel="stylesheet" href="/ui/graph.css">
-<link rel="stylesheet" href="/ui/app.css">
-<link rel="stylesheet" href="/ui/permit.css">
-<link rel="stylesheet" href="/ui/settings.css">
-<link rel="stylesheet" href="/ui/criteria.css">
-<link rel="stylesheet" href="/ui/accept.css">
-<link rel="stylesheet" href="/ui/source.css">
-<link rel="stylesheet" href="/ui/ticket.css">
-<link rel="stylesheet" href="/ui/menu.css">
-<link rel="stylesheet" href="/ui/task.css">
-<link rel="stylesheet" href="/ui/project.css">
-<link rel="stylesheet" href="/ui/course.css">
-<link rel="stylesheet" href="/ui/talk.css">
-<link rel="stylesheet" href="/ui/say.css">
-<link rel="stylesheet" href="/ui/skills.css">
-<link rel="stylesheet" href="/ui/knows.css">
-<link rel="stylesheet" href="/ui/goal.css">
-<link rel="stylesheet" href="/ui/board.css">
-<link rel="stylesheet" href="/ui/fleet.css">
-<link rel="stylesheet" href="/ui/desk.css">
-<link rel="stylesheet" href="/ui/registry.css">
-<link rel="stylesheet" href="/ui/charts.css">
-<link rel="stylesheet" href="/ui/command.css">
-<link rel="stylesheet" href="/ui/plane.css">
-<link rel="stylesheet" href="/ui/decisions.css">
-<link rel="stylesheet" href="/ui/studio.css">
-<link rel="stylesheet" href="/ui/surface.css">
+<link rel="stylesheet" href="/ui/marshal.css">
 <body>
-<section id="desk" aria-label="Обзор проектов" hidden></section>
-<!-- first in the order of the Tab key: the graph after them may have a hundred circles -->
-<div id="controls" role="group" aria-label="Вид графа">
-  <button type="button" id="project">Новый проект</button>
-  <button type="button" id="outline" aria-pressed="false">Выбрать</button>
-  <button type="button" id="all">Весь граф</button>
-  <button type="button" id="board">Все задачи</button>
-  <button type="button" id="settings">Настройки</button>
-  <button type="button" id="farther" aria-label="Дальше">−</button>
-  <button type="button" id="closer" aria-label="Ближе">+</button>
-</div>
-<div id="picked" role="group" aria-label="Выбранное" hidden></div>
-<header id="top">
-  <div class="fleet-launch"><h1 id="headline">Открываю граф</h1>
-    <button id="to-desk" type="button">Обзор</button>
-    <button id="fleet" type="button" aria-keyshortcuts="Control+k Meta+k" title="Все агенты и машины (⌘ K / Ctrl K)">Все агенты</button>
-  </div>
-  <p id="sub"></p>
-</header>
-<ul id="attention" aria-label="Нужны вы" hidden></ul>
-<section id="course" aria-label="Ход работ" hidden></section>
-<main id="graph" aria-label="Граф агентов"></main>
-<section id="talk" aria-label="Разговор" hidden></section>
-<section id="cover" hidden></section>
-<p id="hint" hidden><span class="mouse">Правая кнопка открывает меню, двойной щелчок ставит проект, Shift выбирает нескольких</span><span class="finger">Долгое нажатие открывает меню, двойное ставит новый проект</span> <button type="button" id="learnt">Понятно</button></p>
-<aside id="panel" aria-label="Подробности" tabindex="-1" hidden></aside>
-<p id="link" role="status" hidden></p>
-<p id="toast" role="status" aria-live="polite" hidden></p>
-<p id="news" class="unseen" aria-live="polite"></p>
-<script type="module" src="/ui/app.js"></script>
+<nav id="rail"></nav>
+<main id="main" tabindex="-1"></main>
+<aside id="drawer" tabindex="-1" hidden></aside>
+<div id="toast" role="status" hidden></div>
+<script type="module" src="/ui/marshal.ts"></script>
 </body>
 </html>

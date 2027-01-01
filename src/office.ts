@@ -1,16 +1,21 @@
 import { randomBytes } from 'node:crypto'
 import { jobs } from './clock.ts'
+import type { Job } from './clock.ts'
 import { aiOf, getConfig, own, updateConfig } from './config.ts'
 import { Chat } from './digest.ts'
-import type { Unclear } from './digest.ts'
+import type { Digest, DigestSettings, Unclear } from './digest.ts'
 import type { Outside } from './external.ts'
 import { Flows, STEP_TITLES, TEMPLATES } from './flow.ts'
+import type { Flow, Run } from './flow.ts'
 import { projects } from './jira.ts'
 import { Marshal } from './marshal.ts'
+import type { Word } from './marshal.ts'
 import { observed } from './observers.ts'
 import { Outbox } from './outbox.ts'
+import type { Out } from './outbox.ts'
 import { policyOf } from './policy.ts'
 import { Reach, read } from './reach.ts'
+import type { Letter, Pair } from './reach.ts'
 import type { Runner } from './runner.ts'
 import type { Deps } from './server.ts'
 import { checkUrl, meet, SERVICES, services } from './services.ts'
@@ -22,6 +27,17 @@ import { removeTracker, trackerViews } from './trackers.ts'
 import type { TrackerConfig } from './types.ts'
 import { removeSecret, saveSecret } from './vault.ts'
 import type { Secret } from './vault.ts'
+
+export interface OfficeView {
+  words: Word[]
+  ai: { chosen?: string, now?: string, name?: string, all: { ai: string, name: string, now: string }[] }
+  flows: Flow[], runs: Run[], templates: typeof TEMPLATES, steps: typeof STEP_TITLES
+  out: Out[], unclear: Unclear[]
+  sessions: Outside[], limited: boolean, pairs: Pair[], letters: Letter[]
+  secrets: Secret[], services: Omit<Service, 'token'>[], trackers: { id: string, name: string, host: string }[], kinds: typeof SERVICES
+  digest: DigestSettings, digests: Digest[], jobs: Job[]
+  crews: { id: string, name: string, folder?: string, work?: true, closed?: string }[]
+}
 
 // Everything around the crews: the one who leads, flows, sessions from outside, letters, the chat, keys and services. See docs/MARSHAL.md.
 
@@ -58,17 +74,17 @@ export class Office {
   }
 
   /** All the page needs at once. */
-  async view(runner: Deps['runner']): Promise<object> {
+  async view(runner: Deps['runner']): Promise<OfficeView> {
     const config = getConfig(), { sessions, limited } = this.sessions(), pairs = this.reach.pairs()
     const ais = (() => { try { return runner.ais({ project: process.env.HOME ?? '/' }).offers.map(({ ai, name, now }) => ({ ai, name, now })) } catch { return [] } })()
     return {
       words: this.marshal.words(), ai: { chosen: this.marshal.settings().ai, now: this.marshal.ai(), name: nameOf(this.marshal.ai()), all: ais },
       flows: this.flows.flows(), runs: this.flows.runs().slice(-200), templates: TEMPLATES, steps: STEP_TITLES,
       out: this.outbox.waiting(), unclear: this.store.docs<Unclear>('unclear').slice(-50),
-      sessions, limited, pairs, letters: this.reach.letters(),
+      sessions, limited: limited === true, pairs, letters: this.reach.letters(),
       secrets: this.store.docs<Secret>('secret'), services: services(this.store).map(({ token: _, ...service }) => service), trackers: trackerViews(config).trackers, kinds: SERVICES,
       digest: this.chat.settings(), digests: this.chat.digests(), jobs: await jobs(),
-      crews: Object.entries(config.crews).map(([id, { name, project, tools, skills }]) => { const { work } = policyOf(config, { crew: id }); return { id, name, folder: project.split('/').at(-1), tools, skills, ...(work && { work: true }), ...(work?.closed && { closed: work.closed }) } }),
+      crews: Object.entries(config.crews).map(([id, { name, project }]) => { const { work } = policyOf(config, { crew: id }); return { id, name, folder: project.split('/').at(-1), ...(work && { work: true as const }), ...(work?.closed && { closed: work.closed }) } }),
     }
   }
 
@@ -160,7 +176,6 @@ export class Office {
 }
 
 const nameOf = (ai?: string) => ai && (aiOf(getConfig(), ai)?.config.name ?? ai)
-export type { Outside }
 
 /** What only the page may ask for: an agent with the main token must not press the buttons of the owner. */
 export const OFFICE_ROUTES = [

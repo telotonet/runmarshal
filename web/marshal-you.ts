@@ -1,0 +1,93 @@
+import { tr } from './language.ts'
+import { button, el } from './parts.ts'
+import type { Child } from './parts.ts'
+import { ago, area, empty, field, forget, head, input, link, main, quiet, typed } from './marshal-parts.ts'
+import type { Host } from './marshal-parts.ts'
+import type { Run } from '../src/flow.ts'
+import type { Out } from '../src/outbox.ts'
+
+// Everything that cannot go on without the owner, in one list, each with its own answer right there.
+
+interface Ask { id: string, title: string, about?: string, at: number, body(): Child[] }
+
+const path = (kind: string, id: string) => `/api/${kind}/${encodeURIComponent(id)}`
+export const decide = (host: Host, run: Run, word: string, text?: string, done?: string) => host.attempt(() => host.api(path('runs', run.id), 'POST', { word, ...(text && { text }) }), done)
+export const runName = ({ ticket }: Run): string => ticket.key ? `${ticket.key} ${ticket.title}` : ticket.title
+
+/** Tasks that belong to a flow are spoken of by the flow. */
+const inFlow = (host: Host, task?: string) => host.office.runs.some(run => run.task !== undefined && run.task === task && run.state !== 'stopped')
+export const flowName = (host: Host, run: Run) => host.office.flows.find(({ id }) => id === run.flow)?.name ?? ''
+
+function letter(host: Host, out: Out): Child[] {
+  const text = `out-${out.id}-text`, subject = `out-${out.id}-subject`, { post } = out
+  const silent = post.kind === 'move'
+  return [
+    out.error && el('p', 'wrong', out.error),
+    out.subject !== undefined && field(tr('Заголовок'), input(subject, out.subject)),
+    !silent && field(post.kind === 'merge' ? tr('Описание') : tr('Текст'), area(text, out.text, { rows: Math.min(10, Math.max(3, out.text.split('\n').length + 1)) })),
+    el('div', 'acts',
+      main(out.state === 'failed' ? tr('Отправить ещё раз') : silent ? tr('Передвинуть') : post.kind === 'merge' ? tr('Открыть MR') : tr('Отправить'), () => host.attempt(async () => {
+        const sent: Out = await host.api(path('out', out.id), 'POST', { yes: true, ...(!silent && { text: typed(text, out.text) }), ...(out.subject !== undefined && { subject: typed(subject, out.subject) }) })
+        if (sent.state === 'failed') throw new Error(sent.error)
+        forget(`out-${out.id}`)
+      }, tr('Ушло'))),
+      quiet(tr('Не надо'), () => host.attempt(() => host.api(path('out', out.id), 'POST', { yes: false })))),
+  ]
+}
+
+/** What the owner can answer to a run that stands. */
+export function answers(host: Host, run: Run): Child[] {
+  const step = run.steps[run.at], id = `run-${run.id}-say`
+  const say = (hint: string) => [field(hint, area(id, '', { rows: 2 })), el('div', 'acts', main(tr('Ответить'), () => host.attempt(async () => {
+    await host.api(path('runs', run.id), 'POST', { word: 'say', text: typed(id) })
+    forget(id)
+  }, tr('Передал команде'))), quiet(tr('Повторить'), () => decide(host, run, 'retry')), quiet(tr('Идти дальше'), () => decide(host, run, 'next')))]
+  if (!step) return []
+  const out = host.office.out.find(({ run: of }) => of === run.id)
+  if (out) return letter(host, out)
+  if (step.type === 'work' || step.type === 'review') return say(tr('Что передать команде'))
+  if (step.type === 'watch' && run.by[step.id]?.bad?.length) return [el('div', 'acts', main(tr('Чинить'), () => decide(host, run, 'fix', undefined, tr('Команда взялась'))), quiet(tr('Проверить ещё'), () => decide(host, run, 'retry')), quiet(tr('Всё в порядке, дальше'), () => decide(host, run, 'next')))]
+  return [el('div', 'acts', main(tr('Идти дальше'), () => decide(host, run, 'next')), step.type !== 'confirm' && quiet(tr('Повторить'), () => decide(host, run, 'retry')))]
+}
+
+export function asks(host: Host): Ask[] {
+  const { office, graph } = host, found: Ask[] = []
+  for (const run of office.runs) {
+    const out = office.out.find(({ run: of }) => of === run.id)
+    if (run.state === 'asks') found.push({
+      id: `run-${run.id}`, title: runName(run), about: tr`Взять в работу? ${flowName(host, run)}`, at: run.createdAt,
+      body: () => [run.ticket.text && el('p', 'quote', run.ticket.text.slice(0, 500)), el('div', 'acts', main(tr('Взять'), () => decide(host, run, 'take', undefined, tr('Взято'))), quiet(tr('Не брать'), () => decide(host, run, 'stop')), run.ticket.url && link(tr('Открыть тикет'), run.ticket.url))],
+    })
+    if (run.state === 'you') {
+      const step = run.steps[run.at], note = step && run.by[step.id]?.note
+      found.push({ id: `run-${run.id}`, title: runName(run), about: out ? out.title : note ? `${step.title}: ${note}` : step?.title, at: run.updatedAt, body: () => [...answers(host, run), button(tr('Вся история'), 'text', () => host.open({ kind: 'run', id: run.id }))] })
+    }
+  }
+  for (const out of office.out) if (!office.runs.some(({ id, state }) => id === out.run && state === 'you')) found.push({ id: `out-${out.id}`, title: out.title, at: out.at, body: () => letter(host, out) })
+  for (const { id, row, runs } of office.unclear) found.push({
+    id: `unclear-${id}`, title: tr`${row.who} в чате «${row.room}»`, about: tr('О какой это работе?'), at: row.at,
+    body: () => [el('p', 'quote', row.text), el('div', 'acts', ...runs.flatMap(run => { const found = office.runs.find(({ id }) => id === run); return found ? [quiet(runName(found).slice(0, 50), () => host.attempt(() => host.api(path('unclear', id), 'POST', { run }), tr('Передал')))] : [] }),
+      quiet(tr('Ни о какой'), () => host.attempt(() => host.api(path('unclear', id), 'POST', {}))))],
+  })
+  for (const [index, { text, action, crew, task, goal }] of graph.attention.entries()) {
+    if (inFlow(host, task)) continue
+    const id = `task-${task ?? goal ?? index}`, name = graph.crews.find(({ id }) => id === crew)?.name
+    found.push({ id, title: text, about: name, at: 0, body: () => [
+      action === 'say' && task && field(tr('Ваш ответ'), area(id, '', { rows: 2 })),
+      el('div', 'acts',
+        action === 'say' && task && main(tr('Ответить'), () => host.attempt(async () => { await host.api(path('tasks', task) + '/say', 'POST', { text: typed(id) }); forget(id) }, tr('Передал'))),
+        action === 'take' && task && main(tr('Взять'), () => host.attempt(() => host.api(path('tasks', task) + '/resume', 'POST', {}), tr('Взято'))),
+        action === 'resume' && task && main(tr('Продолжить'), () => host.attempt(() => host.api(path('tasks', task) + '/resume', 'POST', {}), tr('Продолжает'))),
+        (action === 'accept' || action === 'heal' || goal || !action) && main(action === 'accept' ? tr('Посмотреть и принять') : tr('Открыть на карте'), async () => { host.go(`map:${action === 'accept' && task ? `inbox:${task}` : crew ?? ''}`) }),
+        crew && action !== 'accept' && button(tr('Команда'), 'text', () => host.open({ kind: 'crew', id: crew }))),
+    ] })
+  }
+  return found.sort((a, b) => b.at - a.at)
+}
+
+export function youView(host: Host): Child[] {
+  const all = asks(host)
+  return [head(tr('Ждут вас'), all.length ? tr('Письма, MR и тикеты уходят только после вашего слова. Текст можно поправить прямо здесь.') : tr('Сюда попадает всё, что не может идти дальше без вас.')),
+    all.length ? el('div', 'ask-list', ...all.map(({ id, title, about, at, body }) => { const card = el('article', 'ask', el('header', '', el('b', '', title), at > 0 && el('time', '', ago(at))), about && el('p', 'about', about), ...body()); card.id = id; return card }))
+      : empty(tr('Никто не ждёт'), tr('Когда команде понадобится решение, письмо или ваше «да», это появится здесь.'))]
+}

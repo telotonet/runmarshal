@@ -16,6 +16,7 @@ import { pageFile } from '../src/ui.ts'
 import type { GoalHandover, GoalView } from '../src/goal.ts'
 import { goalAvailability } from './goal.ts'
 import { tokensLine } from './graph.ts'
+import { officeDemo } from './marshal-demo.ts'
 import type { KnowsAnswer, KnowledgeItem } from './knows.ts'
 import { SAY_TEXTS, whereWords } from './say.ts'
 
@@ -1317,10 +1318,11 @@ export function serve(port: number, asked: (method: string, path: string, body: 
   // What a service from before says of the settings.
   const plain = ({ made, usual: { parallel, messages, keepDays, ...usual }, range: { parallel: _, messages: __, keepDays: ___, ...range }, ...rest }: Settings) => ({ ...rest, usual, range })
   let shown = '' // the page sends no referrer, so the last opened address decides
+  const offices = new Map<string, ReturnType<typeof officeDemo>>()
   const server = createServer(async (req, res) => {
     const url = new URL(req.url!, 'http://localhost')
     const file = pageFile(url.pathname) ?? canvasFile(url.pathname)
-    if (['/ui', '/canvas'].includes(url.pathname)) shown = url.search.slice(1)
+    if (['/ui', '/ui/marshal', '/canvas'].includes(url.pathname)) shown = url.search.slice(1)
     if (file) return void res.writeHead(200, file.headers).end(url.pathname === '/ui' ? file.body.replace('<html ', '<html data-demo ') : file.body)
     const { graph, streams, settings, through, sources, trackers, ticket, desk, goalRoute, skills, knows, talk, old } = world(shown)
     let text = ''
@@ -1335,6 +1337,9 @@ export function serve(port: number, asked: (method: string, path: string, body: 
     const json = (data: unknown, status = 200) => void res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(data))
     const [, , kind, id, action] = url.pathname.split('/')
     if (url.pathname === '/ui/login') return json({ token: 'demo' })
+    if (!offices.has(shown)) offices.set(shown, officeDemo(() => world(shown).graph, (kind, id, word) => { for (const stream of streams) stream.write(`event: doc\ndata: ${JSON.stringify({ kind, id, word })}\n\n`) }, graph.crews.length === 0))
+    const office = offices.get(shown)!(req.method!, url.pathname, body)
+    if (office) return json(office)
     if (url.pathname === '/api/registry') {
       try {
         if (req.method === 'GET') return json({...sample.registry.dashboard(),crews:[],demo:true})

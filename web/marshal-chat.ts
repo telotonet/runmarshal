@@ -1,0 +1,139 @@
+import { tr } from './language.ts'
+import { button, el } from './parts.ts'
+import type { Child } from './parts.ts'
+import { asks, flowName, runName } from './marshal-you.ts'
+import { ago, area, choose, clock, day, forget, main, quiet, rich, strip, typed, wands, write } from './marshal-parts.ts'
+import type { Host, Mark } from './marshal-parts.ts'
+import type { Run } from '../src/flow.ts'
+import type { Deed, Word } from '../src/marshal.ts'
+import type { GraphCrew } from '../src/types.ts'
+
+// The first page: the talk with the marshal, and beside it what goes on right now.
+
+const SAY = 'marshal-say'
+const short = (text: unknown, most = 90) => { const line = String(text ?? '').replace(/\s+/g, ' '); return line.length > most ? `${line.slice(0, most - 1)}…` : line }
+
+function deedWords(host: Host, { do: name, args }: Deed): string {
+  const crew = host.office.crews.find(({ id }) => id === args.crew)?.name ?? args.crew
+  const session = (id: string) => { const row = host.office.sessions.find(row => row.id === id); return row ? row.title || row.project : id }
+  switch (name) {
+    case 'task': return tr`Задача для «${crew}»: ${short(args.text)}`
+    case 'say': return tr`Передать команде: ${short(args.text)}`
+    case 'stop': return tr`Остановить задачу ${args.task}`
+    case 'order': return tr`Расписание «${crew}»: ${short(args.text)}`
+    case 'write': return tr`Написать в «${session(args.id)}»: ${short(args.text)}`
+    case 'link': return tr`Связать «${session(args.a)}» и «${session(args.b)}»`
+    case 'flow': return tr`Взять в процесс: ${short(args.ticket ?? args.text)}`
+    case 'flow_new': return tr`Новый процесс «${args.name ?? ''}»`
+    case 'remember': return tr`Запомнить: ${short(args.text)}`
+    default: return short(args.text ?? name)
+  }
+}
+
+export function goTo(host: Host, target: string): void {
+  const [kind, ...rest] = target.split(':'), id = rest.join(':')
+  if (kind === 'crew' || kind === 'run' || kind === 'session' || kind === 'flow') return host.open({ kind, id })
+  host.go(target)
+}
+
+function deedLine(host: Host, word: Word, deed: Deed, index: number): HTMLElement {
+  const { state, said, open } = deed, press = (yes: boolean) => host.attempt(() => host.api(`/api/marshal/${word.id}/press`, 'POST', { index, yes }))
+  const text = el('span', 'what', el('b', '', deedWords(host, deed)), said && state !== 'offered' && el('small', '', said))
+  const node = el('div', `deed ${state}`, el('i', '', state === 'done' ? '✓' : state === 'failed' ? '!' : state === 'refused' ? '–' : '?'), text)
+  if (state === 'offered') node.append(el('div', 'acts', main(tr('Сделать'), () => press(true)), quiet(tr('Не надо'), () => press(false))))
+  else if (open && state === 'done') node.append(button(tr('Открыть'), 'text', () => goTo(host, open)))
+  return node
+}
+
+function wordView(host: Host, word: Word): HTMLElement {
+  if (word.by === 'owner') return el('div', 'word owner', el('p', '', word.text))
+  return el('div', 'word', word.thinking && !word.text && !word.deeds?.length ? el('p', 'thinking', tr('Смотрю, что происходит…')) : false,
+    word.text && rich(word.text), ...(word.deeds ?? []).map((deed, index) => deedLine(host, word, deed, index)),
+    word.error && el('p', 'wrong', word.error), !word.thinking && el('small', 'by', `${word.ai ?? ''} · ${clock(word.at)}`))
+}
+
+export function sendWord(host: Host, text: string): void {
+  if (!text.trim()) return
+  forget(SAY)
+  const box = document.getElementById(SAY) as HTMLTextAreaElement | null
+  if (box) { box.value = ''; grow(box) }
+  void host.attempt(() => host.api('/api/marshal', 'POST', { text })).then(ok => { if (!ok && !typed(SAY)) { write(SAY, text); host.draw() } })
+}
+const grow = (box: HTMLTextAreaElement) => { box.style.height = 'auto'; box.style.height = `${Math.min(box.scrollHeight + 2, 220)}px` }
+
+function composer(host: Host): HTMLElement {
+  const { words, ai } = host.office, busy = words.at(-1)?.thinking
+  const box = area(SAY, '', { hint: tr('Что сделать или что узнать?'), rows: 1 })
+  box.ariaLabel = tr('Сообщение Маршалу')
+  box.addEventListener('input', () => grow(box))
+  box.onkeydown = event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); if (!busy) sendWord(host, box.value) } }
+  const who = choose('marshal-ai', [['', ai.name ? tr`Сам выберет: ${ai.name}` : tr('Некому отвечать')], ...ai.all.map(({ ai, name, now }): [string, string] => [ai, now ? `${name} (${now})` : name])], ai.chosen ?? '', chosen => void host.attempt(() => host.api('/api/marshal', 'PATCH', { ai: chosen })))
+  who.ariaLabel = tr('Кто отвечает за Маршала')
+  return el('div', 'composer', box, el('div', 'acts', who, el('span', 'room'), words.length > 0 && !busy && button(tr('Начать заново'), 'text', () => void host.attempt(() => host.api('/api/marshal', 'DELETE'))),
+    busy ? quiet(tr('Остановить'), () => host.attempt(() => host.api('/api/marshal/now/stop', 'POST'))) : button(tr('Отправить'), 'main', () => sendWord(host, box.value))))
+}
+
+// ---------- what goes on now ----------
+
+export function runMarks(run: Run): Mark[] {
+  return run.steps.map((_, index) => index < run.at ? 'done' : index > run.at ? 'next' : run.state === 'you' || run.state === 'asks' ? 'you' : run.state === 'going' || run.steps[run.at].type === 'work' ? 'now' : 'wait')
+}
+export function runNote(run: Run): string {
+  const step = run.steps[run.at]
+  return run.state === 'asks' ? tr('ждёт разрешения начать') : run.state === 'queued' ? tr('в очереди') : run.state === 'done' ? tr('готово') : run.state === 'stopped' ? tr('остановлено') : [step?.title, step && run.by[step.id]?.note].filter(Boolean).join(': ')
+}
+export const isBusy = ({ state }: GraphCrew) => state === 'working' || state === 'checking' || state === 'waiting'
+const crewMarks = ({ members }: GraphCrew): Mark[] => members.filter(({ state }) => state !== 'idle').map(({ state }) => state === 'done' ? 'done' : state === 'working' || state === 'checking' ? 'now' : state === 'you' ? 'you' : state === 'failed' ? 'bad' : state === 'waiting' ? 'wait' : 'next')
+
+/** What starts by itself, soonest first. */
+export function soon(host: Host): { at: number, title: string, note: string, kind: string, open?: () => void }[] {
+  const { office, graph } = host, now = Date.now(), names = new Map(office.crews.map(({ id, name }) => [id, name]))
+  const rows = [
+    ...(graph.sources ?? []).filter(({ state, nextAt }) => state !== 'off' && nextAt).map(source => ({ at: source.nextAt!, title: source.name, note: `${names.get(source.crew) ?? ''} · ${source.how}`, kind: 'crew', open: () => host.open({ kind: 'crew', id: source.crew }) })),
+    ...office.jobs.filter(({ nextAt }) => nextAt).map(job => ({ at: job.nextAt!, title: job.name, note: `${job.from} · ${job.how}`, kind: job.from })),
+    ...office.runs.filter(({ state, wakeAt }) => state === 'waits' && wakeAt).map(run => ({ at: run.wakeAt!, title: run.ticket.key ?? run.ticket.title, note: runNote(run), kind: 'run', open: () => host.open({ kind: 'run', id: run.id }) })),
+  ]
+  if (office.digest.on) {
+    const [hours, minutes] = office.digest.at.split(':').map(Number), at = new Date()
+    at.setHours(hours, minutes, 0, 0)
+    if (at.getTime() < now) at.setDate(at.getDate() + 1)
+    rows.push({ at: at.getTime(), title: tr('Сводка рабочего чата'), note: tr('каждый день'), kind: 'digest', open: () => host.go('memory') })
+  }
+  return rows.filter(({ at }) => at > now - 60_000).sort((a, b) => a.at - b.at)
+}
+
+export function working(host: Host): HTMLElement[] {
+  const { office, graph } = host, runs = office.runs.filter(({ state }) => state === 'going' || state === 'waits'), taken = new Set(runs.map(({ task }) => task))
+  return [
+    ...runs.slice(-12).reverse().map(run => strip({ state: run.state === 'going' || run.steps[run.at]?.type === 'work' ? 'now' : 'wait', sign: run.ticket.key ?? flowName(host, run), title: run.ticket.title, note: runNote(run), marks: runMarks(run), open: () => host.open({ kind: 'run', id: run.id }) })),
+    ...graph.crews.filter(crew => isBusy(crew) && !taken.has(crew.task?.id)).map(crew => strip({ state: crew.state === 'waiting' ? 'wait' : 'now', sign: crew.name, title: crew.task?.title ?? '', note: crew.members.find(({ state }) => state === 'working' || state === 'checking')?.doing ?? crew.task?.step, marks: crewMarks(crew), open: () => host.open({ kind: 'crew', id: crew.id }) })),
+    ...office.sessions.filter(({ state, parent }) => state === 'busy' && !parent).slice(0, 8).map(row => strip({ state: 'now', sign: row.source ?? '', title: row.title || row.project, note: [row.project, row.tool].filter(Boolean).join(' · '), at: ago(row.updated), open: () => host.open({ kind: 'session', id: row.id }) })),
+  ]
+}
+
+function nowSide(host: Host): HTMLElement {
+  const wait = asks(host), work = working(host), next = soon(host).slice(0, 4)
+  const more = (text: string, view: string) => button(text, 'text', () => host.go(view))
+  return el('section', 'side',
+    wait.length > 0 && el('div', 'part', el('h2', 'you', tr('Ждут вас')), ...wait.slice(0, 4).map(({ id, title, about }) => strip({ state: 'you', sign: '', title, note: about, open: () => { host.go('you'); document.getElementById(id)?.scrollIntoView({ block: 'center' }) } })), wait.length > 4 && more(tr`Ещё ${wait.length - 4}`, 'you')),
+    el('div', 'part', el('h2', '', tr('Сейчас в работе')), ...(work.length ? work : [el('p', 'none', tr('Никто не работает.'))])),
+    next.length > 0 && el('div', 'part', el('h2', '', tr('Скоро начнётся')), ...next.map(({ at, title, note, open }) => strip({ state: 'next', sign: day(at), title, note, open })), more(tr('Всё расписание'), 'time')))
+}
+
+function welcome(host: Host): HTMLElement {
+  const { office } = host, wait = asks(host).length, work = working(host).length
+  const first = !office.crews.length
+  const tries = first ? [] : [tr('Что сейчас происходит?'), office.flows.length ? tr('Возьми в работу тикет ') : tr('Настрой процесс: тикет из Jira до прода'), tr('Что решили в чате за последние дни?')]
+  return el('div', 'welcome', el('h1', '', first ? tr('Начнём с проекта') : wait ? tr`Ждёт вас: ${wait}` : work ? tr`В работе: ${work}` : tr('Всё спокойно')),
+    el('p', '', first ? tr('Добавьте папку с кодом, и у неё появится команда агентов. Дальше пишите сюда: я разберусь, раздам работу и расскажу, что вышло.') : tr('Пишите мне как коллеге: отдам задачу нужной команде, загляну в любую сессию Claude Code, Codex или OpenCode, свяжу их между собой.')),
+    el('div', 'tries', first && button(tr('Добавить проект'), 'main', () => host.open({ kind: 'project' })), ...tries.map(text => button(text, '', () => { const box = document.getElementById(SAY) as HTMLTextAreaElement; write(SAY, text); box.value = text; box.focus() }))))
+}
+
+export function homeView(host: Host): Child[] {
+  const { words } = host.office, last = words.at(-1), stop = last?.deeds?.some(({ state }) => state === 'offered')
+  const list = el('div', 'words', ...(words.length ? words.map(word => wordView(host, word)) : [welcome(host)]))
+  Object.assign(list.dataset, { scroll: 'words', end: '' })
+  const face = el('div', 'face')
+  face.append(wands(last?.thinking ? 'think' : stop || (!words.length && asks(host).length) ? 'stop' : 'rest'))
+  return [el('section', 'talk', list, el('div', 'say', face, composer(host))), nowSide(host)]
+}

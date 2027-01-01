@@ -1,0 +1,186 @@
+import { tr } from './language.ts'
+import { button, el } from './parts.ts'
+import type { Child } from './parts.ts'
+import { reader } from './live.ts'
+import { tab } from './kept.ts'
+import { local, requestPage } from './peers.ts'
+import { agentsView, crewPanel, projectPanel, sessionPanel } from './marshal-agents.ts'
+import { homeView, isBusy } from './marshal-chat.ts'
+import { flowPanel, flowsView, runPanel, stepPanel } from './marshal-flows.ts'
+import { empty, fill } from './marshal-parts.ts'
+import type { Host, Panel } from './marshal-parts.ts'
+import { keysView, memoryView, skillsView, timeView } from './marshal-rest.ts'
+import { asks, youView } from './marshal-you.ts'
+import type { Word } from '../src/marshal.ts'
+
+// The one window: the talk with the marshal and everything he leads. The graph of the crews lives on as "the map".
+
+const $ = (id: string) => document.getElementById(id)!
+const VIEWS: Record<string, [title: string, view: (host: Host) => Child[]]> = {
+  marshal: [tr('Маршал'), homeView], you: [tr('Ждут вас'), youView], flows: [tr('Процессы'), flowsView], agents: [tr('Агенты'), agentsView],
+  time: [tr('Расписание'), timeView], memory: [tr('Память'), memoryView], keys: [tr('Ключи и сервисы'), keysView], skills: [tr('Навыки'), skillsView],
+}
+const PANELS: Record<Panel['kind'], (host: Host, panel: Panel) => Child[] | undefined> = {
+  run: (host, { id }) => runPanel(host, id!), step: (host, { id, at }) => stepPanel(host, id!, at!), flow: (host, { id }) => flowPanel(host, id),
+  session: (host, { id }) => sessionPanel(host, id!), crew: (host, { id }) => crewPanel(host, id!), project: host => projectPanel(host),
+}
+class Locked extends Error {}
+
+let view = 'marshal', online = true, ready = false, timer: ReturnType<typeof setTimeout> | undefined, told: ReturnType<typeof setTimeout> | undefined, opener: HTMLElement | null = null
+const host = {
+  async api(path: string, method = 'GET', body?: unknown) {
+    const response = await requestPage(local, path, { method, ...(body !== undefined && { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }) })
+    const answer = await response.json().catch(() => ({}))
+    if (response.status === 401) throw new Locked(tr('Откройте страницу заново'))
+    if (!response.ok) throw new Error(answer.error?.message ?? tr('Не получилось'))
+    return answer
+  },
+  async attempt(run: () => Promise<unknown>, done?: string) {
+    try {
+      await run()
+      if (done) host.tell(done)
+      await load()
+      return true
+    } catch (error) {
+      if (error instanceof Locked) { lock(); return false }
+      host.tell((error as Error).message, true)
+      return false
+    }
+  },
+  draw() { draw() },
+  open(panel?: Panel) {
+    if (panel && !host.panel) opener = document.activeElement as HTMLElement
+    host.panel = panel
+    draw()
+    if (panel) {
+      $('drawer').scrollTo(0, 0)
+      $('drawer').focus({ preventScroll: true })
+      document.querySelector('.node.open')?.scrollIntoView({ block: 'nearest', inline: 'center' })
+    }
+    else opener?.focus({ preventScroll: true })
+  },
+  go(next: string) {
+    if (next.startsWith('map')) { const target = next.slice(4); if (target) tab.set('baton-visit', JSON.stringify({ id: local.id, target })); location.href = '/ui'; return }
+    if (next in VIEWS) location.hash = next
+  },
+  tell(text: string, bad = false) {
+    const node = $('toast')
+    node.textContent = text
+    node.className = bad ? 'bad' : ''
+    node.hidden = !text
+    clearTimeout(told)
+    told = setTimeout(() => { node.hidden = true }, bad ? 9000 : 3500)
+  },
+} as Host
+
+function rail(): Child[] {
+  const wait = asks(host).length, { runs } = host.office, busy = host.office.sessions.filter(({ state, parent }) => state === 'busy' && !parent).length + host.graph.crews.filter(isBusy).length
+  const counts: Record<string, number> = { you: wait, flows: runs.filter(({ state }) => state !== 'done' && state !== 'stopped').length, agents: busy }
+  const item = (id: string, title: string) => {
+    const node = el('a', `item${view === id ? ' on' : ''}${id === 'you' && wait ? ' need' : ''}`, el('span', '', title), counts[id] ? el('b', '', String(counts[id])) : false)
+    node.href = `#${id}`
+    if (view === id) node.ariaCurrent = 'page'
+    return node
+  }
+  return [
+    el('div', 'brand', el('b', '', 'RunMarshal'), !online && el('small', '', tr('нет связи'))),
+    el('div', 'items', ...Object.entries(VIEWS).map(([id, [title]]) => item(id, title))),
+    el('div', 'crews', el('div', 'crews-head', el('small', '', tr('Проекты')), button('＋', 'icon', () => host.open({ kind: 'project' }))), ...host.graph.crews.map(crew => {
+      const node = button('', `crew ${crew.state === 'you' ? 'you' : crew.state === 'failed' ? 'bad' : isBusy(crew) ? 'now' : 'next'}`, () => host.open({ kind: 'crew', id: crew.id }))
+      node.append(el('i'), el('span', '', crew.name))
+      return node
+    })),
+    el('div', 'low', button(tr('Карта команд'), '', () => host.go('map')), button(tr('Настройки'), '', () => host.go('map:settings:'))),
+  ]
+}
+
+function draw(): void {
+  if (!ready) return
+  fill($('rail'), rail(), draw)
+  $('main').className = view
+  fill($('main'), VIEWS[view][1](host), draw)
+  const inside = host.panel && PANELS[host.panel.kind](host, host.panel), drawer = $('drawer')
+  drawer.hidden = !inside
+  document.body.classList.toggle('drawn', Boolean(inside))
+  if (inside) { const close = button('×', 'icon close', () => host.open()); close.ariaLabel = tr('Закрыть'); drawer.dataset.kind = host.panel!.kind; fill(drawer, [close, ...inside], draw) } else if (host.panel) host.panel = undefined
+  const wait = asks(host).length
+  document.title = `${wait ? `(${wait}) ` : ''}${VIEWS[view][0]} · RunMarshal`
+}
+
+async function load(): Promise<void> {
+  const [office, graph] = await Promise.all([host.api('/api/office'), host.api('/api/graph')])
+  Object.assign(host, { office, graph })
+  const first = !ready
+  ready = online = true
+  draw()
+  if (first) document.querySelector<HTMLElement>('[data-scroll="words"]')?.scrollTo(0, 1e9)
+}
+// Many things happen at once, and one look is enough for all of them.
+function later(ms = 400): void { timer ??= setTimeout(() => { timer = undefined; void load().catch(() => {}) }, ms) }
+
+function hear(event: string, data: string): void {
+  if (event === 'doc') {
+    const { kind, word } = JSON.parse(data) as { kind: string, word?: Word }
+    // The answer of the marshal grows before the eyes, without asking for everything else.
+    if (kind === 'word' && word && ready) {
+      const { words } = host.office, at = words.findIndex(({ id }) => id === word.id)
+      if (at < 0) words.push(word); else words[at] = word
+      draw()
+      if (word.thinking) return
+    }
+  }
+  if (event !== 'live') later(event === 'journal' ? 1500 : 300)
+}
+
+function lock(): void {
+  ready = false
+  $('drawer').hidden = true
+  $('rail').replaceChildren(el('div', 'brand', el('b', '', 'RunMarshal')))
+  $('main').className = 'locked'
+  $('main').replaceChildren(empty(tr('Эта вкладка закрыта'), tr('Страница открывается по одноразовой ссылке. Выполните в терминале:'), el('code', '', 'baton open')))
+}
+
+async function listen(): Promise<never> {
+  for (let pause = 1000; ; pause = Math.min(pause * 2, 15_000)) {
+    const abort = new AbortController()
+    let silence = setTimeout(() => abort.abort(), 40_000)
+    try {
+      await load()
+      const response = await requestPage(local, '/api/events', { signal: abort.signal })
+      if (!response.ok) throw new Error()
+      const decoder = new TextDecoder(), take = reader(hear)
+      for (const stream = response.body!.getReader(); ;) {
+        const { done, value } = await stream.read()
+        if (done) break
+        clearTimeout(silence)
+        silence = setTimeout(() => abort.abort(), 40_000)
+        pause = 1000
+        take(decoder.decode(value, { stream: true }))
+      }
+    } catch (error) {
+      if (error instanceof Locked) { lock(); return new Promise(() => {}) }
+    } finally { clearTimeout(silence) }
+    online = false
+    draw()
+    await new Promise(done => setTimeout(done, pause))
+  }
+}
+
+function route(): void {
+  const name = location.hash.slice(1)
+  view = name in VIEWS ? name : 'marshal'
+  if (ready) { draw(); $('main').scrollTo(0, 0) }
+}
+
+const code = location.hash.slice(1)
+if (code && !(code in VIEWS)) {
+  history.replaceState(null, '', location.pathname)
+  const response = await fetch('/ui/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) })
+  if (response.ok) tab.set('baton-page', (await response.json()).token)
+}
+addEventListener('hashchange', route)
+addEventListener('keydown', event => { if (event.key === 'Escape' && host.panel && !(event.target as HTMLElement).closest('select')) host.open() })
+setInterval(draw, 30_000)
+route()
+if (tab.get('baton-page')) void listen()
+else lock()
