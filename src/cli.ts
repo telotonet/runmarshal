@@ -543,6 +543,7 @@ async function main(argv: string[]): Promise<void> {
   switch (command) {
     case 'status': return status()
     case 'serve': {
+      ;(await import('./trust.ts')).trustSystem()
       const server = await (await daemon()).start()
       console.log(`baton listening on 127.0.0.1:${server.port}`)
       const shutdown = () => void server.close().then(() => process.exit(0))
