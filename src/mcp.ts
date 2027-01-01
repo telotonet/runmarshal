@@ -752,12 +752,12 @@ export const TOOLS: Record<string, Tool> = {
     },
   },
   baton_open: {
-    description: 'Открыть у владельца в браузере граф: кто сейчас работает и над чем. Вызывай на «покажи граф», «открой команды», «открой батон».',
-    input: {},
-    async run() {
-      const { url } = await api('POST', 'ui', { desk: true })
+    description: 'Открыть у владельца в браузере граф: кто сейчас работает и над чем. Вызывай на «покажи граф», «открой команды». На «открой батон», «открой Маршала», про процессы, ключи, навыки и связь сессий: page marshal, там всё в одном окне.',
+    input: { page: { type: 'string', enum: ['graph', 'marshal'], description: 'По умолчанию graph' } },
+    async run({ page }) {
+      const marshal = page === 'marshal', { url } = await api('POST', 'ui', marshal ? { marshal } : { desk: true })
       const code = await new Promise(done => spawn('open', [url], { stdio: 'ignore' }).once('error', () => done(1)).once('exit', done))
-      return code === 0 ? 'Граф открыт в браузере.' : `Браузер не открылся. Дай владельцу ссылку, она сработает один раз в ближайшие минуты: ${url}`
+      return code === 0 ? marshal ? 'Маршал открыт в браузере.' : 'Граф открыт в браузере.' : `Браузер не открылся. Дай владельцу ссылку, она сработает один раз в ближайшие минуты: ${url}`
     },
   },
   baton_off: {

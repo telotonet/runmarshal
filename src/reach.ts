@@ -13,6 +13,7 @@ import type { Store } from './store.ts'
 import { turn } from './think.ts'
 import type { Drivers } from './think.ts'
 import type { AgentConfig, JournalEntry } from './types.ts'
+import { tr } from '../web/language.ts'
 
 // Sessions the owner has started himself in Claude Code, Codex or OpenCode: to read them, to write to them and to tie two of them together.
 // Each program continues its own session by its own command, so nothing is written into its files from here.
@@ -116,7 +117,7 @@ function agentFor(place: Place, also: Place[] = []): { id: string, config: Agent
   for (const { dir } of [place, ...also]) {
     const policy = policyOf(config, { project: dir })
     if (policy.work?.closed) throw new Error(policy.work.closed)
-    if (policy.work ? !id || !agentAllowed(config, policy, id) : policy.rules.includes(`type:${place.program}`)) throw new Error(`В проекте «${basename(dir)}» этому агенту работать нельзя`)
+    if (policy.work ? !id || !agentAllowed(config, policy, id) : policy.rules.includes(`type:${place.program}`)) throw new Error(tr`В проекте «${basename(dir)}» этому агенту работать нельзя`)
   }
   const { model: _, ...rest } = known ?? { type: place.program }
   return { id: id ?? place.program, config: { ...rest, ...(place.model && { model: place.model }) } }
@@ -138,7 +139,7 @@ export class Reach {
     this.drivers = drivers
     this.look = look
     // Whoever was writing when the service went down may have got the words: they are not sent twice.
-    for (const letter of store.docs<Letter>('letter')) if (letter.state === 'going') this.put({ ...letter, state: 'failed', error: 'служба перезапускалась, неизвестно, дошло ли' })
+    for (const letter of store.docs<Letter>('letter')) if (letter.state === 'going') this.put({ ...letter, state: 'failed', error: tr('служба перезапускалась, неизвестно, дошло ли') })
   }
 
   start(): void { this.timer = setInterval(() => this.tick(), 8000); this.timer.unref() }
@@ -156,8 +157,8 @@ export class Reach {
   /** Goes at once to a session that rests, and after its turn to one that works. */
   say(to: string, text: string, by: Letter['by'] = 'owner', pair?: string): Letter {
     const place = locate(to)
-    if (!place) throw new Error('Эту сессию больше не найти')
-    if (!text.trim()) throw new Error('Пустое сообщение')
+    if (!place) throw new Error(tr('Эту сессию больше не найти'))
+    if (!text.trim()) throw new Error(tr('Пустое сообщение'))
     agentFor(place, pair ? this.others(to, pair) : [])
     const letter = this.put({ id: randomBytes(6).toString('hex'), to, text: text.trim().slice(0, 16000), by, state: 'waits', at: Date.now(), ...(pair && { pair }) })
     this.tick()
@@ -173,16 +174,16 @@ export class Reach {
 
   drop(id: string): void {
     const letter = this.store.doc<Letter>('letter', id)
-    if (letter?.state === 'going') throw new Error('Агент уже отвечает на это сообщение')
+    if (letter?.state === 'going') throw new Error(tr('Агент уже отвечает на это сообщение'))
     this.store.dropDoc('letter', id)
   }
 
   link(a: string, b: string, { note, live = true }: { note?: string, live?: boolean } = {}): Pair {
-    if (a === b) throw new Error('Сессию нельзя связать с самой собой')
-    const [one, two] = [a, b].map(key => locate(key) ?? (() => { throw new Error('Одну из сессий больше не найти') })())
+    if (a === b) throw new Error(tr('Сессию нельзя связать с самой собой'))
+    const [one, two] = [a, b].map(key => locate(key) ?? (() => { throw new Error(tr('Одну из сессий больше не найти')) })())
     agentFor(one, [two])
     agentFor(two, [one])
-    if (this.pairs().some(pair => [pair.a, pair.b].includes(a) && [pair.a, pair.b].includes(b))) throw new Error('Эти сессии уже связаны')
+    if (this.pairs().some(pair => [pair.a, pair.b].includes(a) && [pair.a, pair.b].includes(b))) throw new Error(tr('Эти сессии уже связаны'))
     const { sessions } = this.look(), now = Date.now(), id = randomBytes(6).toString('hex')
     const about = note?.trim().slice(0, 1000)
     const pair = this.store.putDoc<Pair>('pair', id, { id, a, b, ...(about && { note: about }), live, seen: { [a]: now, [b]: now }, sent: [], at: now })
@@ -202,7 +203,7 @@ export class Reach {
 
   setLive(id: string, live: boolean): void {
     const pair = this.store.doc<Pair>('pair', id)
-    if (!pair) throw new Error('Этой связи больше нет')
+    if (!pair) throw new Error(tr('Этой связи больше нет'))
     const now = Date.now()
     this.store.putDoc('pair', id, { ...pair, live, seen: { [pair.a]: now, [pair.b]: now }, error: undefined })
   }
@@ -225,7 +226,7 @@ export class Reach {
     this.put({ ...letter, state: 'going' })
     try {
       const place = locate(letter.to)
-      if (!place) throw new Error('эту сессию больше не найти')
+      if (!place) throw new Error(tr('эту сессию больше не найти'))
       const { id, config } = agentFor(place, letter.pair ? this.others(letter.to, letter.pair) : [])
       const { text } = await turn(this.drivers, id, config, {
         dir: place.dir, prompt: letter.text, resume: place.id, signal: this.abort.signal,
@@ -262,7 +263,7 @@ export class Reach {
 
   private over(id: string, from: string, words: string): void {
     const pair = this.store.doc<Pair>('pair', id)!, now = Date.now(), sent = pair.sent.filter(at => at > now - 24 * 3600_000)
-    if (sent.length >= PER_DAY) return void this.store.putDoc('pair', id, { ...pair, sent, error: `за сутки передано ${PER_DAY} сообщений, остальное подождёт` })
+    if (sent.length >= PER_DAY) return void this.store.putDoc('pair', id, { ...pair, sent, error: tr`за сутки передано ${PER_DAY} сообщений, остальное подождёт` })
     this.store.putDoc('pair', id, { ...pair, sent: [...sent, now], error: undefined })
     const to = from === pair.a ? pair.b : pair.a
     try {

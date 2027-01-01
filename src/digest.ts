@@ -9,6 +9,7 @@ import type { Service } from './services.ts'
 import type { ChatRow, Store } from './store.ts'
 import { jsonIn } from './think.ts'
 import type { Thought } from './think.ts'
+import { tr } from '../web/language.ts'
 
 // The work chat of the owner. New messages go to the flows they are about, and once a day what matters in them becomes memory,
 // so nobody has to tell the crews again what was agreed on in the chat.
@@ -52,12 +53,12 @@ export class Chat {
   settings(): DigestSettings { return { ...DIGEST, ...this.store.doc<DigestSettings>('settings', 'digest') } }
   set(body: Record<string, any>): DigestSettings {
     const next = { ...this.settings() }
-    if (body.at !== undefined) next.at = /^([01]\d|2[0-3]):[0-5]\d$/.test(body.at) ? body.at : fail('Время: например 18:30')
+    if (body.at !== undefined) next.at = /^([01]\d|2[0-3]):[0-5]\d$/.test(body.at) ? body.at : fail(tr('Время: например 18:30'))
     if (body.on !== undefined) next.on = body.on === true
     if (body.ai !== undefined) next.ai = String(body.ai || '') || undefined
-    if (body.crew !== undefined) next.crew = body.crew ? own(getConfig().crews, body.crew) ? body.crew : fail('Такой команды нет') : undefined
-    if (body.skip !== undefined) next.skip = Array.isArray(body.skip) ? body.skip.map((name: unknown) => clean(name)).filter(Boolean).slice(0, 200) : fail('skip: нужен список')
-    if (next.on && !next.ai) fail('Выберите, какому ИИ можно читать рабочую переписку')
+    if (body.crew !== undefined) next.crew = body.crew ? own(getConfig().crews, body.crew) ? body.crew : fail(tr('Такой команды нет')) : undefined
+    if (body.skip !== undefined) next.skip = Array.isArray(body.skip) ? body.skip.map((name: unknown) => clean(name)).filter(Boolean).slice(0, 200) : fail(tr('skip: нужен список'))
+    if (next.on && !next.ai) fail(tr('Выберите, какому ИИ можно читать рабочую переписку'))
     return this.store.putDoc('settings', 'digest', next)
   }
   digests(): Digest[] { return this.store.docs<Digest>('digest').slice(-30).reverse() }
@@ -97,7 +98,7 @@ export class Chat {
 
   /** What the owner says about an unclear one: the run, or nothing. */
   settle(id: string, run?: string): void {
-    const unclear = this.store.doc<Unclear>('unclear', id) ?? fail('Уже решено')
+    const unclear = this.store.doc<Unclear>('unclear', id) ?? fail(tr('Уже решено'))
     if (run) this.flows.hear(run, unclear.row)
     this.store.dropDoc('unclear', id)
   }
@@ -109,10 +110,10 @@ export class Chat {
 
   private async digest(day: string): Promise<Digest> {
     const { ai, crew } = this.settings(), at = this.now()
-    if (!ai) fail('Выберите, какому ИИ можно читать рабочую переписку')
+    if (!ai) fail(tr('Выберите, какому ИИ можно читать рабочую переписку'))
     const since = this.store.doc<{ at: number }>('mark', 'digest')?.at ?? at - DAY, rows = this.store.chatSince(since, 5000)
     const save = (more: Partial<Digest>) => this.store.putDoc<Digest>('digest', day, { id: day, at, messages: rows.length, text: '', facts: [], todo: [], ...more })
-    if (!rows.length) return save({ text: 'Новых сообщений не было.' })
+    if (!rows.length) return save({ text: tr('Новых сообщений не было.') })
     try {
       // Whose memory it becomes, his bans are in force. Without a crew only the common ones.
       const policies = [policyOf(getConfig(), { crew })]
@@ -135,7 +136,7 @@ export class Chat {
         } catch { /* it looks like a password, and memory is no place for it */ }
       }
       this.store.putDoc('mark', 'digest', { at: rows.at(-1)!.at })
-      return save({ text: parts.map(part => words(part.summary, 1500)).filter(Boolean).join('\n\n') || 'Важного не нашлось.', facts, todo: [...new Set(list('todo').map(item => words(item, 300)).filter(Boolean))].slice(0, 20) })
+      return save({ text: parts.map(part => words(part.summary, 1500)).filter(Boolean).join('\n\n') || tr('Важного не нашлось.'), facts, todo: [...new Set(list('todo').map(item => words(item, 300)).filter(Boolean))].slice(0, 20) })
     } catch (error) {
       save({ error: redact((error as Error).message) })
       throw error

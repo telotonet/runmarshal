@@ -15,6 +15,7 @@ import { lay } from './settings.ts'
 import type { Store, Ticket } from './store.ts'
 import { companyOf, trackerOf } from './trackers.ts'
 import type { Config, Graph, GraphSource, SourceCheck, SourceConfig, SourceView, Task, When } from './types.ts'
+import { tr } from '../web/language.ts'
 
 // Tasks that come without the owner. See "Источники задач" in docs/FACTORY.md.
 
@@ -80,11 +81,11 @@ function dayWords(at: number, now: number): string {
 
 const DAYS = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс']
 export function whenWords({ every, at = [], from, to, days = [] }: When): string {
-  if (!every && !at.length) return 'только кнопкой'
-  const often = !every ? `в ${at.join(', ')}` : every === 1 ? 'каждую минуту' : every === 60 ? 'каждый час' : every === 1440 ? `раз в день в ${from ?? '00:00'}` : every % 60 ? `каждые ${every} мин` : `каждые ${every / 60} ч`
-  const window = every && every !== 1440 && [from && `с ${from}`, to && `до ${to}`].filter(Boolean).join(' ')
+  if (!every && !at.length) return tr('только кнопкой')
+  const often = !every ? tr`в ${at.join(', ')}` : every === 1 ? tr('каждую минуту') : every === 60 ? tr('каждый час') : every === 1440 ? tr`раз в день в ${from ?? '00:00'}` : every % 60 ? tr`каждые ${every} мин` : tr`каждые ${every / 60} ч`
+  const window = every && every !== 1440 && [from && tr`с ${from}`, to && tr`до ${to}`].filter(Boolean).join(' ')
   const sorted = [...days].sort().join('')
-  return [often, window, days.length > 0 && days.length < 7 && (sorted === '12345' ? 'по будням' : sorted === '67' ? 'по выходным' : [...sorted].map(day => DAYS[Number(day) - 1]).join(', '))].filter(Boolean).join(' ')
+  return [often, window, days.length > 0 && days.length < 7 && (sorted === '12345' ? tr('по будням') : sorted === '67' ? tr('по выходным') : [...sorted].map(day => tr(DAYS[Number(day) - 1]!)).join(', '))].filter(Boolean).join(' ')
 }
 
 // ---------- what to take ----------

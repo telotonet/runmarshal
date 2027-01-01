@@ -5,6 +5,7 @@ import { redact } from './secrets.ts'
 import { jiraComment, jiraLink, jiraMove, openMerge, openRequest, sayInChat, serviceOf } from './services.ts'
 import type { MergeRequest } from './services.ts'
 import type { Store } from './store.ts'
+import { tr } from '../web/language.ts'
 
 // What goes out to other people in the name of the owner. Each thing is written down first, and by default he says yes to it.
 
@@ -36,7 +37,7 @@ export class Outbox {
   constructor(store: Store) {
     this.store = store
     // It may have gone out just before the end, so it never goes again by itself.
-    for (const out of store.docs<Out>('out')) if (out.state === 'going') this.put({ ...out, state: 'failed', error: 'Служба перезапускалась в этот момент. Проверьте, не ушло ли уже, и повторите, если нет' })
+    for (const out of store.docs<Out>('out')) if (out.state === 'going') this.put({ ...out, state: 'failed', error: tr('Служба перезапускалась в этот момент. Проверьте, не ушло ли уже, и повторите, если нет') })
   }
   private put(out: Out): Out { return this.store.putDoc('out', out.id, out) }
   get(id: string): Out | undefined { return this.store.doc<Out>('out', id) }
@@ -51,8 +52,8 @@ export class Outbox {
 
   async send(id: string, { text, subject }: { text?: string, subject?: string } = {}): Promise<Out> {
     const out = this.get(id)
-    if (!out) throw new Error('Этого письма больше нет')
-    if (out.state !== 'asks' && out.state !== 'failed') throw new Error(out.state === 'going' ? 'Уже отправляется' : 'Уже решено')
+    if (!out) throw new Error(tr('Этого письма больше нет'))
+    if (out.state !== 'asks' && out.state !== 'failed') throw new Error(out.state === 'going' ? tr('Уже отправляется') : tr('Уже решено'))
     const going = this.put({ ...out, ...(text !== undefined && { text }), ...(subject?.trim() && { subject: subject.trim() }), state: 'going', error: undefined })
     const work = this.perform(going).then(
       result => this.put({ ...going, state: 'sent', doneAt: Date.now(), result }),
@@ -63,14 +64,14 @@ export class Outbox {
 
   refuse(id: string): Out {
     const out = this.get(id)
-    if (!out || out.state === 'going' || out.state === 'sent') throw new Error('Уже не остановить')
+    if (!out || out.state === 'going' || out.state === 'sent') throw new Error(tr('Уже не остановить'))
     return this.put({ ...out, state: 'refused', doneAt: Date.now() })
   }
 
   async close(): Promise<void> { await Promise.allSettled(this.works) }
 
   private async perform({ post, text, subject = '' }: Out): Promise<Out['result']> {
-    const tracker = (id: string) => own(getConfig().trackers ?? {}, id) ?? (() => { throw new Error('Эта Jira отключена') })()
+    const tracker = (id: string) => own(getConfig().trackers ?? {}, id) ?? (() => { throw new Error(tr('Эта Jira отключена')) })()
     switch (post.kind) {
       case 'chat': await sayInChat(serviceOf(this.store, 'rocketchat', post.service), post.to, text); return {}
       case 'comment': await jiraComment(tracker(post.tracker), post.key, text); return {}

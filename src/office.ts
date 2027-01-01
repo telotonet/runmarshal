@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { Caller } from './caller.ts'
 import { jobs } from './clock.ts'
 import type { Job } from './clock.ts'
 import { aiOf, getConfig, own, updateConfig } from './config.ts'
@@ -27,6 +28,7 @@ import { removeTracker, trackerViews } from './trackers.ts'
 import type { TrackerConfig } from './types.ts'
 import { removeSecret, saveSecret } from './vault.ts'
 import type { Secret } from './vault.ts'
+import { tr } from '../web/language.ts'
 
 export interface OfficeView {
   words: Word[]
@@ -47,6 +49,7 @@ export class Office {
   readonly outbox: Outbox
   readonly chat: Chat
   readonly marshal: Marshal
+  readonly caller: Caller
   private store: Store
   private seen?: { at: number, rows: ReturnType<typeof observed> }
 
@@ -54,9 +57,10 @@ export class Office {
     this.store = store
     const ask: typeof think = (ai, prompt, options) => think(ai, prompt, { ...options, ...(drivers && { drivers }) })
     this.outbox = new Outbox(store)
+    this.caller = new Caller(store, this.outbox)
     this.flows = new Flows(store, runner, this.outbox, { judge: async (crew, prompt, policies) => {
       const { project } = getConfig().crews[crew], ai = runner.ais({ project, crew }).who.find(({ role }) => role === 'lead')?.ai
-      if (!ai) throw new Error('некому прочитать')
+      if (!ai) throw new Error(tr('некому прочитать'))
       return (await ask(ai, prompt, { policies })).text
     } })
     this.reach = new Reach(store, { look: this.sessions, ...(drivers && { drivers }) })
@@ -64,8 +68,8 @@ export class Office {
     this.marshal = new Marshal(store, runner, { flows: this.flows, reach: this.reach, chat: this.chat, outbox: this.outbox }, { deps, look: this.sessions, ask })
   }
 
-  start(): void { this.flows.start(); this.reach.start(); this.chat.start() }
-  async close(): Promise<void> { await Promise.all([this.marshal.close(), this.reach.close(), this.chat.close(), this.flows.close()]); await this.outbox.close() }
+  start(): void { this.flows.start(); this.reach.start(); this.chat.start(); this.caller.start() }
+  async close(): Promise<void> { await Promise.all([this.marshal.close(), this.reach.close(), this.chat.close(), this.flows.close(), this.caller.close()]); await this.outbox.close() }
 
   // Several readers ask within a second, and each look goes over many files.
   sessions = (): ReturnType<typeof observed> => {
@@ -130,20 +134,20 @@ export class Office {
   }
   private dropSecret(id: string): void {
     const by = this.uses(id)
-    if (by) throw new Error(`Этим ключом пользуется ${by}. Сначала отключите его`)
+    if (by) throw new Error(tr`Этим ключом пользуется ${by}. Сначала отключите его`)
     removeSecret(this.store, id)
   }
 
   /** The key goes to the safe first, and out of it again when the service does not take it. */
   private async connect(body: Record<string, any>): Promise<object> {
     const type = body.type as ServiceType | 'jira', text = (field: string) => String(body[field] ?? '').trim().slice(0, 300)
-    if (type !== 'jira' && !Object.hasOwn(SERVICES, type)) throw new Error('Такой сервис Маршал пока не знает')
+    if (type !== 'jira' && !Object.hasOwn(SERVICES, type)) throw new Error(tr('Такой сервис Маршал пока не знает'))
     const title = type === 'jira' ? 'Jira' : SERVICES[type].title, url = type === 'telegram' ? SERVICES.telegram.url! : checkUrl(text('url'))
-    if (type === 'rocketchat' && !text('user')) throw new Error('Нужен User ID: он показан рядом с токеном, когда вы его создаёте')
-    if (type === 'telegram' && !/^-?\d+$/.test(text('chat'))) throw new Error('Нужен номер чата, куда писать: его скажет бот @userinfobot')
+    if (type === 'rocketchat' && !text('user')) throw new Error(tr('Нужен User ID: он показан рядом с токеном, когда вы его создаёте'))
+    if (type === 'telegram' && !/^-?\d+$/.test(text('chat'))) throw new Error(tr('Нужен номер чата, куда писать: его скажет бот @userinfobot'))
     const host = new URL(url).host, used = new Set(this.store.docs<Secret>('secret').map(({ env }) => env)), base = `${type}_TOKEN`.toUpperCase()
     const env = [base, ...Array.from({ length: 50 }, (_, index) => `${base}_${index + 2}`)].find(name => !used.has(name))!
-    const secret = text('token') || type !== 'loki' ? saveSecret(this.store, [], { name: `${title} · ${host}`, env, value: body.token, note: 'Для подключения сервиса' }) : undefined
+    const secret = text('token') || type !== 'loki' ? saveSecret(this.store, [], { name: `${title} · ${host}`, env, value: body.token, note: tr('Для подключения сервиса') }) : undefined
     const token = secret ? `vault:${secret.id}` : 'env:RUNMARSHAL_NO_TOKEN'
     try {
       if (type === 'jira') {
@@ -151,12 +155,12 @@ export class Office {
         const all = getConfig().trackers ?? {}, id = ['jira', ...Array.from({ length: 50 }, (_, index) => `jira-${index + 2}`)].find(name => !own(all, name))!
         updateConfig(raw => { (raw.trackers ??= {})[id] = tracker })
         getConfig()
-        return { id, message: `Jira ${host} подключена, проектов видно: ${found.length}` }
+        return { id, message: tr`Jira ${host} подключена, проектов видно: ${found.length}` }
       }
       const service: Service = { id: randomBytes(5).toString('hex'), type, name: title, url, token, at: Date.now(), ...Object.fromEntries(['user', 'desk', 'request', 'chat'].flatMap(field => text(field) ? [[field, text(field)]] : [])) }
       service.me = await meet(service) || undefined
       this.store.putDoc('service', service.id, service)
-      return { id: service.id, message: `${title} подключён${service.me ? `, вы там ${service.me}` : ''}` }
+      return { id: service.id, message: tr`${title} подключён${service.me ? tr`, вы там ${service.me}` : ''}` }
     } catch (error) {
       if (secret) removeSecret(this.store, secret.id)
       throw error
@@ -166,10 +170,10 @@ export class Office {
   private disconnect(id: string): void {
     const config = getConfig(), tracker = own(config.trackers ?? {}, id), service = this.store.doc<Service>('service', id)
     const flow = this.flows.flows().find(flow => flow.tracker === id || flow.gitlab === id || flow.chat === id)
-    if (flow) throw new Error(`Его использует процесс «${flow.name}». Сначала поменяйте процесс`)
+    if (flow) throw new Error(tr`Его использует процесс «${flow.name}». Сначала поменяйте процесс`)
     if (tracker) removeTracker(id)
     else if (service) this.store.dropDoc('service', id)
-    else throw new Error('Этот сервис и так не подключён')
+    else throw new Error(tr('Этот сервис и так не подключён'))
     const secret = /^vault:(.+)$/.exec((tracker ?? service)!.token)?.[1]
     if (secret && !this.uses(secret) && this.store.doc('secret', secret)) removeSecret(this.store, secret)
   }

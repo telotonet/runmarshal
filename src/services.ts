@@ -2,6 +2,7 @@ import { clean, redact, resolveSecret } from './secrets.ts'
 import { isLocal, isTrackerUrl } from './config.ts'
 import type { Store } from './store.ts'
 import type { TrackerConfig } from './types.ts'
+import { tr } from '../web/language.ts'
 
 // The services around the work of the owner: where the code is reviewed, where people talk, where the logs are.
 // Every writing call goes through outbox.ts, so nothing is said in his name before he agrees.
@@ -23,7 +24,7 @@ export interface Service {
 }
 
 export const SERVICES: Record<ServiceType, { title: string, url?: string }> = {
-  gitlab: { title: 'GitLab' }, rocketchat: { title: 'Rocket.Chat' }, desk: { title: 'Service Desk' }, loki: { title: 'Логи (Loki)' },
+  gitlab: { title: 'GitLab' }, rocketchat: { title: 'Rocket.Chat' }, desk: { title: 'Service Desk' }, loki: { title: tr('Логи (Loki)') },
   telegram: { title: 'Telegram', url: 'https://api.telegram.org' },
 }
 
@@ -43,8 +44,8 @@ const MOST = 4 * 1024 * 1024
 
 export function keyOf(ref: string, name: string): string {
   const key = resolveSecret(ref)
-  if (!key) throw new ServiceError(`${name}: ключ не найден в сейфе. Вставьте его заново`)
-  if (!/^[\x21-\x7e]+$/.test(key)) throw new ServiceError(`${name}: ключ записан с лишними знаками. Вставьте его заново`)
+  if (!key) throw new ServiceError(tr`${name}: ключ не найден в сейфе. Вставьте его заново`)
+  if (!/^[\x21-\x7e]+$/.test(key)) throw new ServiceError(tr`${name}: ключ записан с лишними знаками. Вставьте его заново`)
   return key
 }
 
@@ -63,28 +64,28 @@ export async function call(name: string, url: string, { method = 'GET', headers 
     const pieces: Uint8Array[] = []
     let size = 0
     for await (const piece of response.body ?? []) {
-      if ((size += piece.length) > MOST) throw new ServiceError(`${name} прислал слишком длинный ответ`)
+      if ((size += piece.length) > MOST) throw new ServiceError(tr`${name} прислал слишком длинный ответ`)
       pieces.push(piece)
     }
     answer = Buffer.concat(pieces).toString()
   } catch (error) {
     if (error instanceof ServiceError) throw error
     const code = String((error as any)?.cause?.code ?? '')
-    throw new ServiceError(/CERT|SELF_SIGNED|UNABLE_TO|ERR_TLS|ERR_SSL/.test(code) ? `Мак не доверяет сертификату ${name}` : `${name} не отвечает. Проверьте сеть или VPN`, { late: true })
+    throw new ServiceError(/CERT|SELF_SIGNED|UNABLE_TO|ERR_TLS|ERR_SSL/.test(code) ? tr`Мак не доверяет сертификату ${name}` : tr`${name} не отвечает. Проверьте сеть или VPN`, { late: true })
   }
   if (text && status < 300) return answer
   let json: any
   try { json = JSON.parse(answer) } catch {}
   if (status >= 200 && status < 300) {
-    if (json === undefined && answer.trim()) throw new ServiceError(`По этому адресу отвечает не ${name}. Проверьте адрес`)
+    if (json === undefined && answer.trim()) throw new ServiceError(tr`По этому адресу отвечает не ${name}. Проверьте адрес`)
     return json
   }
-  if (status >= 300 && status < 400) throw new ServiceError(`${name} отправляет на другой адрес, ключ туда не ушёл. Проверьте адрес`, { status })
-  if (status === 401) throw new ServiceError(`${name} не принял ключ. Он мог кончиться`, { status })
-  if (status === 429 || status >= 500) throw new ServiceError(`${name} сейчас не справляется (${status})`, { late: true, status })
+  if (status >= 300 && status < 400) throw new ServiceError(tr`${name} отправляет на другой адрес, ключ туда не ушёл. Проверьте адрес`, { status })
+  if (status === 401) throw new ServiceError(tr`${name} не принял ключ. Он мог кончиться`, { status })
+  if (status === 429 || status >= 500) throw new ServiceError(tr`${name} сейчас не справляется (${status})`, { late: true, status })
   const said = json?.message ?? json?.error ?? json?.errorMessages ?? json?.errorMessage ?? json?.description
   const why = clean(typeof said === 'string' ? said : said ? JSON.stringify(said) : '').replace(/\s+/g, ' ').slice(0, 300)
-  throw new ServiceError(`${name} отказал (${status})${why ? `: ${why}` : status === 403 ? ': у ключа нет на это прав' : ''}`, { status })
+  throw new ServiceError(tr`${name} отказал (${status})${why ? `: ${why}` : status === 403 ? tr(': у ключа нет на это прав') : ''}`, { status })
 }
 
 const rootOf = ({ url }: { url: string }) => url.replace(/\/+$/, '')
@@ -104,11 +105,11 @@ const gitlab = (service: Service, path: string, options: Call = {}) =>
 /** "group/project" of a repository that lives on this GitLab. */
 export function projectOn(service: Service, remote: string): string {
   const [, host, path] = /^[a-z][\w+.-]*:\/\/(?:[^/]*@)?([^/:]+)(?::\d+)?\/(.+)$/i.exec(remote) ?? /^(?:[^/:]*@)?([^/:]+):(?!\/\/)(.+)$/.exec(remote) ?? []
-  if (!host) throw new ServiceError('У проекта нет удалённого репозитория')
+  if (!host) throw new ServiceError(tr('У проекта нет удалённого репозитория'))
   const root = new URL(service.url)
   // Git over ssh may live under a name of its own, so only the domain has to be the same.
   const domain = (name: string) => name.toLowerCase().split('.').slice(-2).join('.')
-  if (domain(host) !== domain(root.hostname)) throw new ServiceError(`Проект лежит на ${host}, а подключён ${root.hostname}`)
+  if (domain(host) !== domain(root.hostname)) throw new ServiceError(tr`Проект лежит на ${host}, а подключён ${root.hostname}`)
   const base = root.pathname.replace(/^\/|\/$/g, ''), name = path.replace(/^\/+/, '').replace(/\.git\/?$/, '').replace(/\/+$/, '')
   return base && name.startsWith(`${base}/`) ? name.slice(base.length + 1) : name
 }
@@ -177,7 +178,7 @@ export async function rooms(service: Service, since: number): Promise<Room[]> {
   const { update = [] } = await rocket(service, 'rooms.get', { query: { updatedSince: new Date(since).toISOString() } })
   return update.filter((room: any) => ['d', 'c', 'p'].includes(room.t)).map((room: any): Room => ({
     id: room._id, kind: room.t, at: Date.parse(room.lm ?? room._updatedAt) || 0,
-    name: clean(room.fname ?? room.name ?? (room.usernames ?? []).filter((name: string) => name !== service.me).join(', ')) || 'личное',
+    name: clean(room.fname ?? room.name ?? (room.usernames ?? []).filter((name: string) => name !== service.me).join(', ')) || tr('личное'),
   }))
 }
 
@@ -197,7 +198,7 @@ export const sayInChat = (service: Service, to: string, text: string): Promise<u
   rocket(service, 'chat.postMessage', { method: 'POST', body: { ...(/^[@#]/.test(to) ? { channel: to } : { roomId: to }), text } })
 
 export async function openRequest(service: Service, title: string, text: string): Promise<string> {
-  if (!service.desk || !service.request) throw new ServiceError('Укажите номер стола и вид обращения в настройках Service Desk')
+  if (!service.desk || !service.request) throw new ServiceError(tr('Укажите номер стола и вид обращения в настройках Service Desk'))
   const made = await call(service.name, `${rootOf(service)}/rest/servicedeskapi/request`, {
     method: 'POST', headers: { authorization: `Bearer ${keyOf(service.token, service.name)}`, 'x-experimentalapi': 'opt-in' },
     body: { serviceDeskId: service.desk, requestTypeId: service.request, requestFieldValues: { summary: title, description: text } },
@@ -212,7 +213,7 @@ const jira = (tracker: TrackerConfig, path: string, options: Call = {}) =>
   call('Jira', `${rootOf(tracker)}/rest/api/2/${path}`, { ...options, headers: { authorization: `Bearer ${keyOf(tracker.token, 'Jira')}` } })
 
 const KEY = /^[A-Z][A-Z0-9_]*-\d+$/
-const issue = (key: string) => KEY.test(key) ? `issue/${key}` : (() => { throw new ServiceError(`${key} не похоже на номер тикета`) })()
+const issue = (key: string) => KEY.test(key) ? `issue/${key}` : (() => { throw new ServiceError(tr`${key} не похоже на номер тикета`) })()
 export const jiraComment = (tracker: TrackerConfig, key: string, text: string): Promise<unknown> => jira(tracker, `${issue(key)}/comment`, { method: 'POST', body: { body: text } })
 /** The link stands among the links of the ticket; the same address is never there twice. */
 export const jiraLink = (tracker: TrackerConfig, key: string, url: string, title: string): Promise<unknown> =>
@@ -223,14 +224,14 @@ export async function jiraMove(tracker: TrackerConfig, key: string, status: stri
   if (same(fields?.status?.name)) return
   const { transitions = [] } = await jira(tracker, `${issue(key)}/transitions`)
   const way = transitions.find(({ name, to }: any) => same(to?.name) || same(name))
-  if (!way) throw new ServiceError(`Из «${fields?.status?.name}» нельзя перевести в «${status}». Можно: ${transitions.map(({ to, name }: any) => to?.name ?? name).join(', ') || 'никуда'}`)
+  if (!way) throw new ServiceError(tr`Из «${fields?.status?.name}» нельзя перевести в «${status}». Можно: ${transitions.map(({ to, name }: any) => to?.name ?? name).join(', ') || tr('никуда')}`)
   await jira(tracker, `${issue(key)}/transitions`, { method: 'POST', body: { transition: { id: way.id } } })
 }
 /** The tickets this one is tied to, with how. */
 export async function jiraTies(tracker: TrackerConfig, key: string): Promise<{ key: string, title: string, how: string, status: string }[]> {
   const { fields = {} } = await jira(tracker, issue(key), { query: { fields: 'issuelinks,parent,subtasks' } })
   const tie = (row: any, how: unknown) => row?.key && KEY.test(row.key) ? [{ key: row.key, title: clean(row.fields?.summary), how: clean(how), status: clean(row.fields?.status?.name) }] : []
-  return [...tie(fields.parent, 'часть'), ...(fields.subtasks ?? []).flatMap((row: any) => tie(row, 'подзадача')),
+  return [...tie(fields.parent, tr('часть')), ...(fields.subtasks ?? []).flatMap((row: any) => tie(row, tr('подзадача'))),
     ...(fields.issuelinks ?? []).flatMap((link: any) => [...tie(link.outwardIssue, link.type?.outward), ...tie(link.inwardIssue, link.type?.inward)])].slice(0, 20)
 }
 
@@ -242,22 +243,22 @@ export type Probe = { kind: 'http', url: string, status?: number, match?: string
 export async function ask(probe: Probe, services: Service[], minutes: number): Promise<string | undefined> {
   if (probe.kind === 'loki') {
     const service = services.find(({ id }) => id === probe.service)
-    if (!service) throw new ServiceError('Сервис с логами отключён')
+    if (!service) throw new ServiceError(tr('Сервис с логами отключён'))
     const now = Date.now(), key = resolveSecret(service.token)
     const { data } = await call(service.name, `${rootOf(service)}/loki/api/v1/query_range`, {
       ...(key && { headers: { authorization: `Bearer ${key}` } }), query: { query: probe.query, start: `${now - minutes * 60_000}000000`, end: `${now}000000`, limit: 200, direction: 'backward' },
     })
     const lines: string[] = (data?.result ?? []).flatMap((stream: any) => (stream.values ?? []).map(([, line]: [string, string]) => line))
-    return lines.length > probe.most ? `в логах ${lines.length}${lines.length === 200 ? '+' : ''} строк по запросу: ${clean(lines[0]).slice(0, 300)}` : undefined
+    return lines.length > probe.most ? tr`в логах ${lines.length}${lines.length === 200 ? '+' : ''} строк по запросу: ${clean(lines[0]).slice(0, 300)}` : undefined
   }
   const host = new URL(probe.url).host
   try {
     const response = await fetch(probe.url, { redirect: 'manual', signal: AbortSignal.timeout(WAIT_MS) })
     const body = (await response.text()).slice(0, 200_000)
-    if (response.status !== (probe.status ?? 200)) return `${host} отвечает ${response.status}, а нужно ${probe.status ?? 200}`
-    if (probe.match && !body.includes(probe.match)) return `в ответе ${host} нет «${probe.match}»`
+    if (response.status !== (probe.status ?? 200)) return tr`${host} отвечает ${response.status}, а нужно ${probe.status ?? 200}`
+    if (probe.match && !body.includes(probe.match)) return tr`в ответе ${host} нет «${probe.match}»`
   } catch {
-    return `${host} не отвечает`
+    return tr`${host} не отвечает`
   }
 }
 
@@ -267,7 +268,7 @@ export const services = (store: Store): Service[] => store.docs<Service>('servic
 export const serviceOf = (store: Store, type: ServiceType, id?: string): Service => {
   const all = services(store).filter(service => service.type === type)
   const found = id ? all.find(service => service.id === id) : all[0]
-  if (!found) throw new ServiceError(`${SERVICES[type].title} не подключён. Подключите его в «Ключах и сервисах»`)
+  if (!found) throw new ServiceError(tr`${SERVICES[type].title} не подключён. Подключите его в «Ключах и сервисах»`)
   return found
 }
 
@@ -287,7 +288,7 @@ export async function meet(service: Service): Promise<string> {
 }
 
 export function checkUrl(url: unknown): string {
-  if (!isTrackerUrl(url)) throw new ServiceError('Адрес: нужен https://, без имени, пароля и вопросительного знака')
+  if (!isTrackerUrl(url)) throw new ServiceError(tr('Адрес: нужен https://, без имени, пароля и вопросительного знака'))
   return url.replace(/\/+$/, '')
 }
 export const isCompany = ({ url, type }: Service): boolean => type !== 'telegram' && !isLocal(url)
