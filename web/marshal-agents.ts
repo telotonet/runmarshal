@@ -30,7 +30,7 @@ function pairView(host: Host, pair: Pair): HTMLElement {
 const standing = (row: Outside) => row.asks ? ['you', tr('Ждёт вашего ответа')] as const : STATES[row.state]
 function sessionRow(host: Host, row: Outside, helpers: number): HTMLElement {
   const [mark, words] = standing(row), tied = host.office.pairs.some(({ a, b }) => a === row.id || b === row.id), first = linking === row.id
-  const node = strip({ state: mark, sign: row.source ?? '', title: sessionName(row), note: [(row.title || row.topic) && row.project, words, row.state === 'busy' && row.tool, helpers > 0 && plural(helpers, tr('помощник'), tr('помощника'), tr('помощников')), tied && tr('связана')].filter(Boolean).join(' · '), at: ago(row.updated),
+  const node = strip({ state: mark, sign: row.source ?? '', title: sessionName(row), note: [(row.title || row.topic) && row.project, row.state === 'busy' && actionOf(row) || words, helpers > 0 && plural(helpers, tr('субагент'), tr('субагента'), tr('субагентов')), tied && tr('связана')].filter(Boolean).join(' · '), at: ago(row.updated),
     open: () => { if (!linking) return host.open({ kind: 'session', id: row.id }); if (linking !== row.id) { write('tie-b', row.id); host.draw() } } })
   if (first || typed('tie-b') === row.id) node.classList.add('picked')
   return node

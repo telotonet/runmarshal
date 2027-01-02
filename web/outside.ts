@@ -30,7 +30,7 @@ export function branches(rows: Outside[], query: string) {
   return result.sort((a,b) => Number(b.some(x => x.row.state === 'busy')) - Number(a.some(x => x.row.state === 'busy')))
 }
 
-export const actionOf = ({ tool }: Pick<Outside, 'tool'>) => tool && (Object.hasOwn(tools, tool) ? tools[tool]! : /^mcp__/.test(tool) ? tr('Вызов MCP') : tool)
+export const actionOf = ({ tool }: Pick<Outside, 'tool'>) => tool && (Object.hasOwn(tools, tool) ? tools[tool]! : /^mcp__.*(browser|chrome|playwright)/i.test(tool) ? tr('Работает в браузере') : /^mcp__/.test(tool) ? tr('Работает с другой программой') : tool)
 
 /** Sessions that work now, each with its helpers as one: who the owner has started himself stands on the map too. */
 export const atWork = (rows: Outside[]): Outside[] => branches(rows, '').filter(group => group.some(({ row }) => row.state === 'busy'))

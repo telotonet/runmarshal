@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { outside, counts } from '../src/external.ts'
-import { branches } from '../web/outside.ts'
+import { actionOf, branches } from '../web/outside.ts'
 
 test('OpenCode v2: read-only live trees, cycles, stale work, private data and limits', t => {
   const dir = mkdtempSync(join(tmpdir(), 'outside-')), file = join(dir, 'db')
@@ -137,7 +137,8 @@ test('sessions at work stand on the map: helpers in their parent, beside the cre
   const row=(id:string,more:object={})=>({id,source:'Claude Code',parent:null,title:id,model:'',agent:'',project:'shop',updated:1,state:'busy' as const,tool:'mcp__x__y',...more})
   const rows=[row('a',{state:'idle'}),row('b',{parent:'a',tool:'Bash'}),row('c',{crew}),row('d',{state:'idle'}),row('e',{project:'other'})]
   const drawn=withSessions(graph,rows), net=network(drawn,{spare:false}), ours=net.nodes.filter(({ai})=>ai?.outside)
-  assert.deepEqual(ours.map(({id,ai})=>[id,ai!.short]),[['resource:session:a','Claude Code · Команда'],['resource:session:c','Claude Code · Вызов MCP'],['resource:session:e','Claude Code · Вызов MCP']])
+  assert.deepEqual(['Read', 'mcp__claude-in-chrome__browser_batch', 'mcp__docs__read', 'своё'].map(tool => actionOf({ tool })), ['Читает файл', 'Работает в браузере', 'Работает с другой программой', 'своё'])
+  assert.deepEqual(ours.map(({id,ai})=>[id,ai!.short]),[['resource:session:a','Claude Code · Команда'],['resource:session:c','Claude Code · Работает с другой программой'],['resource:session:e','Claude Code · Работает с другой программой']])
   assert.deepEqual(net.services.filter(({outside})=>outside).map(({name})=>name),['shop','other'])
   const lead=net.groups.find(({id})=>id===crew)!.lead
   assert.ok(net.edges.some(({a,b})=>a===lead&&b==='resource:session:c'))

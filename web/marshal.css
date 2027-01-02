@@ -100,7 +100,7 @@ input[type=checkbox] { width: 16px; height: 16px; margin: 2px 0 0; accent-color:
 .strip .what { min-width: 0; display: grid; }
 .strip b { font-weight: 560; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .strip small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#main.agents .strip .sign { min-width: 88px; }
+#main.agents .strip .sign { min-width: 100px; }
 #main.time .strip .sign { min-width: 104px; }
 .strip.now { border-left-color: var(--go); }
 .strip.wait { border-left-color: color-mix(in srgb, var(--go) 45%, var(--line)); }
