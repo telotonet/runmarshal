@@ -1,0 +1,11 @@
+#!/bin/sh
+# Runs when the owner sends a message to a session of Claude Code: what a tied session has told it goes along with his words.
+# RunMarshal puts a copy next to its config. Without news it costs nothing, and it must never stand in the way of a message.
+export LC_ALL=C
+input=$(cat)
+id=$(printf '%s' "$input" | sed -n 's/.*"session_id" *: *"\([A-Za-z0-9_-]*\)".*/\1/p' | head -n 1)
+[ -n "$id" ] || exit 0
+for file in "${0%/*}/news/$id"/*; do
+  [ -f "$file" ] && cat "$file" && rm -f "$file"
+done 2>/dev/null
+exit 0

@@ -2850,6 +2850,15 @@ const labels: Record<string, string> = {
   "Понял: витрина читает цену из ответа API, предупрежу, когда он поменяется.": "Got it: the storefront reads the price from the API response, I'll warn you when it changes.",
   "Цена в ответе API теперь в копейках, поле называется **price_minor**.": "The price in the API response is now in cents, the field is called **price_minor**.",
   "Витрине нужна ещё валюта: вы оставите поле currency?": "The storefront also needs the currency: will you keep the currency field?",
+  "Важное отмечает сам агент.": "The agent itself marks what matters.",
+  "Claude Code: вместе с моим сообщением": "Claude Code: along with my message",
+  "Сессия узнаёт новость, когда вы ей напишете, и почти не тратит на неё токены. Включается для всех связанных сессий Claude Code.": "The session hears the news when you write to it, and spends almost no tokens on it. This applies to all linked Claude Code sessions.",
+  "Новость ждёт вашего следующего сообщения": "News is waiting for your next message",
+  "Связал": "Linked",
+  "Каждая узнает, что делает другая, из короткой справки вместе с вашим следующим сообщением.": "Each will learn what the other is doing from a short summary that comes along with your next message.",
+  "Новость пришла с вашим сообщением,": "The news came along with your message,",
+  "Ждёт вашего следующего сообщения в «": "Waiting for your next message in “",
+  "Пришло с вашим сообщением,": "Came along with your message,",
 }
 
 function translate(text: string): string {

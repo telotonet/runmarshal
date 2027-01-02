@@ -224,9 +224,9 @@ export function tiePanel(host: Host, { id, to }: Panel): Child[] | undefined {
   if (!a || !b) return
   const known = host.office.pairs.find(pair => [pair.a, pair.b].includes(a.id) && [pair.a, pair.b].includes(b.id))
   if (known) return toldPanel(host, known, id => sessionName(id === a.id ? a : b))
-  return [el('header', '', el('small', '', tr('Связать сессии')), el('h2', '', `${sessionName(a)} ⇄ ${sessionName(b)}`), el('p', '', tr('Каждая узнает, что делает другая. Обе сейчас прочитают короткую справку, это займёт у каждой один ход.'))),
+  return [el('header', '', el('small', '', tr('Связать сессии')), el('h2', '', `${sessionName(a)} ⇄ ${sessionName(b)}`), el('p', '', host.office.ride && [a, b].every(({ id }) => id.startsWith('Claude Code:')) ? tr('Каждая узнает, что делает другая, из короткой справки вместе с вашим следующим сообщением.') : tr('Каждая узнает, что делает другая. Обе сейчас прочитают короткую справку, это займёт у каждой один ход.'))),
     field(tr('Зачем им знать друг о друге'), input('tie-why', '', { hint: tr('Например: первая меняет API, вторая на нём строит витрину') })),
-    passField(host),
+    passField(host, [a.id, b.id]),
     el('div', 'acts', main(tr('Связать'), () => host.attempt(async () => {
       await host.api('/api/pairs', 'POST', { a: a.id, b: b.id, note: typed('tie-why'), ...passing(typed('tie-pass')) })
       forget('tie-')
@@ -245,17 +245,18 @@ function toldPanel(host: Host, pair: Pair, name: (id: string) => string): Child[
       read > 0 && el('small', '', tr`На передачи прочитано токенов: ${tokensLine({ tokens: read })}`)),
     pair.error && el('p', 'wrong', pair.error),
     letters.length ? list : el('p', 'none', tr('Пока ничего не передавали.')),
-    passField(host, pair),
+    passField(host, [pair.a, pair.b], pair),
     el('div', 'acts', sure(tr('Разорвать'), tr('Точно разорвать?'), () => host.attempt(async () => { await host.api(`/api/pairs/${pair.id}`, 'DELETE'); host.open() }, tr('Связи больше нет')))),
   ]
 }
 
-function toldView(host: Host, { id, said, state, at, doneAt, answer, error, read }: Letter, from: string, to: string): HTMLElement {
+function toldView(host: Host, { id, said, state, at, doneAt, answer, error, read, rides }: Letter, from: string, to: string): HTMLElement {
   // What the answer says to the other side stands below as a word of its own.
   const back = answer?.replace(/^[*_\s]*СОСЕДУ[*_]*\s*:[\s\S]*$/im, '').trim()
   return el('article', 'letter', el('small', '', `${from} → ${to} · ${ago(at)}`), said ? rich(said) : el('p', 'none', tr('Короткая справка о своей работе')),
-    state === 'waits' ? el('div', 'acts', el('small', '', tr`Ждёт, пока «${to}» закончит ход`), button(tr('Не передавать'), 'text', () => void host.attempt(() => host.api(`/api/letters/${id}`, 'DELETE'))))
+    state === 'waits' ? el('div', 'acts', el('small', '', rides ? tr`Ждёт вашего следующего сообщения в «${to}»` : tr`Ждёт, пока «${to}» закончит ход`), button(tr('Не передавать'), 'text', () => void host.attempt(() => host.api(`/api/letters/${id}`, 'DELETE'))))
       : state === 'going' ? el('small', '', tr('Читает и отвечает…'))
       : state === 'failed' ? el('small', 'wrong', tr`Не дошло: ${error ?? ''}`)
+      : rides ? el('small', '', tr`Пришло с вашим сообщением, ${ago(doneAt ?? at)}`)
       : back && el('div', 'heard', el('small', '', [tr`Ответ «${to}»`, ago(doneAt ?? at), read && tr`${tokensLine({ tokens: read })} токенов`].filter(Boolean).join(' · ')), rich(back)))
 }

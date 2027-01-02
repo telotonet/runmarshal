@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { parseJsonc } from '../config.ts'
 import { paths } from '../paths.ts'
+import { setRide } from '../ride.ts'
 import { readText, writeWithBackup } from './files.ts'
 import { opencodeConfigPath } from './import.ts'
 import { stableNode } from './launchd.ts'
@@ -19,7 +20,7 @@ type Client = 'claude' | 'codex' | 'opencode'
 
 export interface Done { file: string, backup?: string }
 
-const shellQuote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`
+export const shellQuote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`
 const guardFile = () => join(dirname(paths().config), 'guard.sh')
 
 // Codex asks the owner to approve every new text of a hook, so it names only the copy and never changes.
@@ -28,7 +29,7 @@ const hookCommand = (client: Client) => `[ ! -f ${shellQuote(guardFile())} ] || 
 
 // ---------- files ----------
 
-function editJson(file: string, remove: boolean, change: (raw: any) => void): Done | undefined {
+export function editJson(file: string, remove: boolean, change: (raw: any) => void): Done | undefined {
   const text = readText(file)
   if (text === undefined && remove) return undefined
   const raw = text?.trim() ? parseJsonc(text) as any : {}
@@ -63,7 +64,7 @@ function setHooks(raw: any, client: Client, remove: boolean): void {
 
 // ---------- clients ----------
 
-const claudeHome = () => process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude')
+export const claudeHome = () => process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude')
 
 function claudeMcp(remove: boolean): Done | undefined {
   const file = process.env.CLAUDE_CONFIG_DIR ? join(claudeHome(), '.claude.json') : join(homedir(), '.claude.json')
@@ -127,7 +128,7 @@ function codexMcp(file: string, remove: boolean): Done | undefined {
 const PLUGIN_MARK = '// Создано командой "baton setup agents"'
 
 // These files are ours as a whole, so there is nothing of the owner's to keep a copy of.
-function putFile(file: string, content: string | undefined): Done | undefined {
+export function putFile(file: string, content: string | undefined): Done | undefined {
   if (readText(file) === content) return undefined
   if (content === undefined) rmSync(file)
   else {
@@ -191,6 +192,12 @@ export function setupAgents({ remove = false }: { remove?: boolean } = {}): { do
   const script = readFileSync(join(ROOT, 'bin/guard'), 'utf8')
     .replace("'@NODE@'", shellQuote(stableNode(process.execPath))).replace("'@GUARD@'", shellQuote(join(ROOT, 'src/guard.ts')))
   if (!remove) done.push(putFile(guardFile(), script))
+  else try {
+    done.push(...setRide(false))
+    rmSync(join(dirname(guardFile()), 'news'), { recursive: true, force: true })
+  } catch (error) {
+    problems.push(`claude: ${(error as Error).message}`)
+  }
   const shared = join(homedir(), '.agents/skills/baton')
   done.push(skill(shared, remove))
   if (clients.includes('claude')) done.push(skillLink(join(claudeHome(), 'skills/baton'), shared, remove))

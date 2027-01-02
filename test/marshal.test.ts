@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, test } from 'node:test'
 import { Chat } from '../src/digest.ts'
@@ -11,6 +11,7 @@ import { deedsIn, Marshal } from '../src/marshal.ts'
 import { Outbox } from '../src/outbox.ts'
 import { examine } from '../src/ready.ts'
 import { MARK, Reach } from '../src/reach.ts'
+import { riding, setRide } from '../src/ride.ts'
 import type { Letter, Pair } from '../src/reach.ts'
 import { observed } from '../src/observers.ts'
 import { resolveSecret } from '../src/secrets.ts'
@@ -257,6 +258,55 @@ test('what an agent has addressed to the other session goes over, and all that h
   await wait(() => m.reach.letters(b).at(-1)!.state === 'done')
   assert.equal(m.heard.length, 3)
   assert.equal(m.reach.letters(b).at(-1)!.said, 'цена в копейках\n\nполе зовётся price')
+})
+
+test('with a hook in Claude Code the news goes along with the words of the owner and wakes nobody', async () => {
+  const settings = join(process.env.HOME!, '.claude/settings.json'), his = { model: 'opus', hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'echo his' }] }] } }
+  const one = folder(), two = folder(), a = session('ef123333', one, 'а', 'б'), b = session('ef124444', two, 'в', 'г')
+  writeFileSync(settings, JSON.stringify(his))
+  // The very command that stands in the settings, as Claude Code runs it.
+  const writes = (id: string, prompt = 'дальше') => {
+    const { command } = JSON.parse(readFileSync(settings, 'utf8')).hooks.UserPromptSubmit.at(-1).hooks[0]
+    return spawnSync('/bin/sh', ['-c', command], { input: JSON.stringify({ session_id: id, hook_event_name: 'UserPromptSubmit', prompt }), encoding: 'utf8' })
+  }
+  try {
+    assert.equal(riding(), false)
+    setRide(true)
+    assert.deepEqual(setRide(true).filter(Boolean), [], 'a second time there is nothing to change')
+    assert.equal(riding(), true)
+    const m = marshal(['Прочитал сразу']), pair = m.reach.link(a, b, { note: 'зачем' })
+    m.reach.tick()
+    assert.ok(m.reach.letters().every(({ state, rides }) => state === 'waits' && rides))
+    assert.deepEqual([writes('other', 'про "session_id":"ef124444"').stdout, writes('../ef124444').stdout], ['', ''])
+    const got = writes('ef124444')
+    assert.match(got.stdout, /^\[RunMarshal\] Владелец связал[\s\S]*Зачем: зачем[\s\S]*отдельно на них не отвечай/)
+    assert.deepEqual([got.status, got.stderr, writes('ef124444').stdout], [0, '', ''], 'it is told once')
+    m.reach.tick()
+    assert.equal(m.reach.letters(b)[0].state, 'done')
+    // More than Claude Code takes at once waits for the message after.
+    m.reach.setLive(pair.id, true, true)
+    for (let n = 1; n <= 6; n++) { session('ef123333', one, `просьба ${n}`, `итог ${n} ${'я'.repeat(1900)}`, Date.now() + 5000 * n); m.reach.tick() }
+    m.reach.tick()
+    const first = writes('ef124444').stdout
+    assert.ok(first.length < 10_000 && /итог 1 /.test(first) && !/итог 6 /.test(first))
+    m.reach.tick()
+    m.reach.tick()
+    assert.match(writes('ef124444').stdout, /итог 6 /)
+    m.reach.tick()
+    assert.equal(m.heard.length, 0, 'not one turn has been spent')
+    // What the owner takes back is not told.
+    m.reach.drop(m.reach.letters(a)[0].id)
+    assert.equal(writes('ef123333').stdout, '')
+    m.reach.say(a, 'новость', 'pair', pair.id)
+    m.reach.tick()
+    setRide(false)
+    assert.deepEqual(JSON.parse(readFileSync(settings, 'utf8')), his)
+    for (let i = 0; i < 200 && m.reach.letters(a)[0].state !== 'done'; i++) { m.reach.tick(); await sleep(5) }
+    assert.deepEqual([m.reach.letters(a)[0].answer, m.heard.length], ['Прочитал сразу', 1], 'without the hook the session is woken as before')
+  } finally {
+    setRide(false)
+    rmSync(settings, { force: true })
+  }
 })
 
 test('the words of the owner reach a session, and he sees when they do not', async () => {

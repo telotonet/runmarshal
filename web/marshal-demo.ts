@@ -66,12 +66,12 @@ export function officeDemo(graph: () => Graph, tell: (kind: string, id: string, 
     letters: [
       { id: 'l0', to: 'Claude Code:s1', text: '', by: 'pair', pair: 'p1', state: 'done', at: at(8), doneAt: at(8), read: 48_000, answer: tr('Понял: витрина читает цену из ответа API, предупрежу, когда он поменяется.') },
       { id: 'l1', to: 'Codex:s2', text: '', said: tr('Цена в ответе API теперь в копейках, поле называется **price_minor**.'), by: 'pair', pair: 'p1', state: 'done', at: at(7), doneAt: at(7), read: 62_000, answer: tr('Учту: цена теперь в копейках, поправлю карточку товара.') },
-      { id: 'l2', to: 'Claude Code:s1', text: '', said: tr('Витрине нужна ещё валюта: вы оставите поле currency?'), by: 'pair', pair: 'p1', state: 'waits', at: at(3) },
+      { id: 'l2', to: 'Claude Code:s1', text: '', said: tr('Витрине нужна ещё валюта: вы оставите поле currency?'), by: 'pair', pair: 'p1', state: 'waits', rides: true, at: at(3) },
     ],
     secrets: [{ id: 'k1', name: tr('Бот в Telegram'), env: 'TELEGRAM_TOKEN', login: '@shop_bot', crews: [one], at: at(8000) }, { id: 'k2', name: tr('Тестовый стенд'), env: 'STAGE_PASSWORD', login: 'qa', note: tr('до 1 марта'), crews: [], at: at(40000) }],
     services: [{ id: 'gl', type: 'gitlab', name: 'GitLab', url: 'https://gitlab.example.com', me: 'aleksei', at: at(9000) }, { id: 'rc', type: 'rocketchat', name: 'Rocket.Chat', url: 'https://chat.example.com', me: 'aleksei', at: at(9000) }],
     trackers: [{ id: 'jira', name: 'Jira', host: 'jira.example.com' }], kinds: SERVICES, passes: { gl: { until: now + 200 * 24 * HOUR } },
-    phone: true, report: { on: true, at: '09:00' }, digest: { on: true, at: '18:30', ai: 'agent:opus', skip: [] },
+    phone: true, ride: true, report: { on: true, at: '09:00' }, digest: { on: true, at: '18:30', ai: 'agent:opus', skip: [] },
     digests: [{ id: 'd1', at: at(700), messages: 84, text: tr('Договорились перенести релиз на вторник: ждём проверку безопасников. Анна подтвердила, что ноль в сумме значит отмену платежа. С понедельника стенд переезжает на новый адрес.'), facts: [], todo: [tr('Ответить Анне про возвраты'), tr('Согласовать окно релиза с Иваном')] }],
     ended: [{ id: 't1', title: tr('Поиск по заметкам на странице'), crew: one, state: 'done', note: tr('Ищет по словам и по дате, проверено на телефоне.'), at: at(70) }, { id: 't2', title: tr('Обновить зависимости'), crew: two, state: 'failed', note: tr('Тесты падают на новой версии, вернули как было.'), at: at(150) }],
     jobs: [{ id: 'cron:1', name: 'backup.sh', from: 'cron', how: tr('каждый день в 03:00'), what: '~/bin/backup.sh', nextAt: new Date(now + 24 * HOUR).setHours(3, 0, 0, 0) }],
@@ -126,6 +126,7 @@ export function officeDemo(graph: () => Graph, tell: (kind: string, id: string, 
     }
     if (kind === 'out') { const out = find(data.out)!, own = data.runs.find(({ id }) => id === out.run); drop(data.out); if (own) { own.by[own.steps[own.at].id] = { ended: Date.now(), note: body.yes ? tr('отправлено') : tr('вы решили не отправлять') }; own.at++; own.state = 'waits' } return { ...out, state: body.yes ? 'sent' : 'refused' } }
     if (kind === 'unclear') return drop(data.unclear), { ok: true }
+    if (kind === 'ride') return data.ride = body.on, { ok: true }
     if (kind === 'phone') return data.phone = body.on, { ok: true }
     if (kind === 'report') return Object.assign(data.report, body)
     if (kind === 'digest') { if (method === 'PATCH') Object.assign(data.digest, body); return data.digest }

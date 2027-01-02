@@ -19,11 +19,14 @@ export const sessionName = (row: Outside) => row.title || row.topic || row.proje
 let linking: string | undefined
 
 /** What goes over between two tied sessions. `pair`: they are tied already, and a choice counts at once. */
-export function passField(host: Host, pair?: Pair): HTMLElement {
+export function passField(host: Host, ends: string[], pair?: Pair): HTMLElement {
   const now = !pair ? 'main' : !pair.live ? 'none' : pair.every ? 'every' : 'main'
   const change = pair && ((value: string) => void host.attempt(() => host.api(`/api/pairs/${pair.id}`, 'PATCH', passing(value))))
-  return field(tr('Что передавать дальше'), choose(pair ? `pair-${pair.id}` : 'tie-pass', [['main', tr('Только важное')], ['every', tr('Итог каждого хода')], ['none', tr('Ничего')]], now, change),
-    tr('Важное отмечает сам агент. Ради каждой передачи другая сессия перечитывает всю свою историю, поэтому итог каждого хода быстро съедает лимиты.'))
+  const claude = ends.some(id => id.startsWith('Claude Code:')) && host.office.ride !== undefined, all = host.office.ride === true && ends.every(id => id.startsWith('Claude Code:'))
+  return el('div', 'form', field(tr('Что передавать дальше'), choose(pair ? `pair-${pair.id}` : 'tie-pass', [['main', tr('Только важное')], ['every', tr('Итог каждого хода')], ['none', tr('Ничего')]], now, change),
+    all ? tr('Важное отмечает сам агент.') : tr('Важное отмечает сам агент. Ради каждой передачи другая сессия перечитывает всю свою историю, поэтому итог каждого хода быстро съедает лимиты.')),
+    claude && tick('ride-on', tr('Claude Code: вместе с моим сообщением'), host.office.ride === true, on => void host.attempt(() => host.api('/api/ride', 'PATCH', { on })),
+      tr('Сессия узнаёт новость, когда вы ей напишете, и почти не тратит на неё токены. Включается для всех связанных сессий Claude Code.')))
 }
 export const passing = (value: string) => ({ live: value !== 'none', every: value === 'every' })
 
@@ -32,7 +35,7 @@ function pairView(host: Host, pair: Pair): HTMLElement {
   const last = host.office.letters.filter(letter => letter.pair === pair.id).at(-1), url = `/api/pairs/${pair.id}`
   return el('article', `tie${pair.live ? ' live' : ''}`, el('div', 'ends', end(pair.a), el('i', 'rope'), end(pair.b)),
     pair.note && el('p', '', pair.note), pair.error && el('p', 'wrong', pair.error),
-    last && el('p', 'last', last.state === 'waits' ? tr('Новость ждёт, пока сессия закончит ход') : last.state === 'going' ? tr('Передаю новость…') : last.state === 'failed' ? tr`Не дошло: ${last.error ?? ''}` : tr`${ago(last.doneAt ?? last.at)}: ${last.answer ?? ''}`),
+    last && el('p', 'last', last.state === 'waits' ? last.rides ? tr('Новость ждёт вашего следующего сообщения') : tr('Новость ждёт, пока сессия закончит ход') : last.state === 'going' ? tr('Передаю новость…') : last.state === 'failed' ? tr`Не дошло: ${last.error ?? ''}` : last.rides ? tr`Новость пришла с вашим сообщением, ${ago(last.doneAt ?? last.at)}` : tr`${ago(last.doneAt ?? last.at)}: ${last.answer ?? ''}`),
     el('div', 'acts', quiet(tr('Что передали'), async () => host.open({ kind: 'tie', id: pair.a, to: pair.b })), sure(tr('Разорвать'), tr('Точно разорвать?'), () => host.attempt(() => host.api(url, 'DELETE')))))
 }
 
@@ -52,8 +55,8 @@ function linkBar(host: Host): HTMLElement | false {
   const name = (id: string) => { const row = host.office.sessions.find(row => row.id === id); return row ? `${row.source} · ${sessionName(row)}` : '' }, other = typed('tie-b'), stop = () => { linking = undefined; forget('tie-'); host.draw() }
   return el('section', 'linking', el('p', '', el('b', '', name(linking)), ' ⇄ ', other ? el('b', '', name(other)) : tr('выберите вторую сессию ниже')),
     other && field(tr('Зачем им знать друг о друге'), input('tie-why', '', { hint: tr('Например: первая меняет API, вторая на нём строит витрину') })),
-    other && passField(host),
-    el('div', 'acts', other && main(tr('Связать'), () => host.attempt(async () => { await host.api('/api/pairs', 'POST', { a: linking, b: other, note: typed('tie-why'), ...passing(typed('tie-pass')) }); stop() }, tr('Связал. Обе сейчас прочитают друг о друге'))), button(tr('Отмена'), '', stop)))
+    other && passField(host, [linking, other]),
+    el('div', 'acts', other && main(tr('Связать'), () => host.attempt(async () => { await host.api('/api/pairs', 'POST', { a: linking, b: other, note: typed('tie-why'), ...passing(typed('tie-pass')) }); stop() }, tr('Связал'))), button(tr('Отмена'), '', stop)))
 }
 
 const crewState = (crew: GraphCrew): Mark => crew.state === 'you' ? 'you' : crew.state === 'failed' ? 'bad' : isBusy(crew) ? 'now' : 'next'
