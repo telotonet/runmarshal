@@ -1,8 +1,9 @@
 import { tr } from './language.ts'
+import { kept } from './kept.ts'
 import { button, el } from './parts.ts'
 import type { Child } from './parts.ts'
 import { asks, flowName, runName } from './marshal-you.ts'
-import { ago, area, choose, clock, day, forget, main, quiet, rich, strip, typed, wands, write } from './marshal-parts.ts'
+import { ago, area, choose, clock, connect, day, forget, main, quiet, rich, strip, typed, wands, write } from './marshal-parts.ts'
 import type { Host, Mark } from './marshal-parts.ts'
 import type { Run } from '../src/flow.ts'
 import type { Deed, Word } from '../src/marshal.ts'
@@ -10,7 +11,7 @@ import type { GraphCrew } from '../src/types.ts'
 
 // The first page: the talk with the marshal, and beside it what goes on right now.
 
-const SAY = 'marshal-say'
+const SAY = 'marshal-say', SET_UP = 'baton-marshal-set-up'
 const short = (text: unknown, most = 90) => { const line = String(text ?? '').replace(/\s+/g, ' '); return line.length > most ? `${line.slice(0, most - 1)}…` : line }
 
 function deedWords(host: Host, { do: name, args }: Deed): string {
@@ -132,12 +133,27 @@ function awaySide(host: Host): HTMLElement | false {
     ...rows.slice(0, 5).map(({ kind, id, at, ...row }) => strip({ ...row, at: clock(at), ...(id && { open: () => host.open({ kind, id }) }) })), rows.length > 5 && el('p', 'none', tr`И ещё ${rows.length - 5}`))
 }
 
+/** Until the first flow is there: what is left to do before tickets go by themselves. */
+function firstSteps(host: Host): HTMLElement | false {
+  const { crews, trackers, services, flows } = host.office
+  if (flows.length || kept.get(SET_UP)) return false
+  const rows: [done: boolean, title: string, note: string, open: () => void][] = [
+    [crews.length > 0, tr('Проект'), tr('Папка с кодом, у неё появится команда'), () => host.open({ kind: 'project' })],
+    [trackers.length > 0, 'Jira', tr('Откуда приходят тикеты'), () => connect(host, 'jira')],
+    [services.some(({ type }) => type === 'gitlab'), 'GitLab', tr('Куда уходят MR и откуда видно ревью'), () => connect(host, 'gitlab')],
+    [false, tr('Процесс'), tr('Путь тикета: от задачи до прода'), () => { host.go('flows'); if (crews.length) host.open({ kind: 'flow' }) }],
+  ]
+  return el('div', 'part firsts', el('header', '', el('h2', '', tr('Чтобы тикеты шли сами')), button(tr('Скрыть'), 'text', () => { kept.set(SET_UP, 'yes'); host.draw() })),
+    ...rows.map(([done, title, note, open]) => strip({ state: done ? 'done' : 'next', sign: '', title, note: done ? tr('готово') : note, ...(!done && { open }) })))
+}
+
 function nowSide(host: Host): HTMLElement {
   const wait = asks(host), work = working(host), next = soon(host).slice(0, 4)
   const more = (text: string, view: string) => button(text, 'text', () => host.go(view))
   return el('section', 'side',
     wait.length > 0 && el('div', 'part', el('h2', 'you', tr('Ждут вас')), ...wait.slice(0, 4).map(({ id, title, about }) => strip({ state: 'you', sign: '', title, note: about, open: () => { host.go('you'); document.getElementById(id)?.scrollIntoView({ block: 'center' }) } })), wait.length > 4 && more(tr`Ещё ${wait.length - 4}`, 'you')),
     awaySide(host),
+    firstSteps(host),
     el('div', 'part', el('h2', '', tr('Сейчас в работе')), ...(work.length ? work : [el('p', 'none', tr('Никто не работает.'))])),
     next.length > 0 && el('div', 'part', el('h2', '', tr('Скоро начнётся')), ...next.map(({ at, title, note, open }) => strip({ state: 'next', sign: day(at), title, note, open })), more(tr('Всё расписание'), 'time')))
 }

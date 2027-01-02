@@ -9,6 +9,7 @@ import { Chat } from '../src/digest.ts'
 import { Flows } from '../src/flow.ts'
 import { deedsIn, Marshal } from '../src/marshal.ts'
 import { Outbox } from '../src/outbox.ts'
+import { examine } from '../src/ready.ts'
 import { MARK, Reach } from '../src/reach.ts'
 import type { Letter, Pair } from '../src/reach.ts'
 import { observed } from '../src/observers.ts'
@@ -42,7 +43,7 @@ function marshal(answers: string[], config: object = {}, project = folder(), kee
   const w = world({ lead: () => DONE, other: () => DONE }, { crews: { shop: { name: 'Лавка', project, steps: false } }, ...config })
   const look = () => observed(w.store.knownSessions())
   const outbox = new Outbox(w.store), flows = new Flows(w.store, w.runner, outbox), reach = new Reach(w.store, { drivers, look }), chat = new Chat(w.store, flows, async () => ({ text: '{}' }))
-  const lead = new Marshal(w.store, w.runner, { flows, reach, chat, outbox }, { deps: () => ({}) as Deps, look, ask: (ai, prompt, options) => think(ai, prompt, { ...options, drivers }) })
+  const lead = new Marshal(w.store, w.runner, { flows, reach, chat, outbox, check: id => examine(w.store, flows.flow(id)) }, { deps: () => ({}) as Deps, look, ask: (ai, prompt, options) => think(ai, prompt, { ...options, drivers }) })
   open.push(lead, reach, flows, chat)
   const ask = async (text: string) => { lead.say(text); await lead.settled(); return lead.words().at(-1)! }
   return { ...w, project, heard, lead, reach, flows, outbox, chat, ask }

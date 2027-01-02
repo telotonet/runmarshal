@@ -101,6 +101,27 @@ test('services are connected with a key that goes to the safe and is never shown
   assert.deepEqual([empty.services, empty.trackers, empty.secrets], [[], [], []], 'the keys go with the services')
 })
 
+test('a Service Desk takes the address and the key of the Jira, and tells what may be asked of it', async () => {
+  await call('POST', '/api/services', { type: 'jira', url: co.url, token: 'key-of-jira-0123456789' })
+  const desk = (await call('POST', '/api/services', { type: 'desk' })).body, { trackers, secrets } = (await call('GET', '/api/office')).body
+  assert.equal(secrets.length, 1, 'one key for both')
+  const { desks } = (await call('GET', `/api/services/${desk.id}/desks`)).body
+  assert.deepEqual(desks, [{ desk: '4', request: '17', name: 'IT: Доступ' }])
+  const flow = (await call('POST', '/api/flows', { name: 'Доступы', crew: 'site', steps: [{ type: 'work' }, { type: 'request', text: 'Дайте доступ' }] })).body
+  const lacks = async () => (await call('GET', '/api/office')).body.lacks[flow.id].map(({ text }: any) => text)
+  assert.deepEqual(await lacks(), ['У Service Desk не выбран вид обращения'])
+  await call('PATCH', `/api/services/${desk.id}`, desks[0])
+  assert.deepEqual(await lacks(), [])
+  const { checks } = (await call('POST', `/api/flows/${flow.id}/check`, {})).body
+  assert.deepEqual(checks.map(({ state, text }: any) => [state, text]), [['good', 'Команде есть кому работать'], ['good', 'Service Desk принимает такие обращения']])
+  assert.deepEqual((await call('GET', `/api/flows/${flow.id}/hints`)).body, { envs: [], statuses: [], people: [] }, 'who is not connected gives nothing')
+  await call('DELETE', `/api/services/${trackers[0].id}`)
+  assert.equal((await call('GET', '/api/office')).body.secrets.length, 1, 'the key is still of use')
+  await call('DELETE', `/api/services/${desk.id}`)
+  assert.equal((await call('GET', '/api/office')).body.secrets.length, 0)
+  await call('DELETE', `/api/flows/${flow.id}`)
+})
+
 test('what went on while the owner was away: what has ended or broken, newest first', () => {
   const log = (at: number, text: string, tone?: string) => ({ at, text, tone })
   const office = { crews: [{ id: 'shop', name: 'Лавка' }], ended: [{ id: 't1', title: 'Давняя', crew: 'shop', state: 'done', at: 5 }, { id: 't2', title: 'Сборка', crew: 'shop', state: 'failed', note: 'упала', at: 20 }],

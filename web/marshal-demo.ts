@@ -3,6 +3,7 @@ import type { OfficeView } from '../src/office.ts'
 import { STEP_TITLES, TEMPLATES } from '../src/flow.ts'
 import type { Flow, Run, StepState, StepType } from '../src/flow.ts'
 import type { Word } from '../src/marshal.ts'
+import { lacks } from '../src/ready.ts'
 import { SERVICES } from '../src/services.ts'
 import type { Graph } from '../src/types.ts'
 
@@ -24,7 +25,7 @@ export function officeDemo(graph: () => Graph, tell: (kind: string, id: string, 
   })
   const merge = (iid: number) => ({ iid, url: url + iid, state: 'opened' as const, sha: '', conflicts: false, reviewers: ['ivan'], pipeline: { id: iid, status: 'success', url } })
   const [prod, answer] = flows
-  const data: Omit<OfficeView, 'crews'> = {
+  const data: Omit<OfficeView, 'crews' | 'lacks'> = {
     words: [
       { id: '1', at: at(9), by: 'owner', text: tr('Что с PAY-211? И свяжи сессию про API с той, где витрина') },
       { id: '2', at: at(8), by: 'marshal', ai: 'Opus', text: tr('**PAY-211** на ревью: Иван попросил вынести проверку суммы в отдельную функцию, команда уже правит. Сборка зелёная.\n\nСессии связал, теперь витрина узнает, когда поменяется формат ответа.'), deeds: [{ do: 'link', args: { a: 'Claude Code:s1', b: 'Codex:s2' }, state: 'done', said: tr('сессии связаны и узнают новости друг друга'), open: 'session:Claude Code:s1' }] },
@@ -63,7 +64,8 @@ export function officeDemo(graph: () => Graph, tell: (kind: string, id: string, 
   }
   if (empty) Object.assign(data, { words: [], flows: [], runs: [], out: [], unclear: [], pairs: [], letters: [], secrets: [], services: [], trackers: [], digests: [], ended: [], jobs: [], digest: { on: false, at: '18:30', skip: [] } })
 
-  const view = (): OfficeView => ({ ...data, crews: graph().crews.map(({ id, name, project, work, locked }) => ({ id, name, folder: project, ...(work && { work }), ...(locked && { closed: locked }) })) })
+  const missing = (flow: Flow) => lacks(flow, data.services, data.trackers.map(({ id }) => id))
+  const view = (): OfficeView => ({ ...data, lacks: Object.fromEntries(data.flows.map(flow => [flow.id, missing(flow)])), crews: graph().crews.map(({ id, name, project, work, locked }) => ({ id, name, folder: project, ...(work && { work }), ...(locked && { closed: locked }) })) })
   /** Undefined: not one of ours. */
   return (method: string, path: string, body: any): object | undefined => {
     const [kind, id = '', action] = path.slice('/api/'.length).split('/').map(decodeURIComponent)
@@ -90,6 +92,8 @@ export function officeDemo(graph: () => Graph, tell: (kind: string, id: string, 
     }
     if (kind === 'flows') {
       if (method === 'DELETE') return drop(data.flows), { ok: true }
+      if (action === 'check') return { checks: [...missing(find(data.flows)!), { state: 'good', text: tr('Команде есть кому работать') }, { state: 'good', text: tr`Jira отвечает, вы там ${'Алексей'}` }] }
+      if (action === 'hints') return { envs: ['dev', 'stage', 'production'], statuses: ['To Do', 'In Progress', 'Done'], people: ['@ivan', '@anna', '#payments'] }
       if (action === 'begin') { const of = find(data.flows)!; data.runs.push(run(`r${Date.now()}`, of, body.ticket ?? '', body.text ?? body.ticket, 'going', 0, tr('смотрю, что связано'), { createdAt: Date.now() })); return { ok: true } }
       const old = data.flows.find(({ id }) => id === body.id), made = { ...(old ?? flow(body.template, tr('Новый процесс'), one)), ...body, steps: (body.steps ?? old?.steps ?? steps(body.template)).map((step: any, index: number) => ({ id: `n${Date.now()}${index}`, ...step })) }
       if (old) Object.assign(old, made)
@@ -110,6 +114,6 @@ export function officeDemo(graph: () => Graph, tell: (kind: string, id: string, 
       else { const old = data.secrets.find(({ id }) => id === body.id); if (old) Object.assign(old, { crews: body.crews ?? old.crews }); else if (body.name) data.secrets.push({ id: `k${Date.now()}`, name: body.name, env: body.env || 'KEY', login: body.login, note: body.note, crews: [], at: Date.now() }) }
       return { ok: true }
     }
-    if (kind === 'services') { if (method === 'DELETE') drop(data.services); else data.services.push({ id: `s${Date.now()}`, type: body.type, name: body.type, url: body.url, at: Date.now() }); return { ok: true, message: tr('Подключено') } }
+    if (kind === 'services') { if (action === 'desks') return { desks: [{ desk: '1', request: '10', name: 'IT: Access' }] }; if (method === 'PATCH') return Object.assign(find(data.services)!, body); if (method === 'DELETE') drop(data.services); else data.services.push({ id: `s${Date.now()}`, type: body.type, name: body.type, url: body.url, at: Date.now() }); return { ok: true, message: tr('Подключено') } }
   }
 }

@@ -2,11 +2,13 @@ import { randomBytes } from 'node:crypto'
 import type { Chat } from './digest.ts'
 import { aiOf, getConfig, own } from './config.ts'
 import type { Outside, Snapshot } from './external.ts'
-import type { Flows, Run } from './flow.ts'
+import type { Flow, Flows, Run } from './flow.ts'
 import { TEMPLATES } from './flow.ts'
 import { order } from './orders.ts'
 import type { Outbox } from './outbox.ts'
 import { agentAllowed, policyOf } from './policy.ts'
+import { lacks } from './ready.ts'
+import type { Check } from './ready.ts'
 import { gist } from './reach.ts'
 import type { Reach } from './reach.ts'
 import type { Runner } from './runner.ts'
@@ -49,6 +51,7 @@ const DEEDS: Record<string, { args: string, about: string, looks?: true }> = {
   link: { args: '{"a": id, "b": id, "why": зачем}', about: 'связать две сессии, чтобы они узнавали новости друг друга' },
   flow: { args: '{"flow": id процесса, "ticket": "ABC-12"} или {"flow": id, "text": что сделать}', about: 'запустить работу по процессу' },
   flow_new: { args: `{"template": "${TEMPLATES.map(({ id }) => id).join('" | "')}", "crew": id, "name": имя, "tracker": id Jira, "project": ключ проекта, "auto": true}`, about: 'создать процесс, по которому тикеты идут сами' },
+  check: { args: '{"flow": id процесса}', about: 'проверить, дойдёт ли процесс до конца: подключения, права, среды, статусы, проверки', looks: true },
   run: { args: '{"run": номер, "word": "take" | "next" | "retry" | "stop" | "say", "text": слова}', about: 'решение о работе в процессе: взять, дальше, повторить, остановить, уточнить' },
   find: { args: '{"query": слова}', about: 'поискать в памяти: решения, договорённости, переписка', looks: true },
   chat: { args: '{}', about: 'последняя сводка рабочего чата: что решили и чего ждут от владельца', looks: true },
@@ -58,7 +61,7 @@ const DEEDS: Record<string, { args: string, about: string, looks?: true }> = {
 export class Marshal {
   private store: Store
   private runner: Runner
-  private parts: { flows: Flows, reach: Reach, chat: Chat, outbox: Outbox }
+  private parts: { flows: Flows, reach: Reach, chat: Chat, outbox: Outbox, check: (flow: string) => Promise<Check[]> }
   private deps: () => Deps
   private look: () => Snapshot
   private ask: typeof think
@@ -253,7 +256,12 @@ export class Marshal {
         case 'write': { const letter = reach.say(text('id'), text('text'), 'marshal'); return done(tr('сообщение уйдёт, как только сессия освободится'), `session:${letter.to}`) }
         case 'link': { reach.link(text('a'), text('b'), { note: text('why') }); return done(tr('сессии связаны и узнают новости друг друга'), `session:${text('a')}`) }
         case 'flow': { const run = await flows.begin(text('flow'), { ticket: text('ticket'), text: text('text') }); return done(tr`в работе: ${run.ticket.key ?? run.ticket.title}`, `run:${run.id}`) }
-        case 'flow_new': { const flow = flows.save({ ...args, crew: this.crewId(text('crew')), id: undefined, steps: undefined, take: 'ask' }); return done(tr`процесс «${flow.name}» создан (${flow.id})`, `flow:${flow.id}`) }
+        case 'flow_new': { const flow = flows.save({ ...args, crew: this.crewId(text('crew')), id: undefined, steps: undefined, take: 'ask' }), missing = this.missing(flow); return done(tr`процесс «${flow.name}» создан (${flow.id})` + (missing && tr`. Не хватает: ${missing}`), `flow:${flow.id}`) }
+        case 'check': {
+          const flow = flows.flow(text('flow'))
+          if (!this.mayHear(ai, own(config.crews, flow.crew)?.project ?? '/', flow.crew)) throw new Error(tr('это рабочий проект, и этому ИИ его показывать нельзя'))
+          return done((await this.parts.check(flow.id)).map(({ state, text }) => `- ${state === 'good' ? 'порядок' : state === 'bad' ? 'НЕ ГОТОВО' : 'неясно'}: ${text}`).join('\n'))
+        }
         case 'run': {
           if (!['take', 'next', 'retry', 'stop', 'say'].includes(text('word'))) throw new Error(tr('word: take, next, retry, stop или say'))
           const run = await flows.decide(text('run'), { word: text('word'), text: text('text') || undefined })
@@ -278,6 +286,8 @@ export class Marshal {
       return { do: name, args, state: 'failed', said: redact((error as Error).message).slice(0, 400) }
     }
   }
+
+  private missing = (flow: Flow): string => lacks(flow, services(this.store), Object.keys(getConfig().trackers ?? {})).map(({ text }) => text).join('; ')
 
   private crewId(named: string): string {
     const { crews } = getConfig()
@@ -341,7 +351,7 @@ ${Object.entries(DEEDS).map(([name, { args, about }]) => `- ${name} ${args}: ${a
     })
     lines.push(`Команды:\n${crews.join('\n') || 'пока нет, владелец создаёт их кнопкой «Проект»'}`)
     const known = flows.flows().filter(({ crew }) => !closed.has(crew))
-    if (known.length) lines.push(`Процессы:\n${known.map(({ id, name, crew, steps }) => `- ${id} «${name}», команда ${crew}: ${steps.map(({ title }) => title).join(' → ')}`).join('\n')}`)
+    if (known.length) lines.push(`Процессы:\n${known.map(flow => `- ${flow.id} «${flow.name}», команда ${flow.crew}: ${flow.steps.map(({ title }) => title).join(' → ')}${this.missing(flow) && `. Не хватает: ${this.missing(flow)}`}`).join('\n')}`)
     const sees = (run?: Run) => run !== undefined && !closed.has(run.crew) && this.runOpen(ai, run)
     const runs = flows.runs().filter(({ crew, state }) => !closed.has(crew) && state !== 'done' && state !== 'stopped')
     if (runs.length) lines.push(`Работа в процессах:\n${runs.slice(-40).map(run => sees(run) ? `- ${run.id} ${run.ticket.key ?? ''}${run.found ? '' : ` «${clip(run.ticket.title)}»`}: ${clip(runWords(run, true))}${run.found ? `. О чём он, покажет {"do": "result", "run": "${run.id}"}` : ''}` : `- ${run.id} ${run.ticket.key ?? ''}: рабочий тикет, закрыт для тебя`).join('\n')}`)

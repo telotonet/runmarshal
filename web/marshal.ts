@@ -6,7 +6,7 @@ import { kept, tab } from './kept.ts'
 import { local, requestPage } from './peers.ts'
 import { agentsView, crewPanel, projectPanel, sessionPanel } from './marshal-agents.ts'
 import { homeView, isBusy } from './marshal-chat.ts'
-import { flowPanel, flowsView, runPanel, stepPanel } from './marshal-flows.ts'
+import { checkPanel, flowPanel, flowsView, runPanel, stepPanel } from './marshal-flows.ts'
 import { empty, fill } from './marshal-parts.ts'
 import type { Host, Panel } from './marshal-parts.ts'
 import { keysView, memoryView, skillsView, timeView } from './marshal-rest.ts'
@@ -22,7 +22,7 @@ const VIEWS: Record<string, [title: string, view: (host: Host) => Child[]]> = {
 }
 const PANELS: Record<Panel['kind'], (host: Host, panel: Panel) => Child[] | undefined> = {
   run: (host, { id }) => runPanel(host, id!), step: (host, { id, at }) => stepPanel(host, id!, at!), flow: (host, { id }) => flowPanel(host, id),
-  session: (host, { id }) => sessionPanel(host, id!), crew: (host, { id }) => crewPanel(host, id!), project: host => projectPanel(host),
+  session: (host, { id }) => sessionPanel(host, id!), crew: (host, { id }) => crewPanel(host, id!), check: (host, { id }) => checkPanel(host, id!), project: host => projectPanel(host),
 }
 class Locked extends Error {}
 

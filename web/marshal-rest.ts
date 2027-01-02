@@ -2,10 +2,10 @@ import { tr } from './language.ts'
 import { button, el, sure } from './parts.ts'
 import type { Child } from './parts.ts'
 import { soon } from './marshal-chat.ts'
-import { area, choose, clock, day, empty, field, forget, head, input, main, quiet, rich, strip, tick, typed, write } from './marshal-parts.ts'
+import { area, choose, clock, connect, day, empty, field, forget, head, input, main, quiet, rich, strip, tick, typed, write } from './marshal-parts.ts'
 import type { Host } from './marshal-parts.ts'
 import type { Item } from '../src/registry.ts'
-import type { ServiceType } from '../src/services.ts'
+import type { Desk, ServiceType } from '../src/services.ts'
 import type { CrewSkills } from '../src/types.ts'
 
 // Quieter pages: the schedule, the memory, keys and services, skills.
@@ -61,7 +61,7 @@ export function memoryView(host: Host): Child[] {
         field(tr('Чья это память'), choose('digest-crew', [['', tr('Всех команд')], ...crews.map(({ id, name }): [string, string] => [id, name])], digest.crew ?? '', crew => void set({ crew }))),
         field(tr('Не читать комнаты'), (() => { const box = input('digest-skip', digest.skip.join(', '), { hint: tr('через запятую') }); box.onchange = () => void set({ skip: box.value.split(',').map(name => name.trim()).filter(Boolean) }); return box })()),
         digest.ai && el('div', 'acts', quiet(tr('Прочитать сейчас'), () => host.attempt(() => host.api('/api/digest', 'POST'), tr('Прочитано')))))
-        : empty(tr('Чат не подключён'), tr('Подключите Rocket.Chat, и договорённости из переписки сами попадут в память и в задачи.'), button(tr('Подключить'), 'main', () => host.go('keys'))),
+        : empty(tr('Чат не подключён'), tr('Подключите Rocket.Chat, и договорённости из переписки сами попадут в память и в задачи.'), button(tr('Подключить'), 'main', () => connect(host, 'rocketchat'))),
       today && el('article', 'digest', el('h3', '', day(today.at)), today.error ? el('p', 'wrong', today.error) : rich(today.text), today.todo.length > 0 && el('div', 'todo', el('b', '', tr('Ждут от вас')), el('ul', '', ...today.todo.map(item => el('li', '', item))))),
       digests.length > 1 && el('details', '', el('summary', '', tr('Прошлые дни')), ...digests.slice(1, 15).map(({ at, text }) => el('article', 'digest', el('h3', '', day(at)), rich(text))))))]
 }
@@ -73,16 +73,27 @@ const ABOUT: Record<ServiceType | 'jira', [does: string, where: string]> = {
   rocketchat: [tr('Переписка и сообщения от вас'), tr('Мой аккаунт → Токены личного доступа')], desk: [tr('Обращения в поддержку'), tr('Тот же токен, что и для Jira')],
   loki: [tr('Логи сервисов для наблюдения'), tr('Можно без ключа, если Loki открыт внутри сети')], telegram: [tr('Зовёт вас, когда нужно решение'), tr('Создайте бота у @BotFather')],
 }
+// What a Service Desk takes is asked of it: nobody knows these numbers by heart.
+let desks: { of: string, all?: Desk[], error?: string } | undefined
+function deskChoice(host: Host, { id, desk, request }: { id: string, desk?: string, request?: string }): Child {
+  if (desks?.of !== id) { const mine: typeof desks = desks = { of: id }; void host.api(`/api/services/${id}/desks`).then(({ desks: all }) => { mine.all = all }, error => { mine.error = error.message }).then(() => host.draw()) }
+  const { all, error } = desks
+  if (!all) return el('small', error ? 'wrong' : '', error ?? tr('Спрашиваю, какие бывают обращения…'))
+  return field(tr('Вид обращения'), choose(`desk-${id}`, [['', tr('Выберите')], ...all.map(({ desk, request, name }): [string, string] => [`${desk} ${request}`, name])], desk && request ? `${desk} ${request}` : '', value => {
+    const [desk, request] = value.split(' ')
+    if (request) void host.attempt(() => host.api(`/api/services/${id}`, 'PATCH', { desk, request }), tr('Сохранено'))
+  }))
+}
 export function keysView(host: Host): Child[] {
   const { office } = host, types = ['jira', 'gitlab', 'rocketchat', 'loki', 'desk', 'telegram'] as const, adding = typed('service-type') as typeof types[number] | ''
   const name = (type: typeof types[number]) => type === 'jira' ? 'Jira' : office.kinds[type].title
   const gone = (id: string) => sure(tr('Отключить'), tr('Точно?'), () => host.attempt(() => host.api(`/api/services/${id}`, 'DELETE')))
   const form = (type: typeof types[number]) => el('div', 'form', type !== 'telegram' && field(tr('Адрес'), input('service-url', '', { hint: `https://${type === 'rocketchat' ? 'chat' : type === 'desk' ? 'jira' : type}.company.ru` })),
     type === 'rocketchat' && field('User ID', input('service-user'), tr('Показан рядом с токеном при создании')), type === 'telegram' && field(tr('Ваш номер чата'), input('service-chat'), tr('Его скажет бот @userinfobot')),
-    type === 'desk' && el('div', 'pair', field(tr('Номер стола'), input('service-desk')), field(tr('Вид обращения'), input('service-request'))),
+    type === 'desk' && office.trackers.length > 0 && el('p', 'hint', tr('Оставьте поля пустыми, если Service Desk живёт в вашей Jira: адрес и ключ возьмутся оттуда.')),
     field(type === 'loki' ? tr('Ключ, если нужен') : tr('Токен'), input('service-token', '', { type: 'password' }), ABOUT[type][1]),
     el('div', 'acts', main(tr('Проверить и подключить'), () => host.attempt(async () => {
-      const body = Object.fromEntries(['type', 'url', 'token', 'user', 'chat', 'desk', 'request'].map(part => [part, typed(`service-${part}`)]))
+      const body = Object.fromEntries(['type', 'url', 'token', 'user', 'chat'].map(part => [part, typed(`service-${part}`)]))
       const { message } = await host.api('/api/services', 'POST', body)
       forget('service-')
       host.tell(message)
@@ -93,6 +104,7 @@ export function keysView(host: Host): Child[] {
       const rows = type === 'jira' ? office.trackers.map(({ id, host }) => ({ id, url: host, me: '', error: undefined })) : office.services.filter(service => service.type === type)
       return el('article', `card${rows.length ? ' on' : ''}${adding === type ? ' open' : ''}`, el('h3', '', name(type)), el('p', '', ABOUT[type][0]),
         ...rows.map(({ id, url, me, error }) => el('div', 'line', el('span', '', url.replace(/^https?:\/\//, ''), me && el('small', '', ` ${me}`), error && el('small', 'wrong', error)), gone(id))),
+        ...(type === 'desk' ? office.services.filter(service => service.type === 'desk').map(service => deskChoice(host, service)) : []),
         adding === type ? form(type) : button(rows.length ? tr('Ещё один') : tr('Подключить'), rows.length ? 'text' : '', () => { forget('service-'); write('service-type', type); host.draw() }))
     }))),
     el('section', 'part', el('h2', '', tr('Ключи и пароли')), el('div', 'keys', ...office.secrets.filter(({ note }) => note !== 'Для подключения сервиса').map(secret => el('article', 'key', el('div', '', el('b', '', secret.name), el('code', '', `$${secret.env}`), el('small', '', [secret.login, secret.note, day(secret.at)].filter(Boolean).join(' · '))),
@@ -105,16 +117,17 @@ export function keysView(host: Host): Child[] {
 
 // ---------- skills ----------
 
-let skills: Map<string, CrewSkills> | undefined, asked = false, marking: string | undefined
+let skills: Map<string, CrewSkills> | undefined, asked = '', marking: string | undefined
 export function skillsView(host: Host): Child[] {
   const { crews } = host.office, url = (id: string) => `/api/crews/${encodeURIComponent(id)}/skills`
-  if (!asked) { asked = true; void Promise.all(crews.map(async ({ id }) => [id, await host.api(url(id)) as CrewSkills] as const)).then(rows => { skills = new Map(rows); host.draw() }, error => { host.tell(error.message, true) }) }
+  const now = crews.map(({ id }) => id).join()
+  if (asked !== now) { asked = now; void Promise.all(crews.map(async ({ id }) => [id, await host.api(url(id)) as CrewSkills] as const)).then(rows => { skills = new Map(rows); host.draw() }, error => { host.tell(error.message, true) }) }
   const items = new Map([...skills?.values() ?? []].flatMap(({ items }) => items.filter(({ project }) => !project).map(item => [item.id, item] as const)))
   const give = (crew: string, id: string, on: boolean) => host.attempt(async () => {
     const had = skills!.get(crew)!.items.filter(item => item.on && !item.project).map(({ id }) => id)
     skills!.set(crew, await host.api(url(crew), 'PUT', { skills: on ? [...had, id] : had.filter(other => other !== id) }))
   })
-  const mark = (crew: string, id: string, kind: string) => host.attempt(async () => { await host.api(`/api/skills/${encodeURIComponent(id)}`, 'PUT', { mark: kind }); marking = undefined; skills!.set(crew, await host.api(url(crew))); await give(crew, id, true); asked = false })
+  const mark = (crew: string, id: string, kind: string) => host.attempt(async () => { await host.api(`/api/skills/${encodeURIComponent(id)}`, 'PUT', { mark: kind }); marking = undefined; skills!.set(crew, await host.api(url(crew))); await give(crew, id, true); asked = '' })
   const grid = el('div', 'matrix', el('span', 'corner'), ...crews.map(({ name }) => el('b', 'col', name)), ...[...items.values()].flatMap(item => [
     el('div', 'skill', el('b', '', item.name), el('small', '', item.about)),
     ...crews.map(({ id, name }) => {

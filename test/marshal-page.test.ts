@@ -60,6 +60,9 @@ test('the owner talks to the marshal, keeps a key, connects Jira and sets up a f
   await page.run(`location.hash = 'flows'`)
   await press('Новый процесс')
   await press('Создать', '#drawer')
+  // What will not work is told right away, with the way to mend it.
+  await shows('GitLab не подключён', '#drawer .checks')
+  await shows('До конца не дойдёт', '.flow')
   await page.until(`document.querySelectorAll('.node').length === 11`)
   await page.run(`document.querySelectorAll('.node')[3].click()`)
   await shows('шаг 4 из 11', '#drawer')

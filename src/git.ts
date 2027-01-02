@@ -572,10 +572,17 @@ export async function commitNext(dir: string, before: string, after: string, tit
 export async function pushCommit(dir: string, commit: string, branch: string, remote = 'origin'): Promise<void> {
   const root = await topLevel(dir)
   await git(root, ['check-ref-format', `refs/heads/${branch}`])
-  await git(root, ['push', '--quiet', '--no-verify', remote, `${commit}:refs/heads/${branch}`])
+  await git(root, ['push', '--quiet', '--no-verify', remote, `${commit}:refs/heads/${branch}`]).catch(plainly)
 }
+/** Would a branch be let in? Nothing is sent. */
+export async function pushWorks(dir: string, remote = 'origin'): Promise<void> {
+  await git(await topLevel(dir), ['push', '--dry-run', '--quiet', '--no-verify', remote, 'HEAD:refs/heads/runmarshal-check']).catch(plainly)
+}
+// What git has said, without the long command before it.
+function plainly(error: Error): never { throw new Error(error.message.split('\n').slice(1).map(row => row.trim()).filter(Boolean).slice(-4).join(' ') || error.message) }
 
-export const remoteUrl = async (dir: string, remote = 'origin'): Promise<string> => line(git(await topLevel(dir), ['remote', 'get-url', remote]))
+export const remoteUrl = async (dir: string, remote = 'origin'): Promise<string> =>
+  line(git(await topLevel(dir), ['remote', 'get-url', remote])).catch(() => { throw new Error(`У проекта нет удалённого репозитория ${remote}`) })
 
 /** Removes a branch made by commitBranch, when a common goal is not accepted as a whole. */
 export async function removeBranch(dir: string, name: string): Promise<void> {

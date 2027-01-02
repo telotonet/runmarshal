@@ -102,7 +102,7 @@ export interface MergeRequest {
 }
 export interface Remark { id: string, who: string, text: string, at: number, where?: string }
 
-const gitlab = (service: Service, path: string, options: Call = {}) =>
+export const gitlab = (service: Service, path: string, options: Call = {}) =>
   call(service.name, `${rootOf(service)}/api/v4/${path}`, { ...options, headers: { 'private-token': keyOf(service.token, service.name) } })
 
 /** "group/project" of a repository that lives on this GitLab. */
@@ -178,16 +178,16 @@ export async function deployedAt(service: Service, project: string, environment:
 
 // ---------- Rocket.Chat ----------
 
-const rocket = (service: Service, path: string, options: Call = {}) =>
+export const rocket = (service: Service, path: string, options: Call = {}) =>
   call(service.name, `${rootOf(service)}/api/v1/${path}`, { ...options, headers: { 'x-auth-token': keyOf(service.token, service.name), 'x-user-id': service.user ?? '' } })
 
 export const rocketMe = async (service: Service): Promise<string> => (await rocket(service, 'me')).username
 
-export interface Room { id: string, kind: 'd' | 'c' | 'p', name: string, at: number }
+export interface Room { id: string, kind: 'd' | 'c' | 'p', name: string, at: number, slug?: string } // slug: by which it may be written to
 export async function rooms(service: Service, since: number): Promise<Room[]> {
   const { update = [] } = await rocket(service, 'rooms.get', { query: { updatedSince: new Date(since).toISOString() } })
   return update.filter((room: any) => ['d', 'c', 'p'].includes(room.t)).map((room: any): Room => ({
-    id: room._id, kind: room.t, at: Date.parse(room.lm ?? room._updatedAt) || 0,
+    id: room._id, kind: room.t, at: Date.parse(room.lm ?? room._updatedAt) || 0, slug: room.t !== 'd' ? room.name : room.usernames?.length === 2 ? room.usernames.find((name: string) => name !== service.me) : undefined,
     name: clean(room.fname ?? room.name ?? (room.usernames ?? []).filter((name: string) => name !== service.me).join(', ')) || tr('личное'),
   }))
 }
@@ -207,11 +207,21 @@ export async function history(service: Service, room: Room, since: number): Prom
 export const sayInChat = (service: Service, to: string, text: string): Promise<unknown> =>
   rocket(service, 'chat.postMessage', { method: 'POST', body: { ...(/^[@#]/.test(to) ? { channel: to } : { roomId: to }), text } })
 
+export const servicedesk = (service: Service, path: string, options: Call = {}) =>
+  call(service.name, `${rootOf(service)}/rest/servicedeskapi/${path}`, { ...options, headers: { authorization: `Bearer ${keyOf(service.token, service.name)}`, 'x-experimentalapi': 'opt-in' } })
+export interface Desk { desk: string, request: string, name: string }
+/** Every kind of request the owner may open, with the desk that takes it. */
+export async function desks(service: Service): Promise<Desk[]> {
+  const { values = [] } = await servicedesk(service, 'servicedesk', { query: { limit: 50 } })
+  return (await Promise.all(values.slice(0, 20).map(async ({ id, projectName }: any) => {
+    const { values: kinds = [] } = await servicedesk(service, `servicedesk/${part(String(id))}/requesttype`, { query: { limit: 100 } })
+    return kinds.map((kind: any): Desk => ({ desk: String(id), request: String(kind.id), name: [projectName, kind.name].map(clean).filter(Boolean).join(': ') }))
+  }))).flat()
+}
 export async function openRequest(service: Service, title: string, text: string): Promise<string> {
-  if (!service.desk || !service.request) throw new ServiceError(tr('Укажите номер стола и вид обращения в настройках Service Desk'))
-  const made = await call(service.name, `${rootOf(service)}/rest/servicedeskapi/request`, {
-    method: 'POST', headers: { authorization: `Bearer ${keyOf(service.token, service.name)}`, 'x-experimentalapi': 'opt-in' },
-    body: { serviceDeskId: service.desk, requestTypeId: service.request, requestFieldValues: { summary: title, description: text } },
+  if (!service.desk || !service.request) throw new ServiceError(tr('Выберите вид обращения у Service Desk в «Ключах и сервисах»'))
+  const made = await servicedesk(service, 'request', {
+    method: 'POST', body: { serviceDeskId: service.desk, requestTypeId: service.request, requestFieldValues: { summary: title, description: text } },
   })
   return String(made.issueKey)
 }
@@ -219,7 +229,7 @@ export async function openRequest(service: Service, title: string, text: string)
 export const tellOwner = (service: Service, text: string): Promise<unknown> =>
   call(service.name, `${rootOf(service)}/bot${keyOf(service.token, service.name)}/sendMessage`, { method: 'POST', body: { chat_id: service.chat, text: text.slice(0, 4000) } })
 
-const jira = (tracker: TrackerConfig, path: string, options: Call = {}) =>
+export const jira = (tracker: TrackerConfig, path: string, options: Call = {}) =>
   call('Jira', `${rootOf(tracker)}/rest/api/2/${path}`, { ...options, headers: { authorization: `Bearer ${keyOf(tracker.token, 'Jira')}` } })
 
 const KEY = /^[A-Z][A-Z0-9_]*-\d+$/
@@ -288,7 +298,7 @@ export async function meet(service: Service): Promise<string> {
     case 'gitlab': return gitlabMe(service)
     case 'rocketchat': return rocketMe(service)
     case 'telegram': return (await call(service.name, `${rootOf(service)}/bot${keyOf(service.token, service.name)}/getMe`)).result.username
-    case 'desk': await call(service.name, `${rootOf(service)}/rest/servicedeskapi/servicedesk`, { headers: { authorization: `Bearer ${keyOf(service.token, service.name)}` } }); return ''
+    case 'desk': await servicedesk(service, 'servicedesk'); return ''
     case 'loki': {
       const key = resolveSecret(service.token)
       await call(service.name, `${rootOf(service)}/loki/api/v1/labels`, key ? { headers: { authorization: `Bearer ${key}` } } : {})

@@ -5,7 +5,7 @@ import type { Child } from './parts.ts'
 import type { OfficeView } from '../src/office.ts'
 import type { Graph } from '../src/types.ts'
 
-export type Panel = { kind: 'run' | 'step' | 'flow' | 'session' | 'crew' | 'project', id?: string, at?: number }
+export type Panel = { kind: 'run' | 'step' | 'flow' | 'session' | 'crew' | 'project' | 'check', id?: string, at?: number }
 export interface Host {
   office: OfficeView
   graph: Graph
@@ -47,8 +47,9 @@ export function field(label: string, control: HTMLElement, hint?: Child): HTMLEl
   name.htmlFor = control.id
   return el('div', 'field', name, control, hint && el('p', 'hint', hint))
 }
-export function input(id: string, usual = '', { hint = '', type = 'text' }: { hint?: string, type?: string } = {}): HTMLInputElement {
+export function input(id: string, usual = '', { hint = '', type = 'text', list = '' }: { hint?: string, type?: string, list?: string } = {}): HTMLInputElement {
   const node = el('input')
+  if (list) node.setAttribute('list', list)
   Object.assign(node, { id, type, placeholder: hint, value: typed(id, usual), autocomplete: 'off', spellcheck: false, oninput: () => drafts.set(id, node.value) })
   return node
 }
@@ -76,6 +77,12 @@ export function tick(id: string, label: string, usual: boolean, change?: (on: bo
   const name = el('label', 'tick', node, el('span', '', label, hint && el('small', '', hint)))
   return name
 }
+/** What may be put into a field that names it in `list`. */
+export function choices(id: string, options: string[]): HTMLElement {
+  const node = el('datalist', '', ...options.map(text => new Option(text, text)))
+  node.id = id
+  return node
+}
 export const ticked = (id: string): boolean => drafts.get(id) === 'true'
 
 /** Asks once more in the same place. */
@@ -85,6 +92,14 @@ export const link = (text: Child, url: string): HTMLAnchorElement => {
   const node = el('a', '', text)
   if (/^https?:/.test(url)) Object.assign(node, { href: url, target: '_blank', rel: 'noreferrer' })
   return node
+}
+
+/** Opens the form of a service that is not there yet. */
+export function connect(host: Host, type: string): void {
+  forget('service-')
+  write('service-type', type)
+  host.open()
+  host.go('keys')
 }
 
 // ---------- drawings ----------

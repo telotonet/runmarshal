@@ -3,9 +3,10 @@ import { button, el, sure } from './parts.ts'
 import type { Child } from './parts.ts'
 import { runMarks, runNote } from './marshal-chat.ts'
 import { answers, decide, flowName } from './marshal-you.ts'
-import { ago, area, choose, day, empty, field, forget, head, input, link, main, quiet, tick, ticked, typed, write } from './marshal-parts.ts'
+import { ago, area, choices, choose, connect, day, empty, field, forget, head, input, link, main, quiet, tick, ticked, typed, write } from './marshal-parts.ts'
 import type { Host } from './marshal-parts.ts'
 import type { Flow, Run, Step, StepType } from '../src/flow.ts'
+import type { Check, Hints } from '../src/ready.ts'
 
 // Flows: the steps stand in a row, and under them go the works, each on the step where it is now.
 
@@ -65,9 +66,10 @@ function board(host: Host, flow: Flow): HTMLElement {
     forget(id)
   }, tr('Взято в работу'))
   box.onkeydown = event => { if (event.key === 'Enter') void begin() }
-  const crew = host.office.crews.find(({ id }) => id === flow.crew)?.name ?? flow.crew
+  const crew = host.office.crews.find(({ id }) => id === flow.crew)?.name ?? flow.crew, missing = host.office.lacks[flow.id] ?? []
   return el('section', 'flow', el('header', '', el('div', '', el('h2', '', flow.name), el('p', '', [crew, flow.auto ? tr`сам находит тикеты ${flow.project ?? ''}${flow.take === 'now' ? tr(' и сразу берёт') : ''}` : tr('работу даёте вы'), flow.lookedAt ? tr`смотрел ${ago(flow.lookedAt)}` : ''].filter(Boolean).join(' · ')), flow.error && el('p', 'wrong', flow.error)),
-    el('div', 'acts', box, main(tr('Взять'), begin), button(tr('Настроить'), '', () => host.open({ kind: 'flow', id: flow.id })))),
+    el('div', 'acts', box, main(tr('Взять'), begin), button(tr('Проверить'), '', () => check(host, flow.id)), button(tr('Настроить'), '', () => host.open({ kind: 'flow', id: flow.id })))),
+  missing.length > 0 && el('p', 'lack', el('b', '', tr('До конца не дойдёт.')), ` ${missing[0].text}. `, button(missing.length > 1 ? tr`Ещё ${missing.length - 1} и как исправить` : tr('Как исправить'), 'text', () => check(host, flow.id))),
   scroll, !open.length && el('p', 'none', tr('Сейчас здесь пусто. Дайте номер тикета или опишите задачу словами.')),
   done.length > 1 && button(all ? tr('Скрыть законченные') : tr`Законченные: ${done.length}`, 'text', () => { write(`flow-${flow.id}-old`, all ? '' : 'yes'); host.draw() }))
 }
@@ -81,12 +83,21 @@ export function flowsView(host: Host): Child[] {
 
 // ---------- panels ----------
 
+// What the services have for the fields of a flow: asked once, when a step is opened.
+const hints = new Map<string, Hints>()
+function hintsOf(host: Host, id: string): Hints {
+  const known = hints.get(id)
+  if (!known) { hints.set(id, { envs: [], statuses: [], people: [] }); void host.api(`/api/flows/${id}/hints`).then(found => { hints.set(id, found); host.draw() }, () => {}) }
+  return known ?? hints.get(id)!
+}
+
 /** What one step is asked to do. */
 export function stepPanel(host: Host, flowId: string, at: number): Child[] | undefined {
   const flow = host.office.flows.find(({ id }) => id === flowId), step = flow?.steps[at]
   if (!flow || !step) return
   const { type } = step, key = `step-${step.id}-`, { office } = host
-  const text = (name: keyof Step, label: string, hint?: Child, place = '') => field(label, input(key + name, String(step[name] ?? ''), { hint: place }), hint)
+  const { envs, statuses, people } = hintsOf(host, flow.id), list: Partial<Record<keyof Step, string>> = { env: 'envs', status: 'statuses', to: 'people' }
+  const text = (name: keyof Step, label: string, hint?: Child, place = '') => field(label, input(key + name, String(step[name] ?? ''), { hint: place, list: list[name] }), hint)
   const words = ['ticket', 'title', 'mr', 'checks', 'env', ...(type === 'comment' || type === 'chat' ? ['answer'] : [])], names: Record<string, string> = { ticket: tr('номер тикета'), title: tr('название'), mr: tr('ссылка на MR'), checks: tr('итог наблюдения'), env: tr('среда'), answer: tr('ответ команды') }
   const letter = (label: string) => [field(label, area(`${key}text`, step.text ?? '', { rows: 4 })), el('div', 'words-in', tr('Вставить: '), ...words.map(word => button(names[word], 'chip', () => { const id = `${key}text`; write(id, `${typed(id, step.text)}{${word}}`); host.draw() })))]
   const probes = JSON.parse(typed(`${key}probes`, JSON.stringify(step.probes ?? []))) as NonNullable<Step['probes']>
@@ -115,6 +126,7 @@ export function stepPanel(host: Host, flowId: string, at: number): Child[] | und
   const insert = `${key}insert`
   return [
     el('header', '', el('small', '', `${flow.name} · ${tr`шаг ${at + 1} из ${flow.steps.length}`}`), el('h2', '', step.title), el('p', '', ABOUT[type])),
+    choices('envs', envs), choices('statuses', statuses), choices('people', people),
     text('title', tr('Название')), ...fields,
     OUTWARD.includes(type) && tick(`${key}free`, tr('Не спрашивать меня'), step.free === true, undefined, tr('Уйдёт сразу, как дойдёт до этого шага')),
     tick(`${key}off`, tr('Пропускать этот шаг'), step.off === true),
@@ -131,6 +143,28 @@ export function stepPanel(host: Host, flowId: string, at: number): Child[] | und
   ]
 }
 
+// What the services have said about a flow when they were last asked.
+const checked = new Map<string, { at: number, going?: true, checks?: Check[], error?: string }>()
+function check(host: Host, id: string): void {
+  checked.set(id, { ...checked.get(id), at: Date.now(), going: true, error: undefined })
+  host.open({ kind: 'check', id })
+  void host.api(`/api/flows/${id}/check`, 'POST', {}).then(({ checks }) => checked.set(id, { at: Date.now(), checks }), error => checked.set(id, { at: Date.now(), error: error.message })).then(() => host.draw())
+}
+export function checkPanel(host: Host, id: string): Child[] | undefined {
+  const flow = host.office.flows.find(flow => flow.id === id), { going, checks, error, at } = checked.get(id) ?? { at: 0 }
+  if (!flow) return
+  const rows = checks ?? host.office.lacks[id] ?? [], bad = rows.filter(({ state }) => state === 'bad'), order = { bad: 0, unsure: 1, good: 2 }
+  return [
+    el('header', '', el('small', '', flow.name), el('h2', '', going ? tr('Спрашиваю сервисы…') : error ? tr('Не получилось проверить') : bad.length ? tr`Не готово: ${bad.length}` : tr('Дойдёт до конца')),
+      el('p', error ? 'wrong' : '', error ?? tr('Маршал только спрашивает: никуда не пишет и ничего не отправляет.'))),
+    el('ul', 'checks', ...[...rows].sort((a, b) => order[a.state] - order[b.state]).map(({ state, text, step, keys }) => {
+      const where = flow.steps.findIndex(({ id }) => id === step)
+      return el('li', state, el('span', '', text), state !== 'good' && (keys ? button(tr('Подключить'), 'text', () => connect(host, keys)) : where >= 0 && button(tr('Открыть шаг'), 'text', () => host.open({ kind: 'step', id, at: where }))))
+    })),
+    !going && el('div', 'acts', main(tr('Проверить ещё раз'), async () => check(host, id)), at > 0 && el('small', '', ago(at))),
+  ]
+}
+
 /** A new flow, or what an old one is fed with. */
 export function flowPanel(host: Host, id?: string): Child[] | undefined {
   const flow = host.office.flows.find(flow => flow.id === id), { office } = host, key = `flow-${id ?? 'new'}-set-`
@@ -144,23 +178,28 @@ export function flowPanel(host: Host, id?: string): Child[] | undefined {
     !flow && el('div', 'templates', ...office.templates.map(({ id, name, about, steps }) => { const node = button('', template === id ? 'template on' : 'template', () => { write(`${key}template`, id); host.draw() }); node.ariaPressed = String(template === id); node.append(el('b', '', name), el('small', '', about), el('span', 'dots', ...steps.map(() => el('i')))); return node })),
     field(tr('Название'), input(`${key}name`, flow?.name ?? '', { hint: office.templates.find(({ id }) => id === template)?.name })),
     field(tr('Кто делает'), choose(`${key}crew`, office.crews.map(({ id, name, closed }): [string, string] => [id, closed ? `${name} (${tr('закрыт')})` : name]), flow?.crew)),
-    field(tr('Откуда тикеты'), tracker, !office.trackers.length && button(tr('Подключить Jira'), 'text', () => host.go('keys'))),
+    field(tr('Откуда тикеты'), tracker, !office.trackers.length && button(tr('Подключить Jira'), 'text', () => connect(host, 'jira'))),
     typed(`${key}tracker`, tracker.value) && el('div', 'pair', field(tr('Ключ проекта'), input(`${key}project`, flow?.project ?? '', { hint: 'APP' })), field(tr('Метка'), input(`${key}label`, flow?.label ?? '', { hint: tr('не обязательно') }))),
     typed(`${key}tracker`, tracker.value) && tick(`${key}auto`, tr('Самому находить мои новые тикеты'), flow?.auto ?? false, undefined, tr('Каждое новое покажет в «Ждут вас», без вашего слова не начнёт')),
     flow && typed(`${key}tracker`, tracker.value) && tick(`${key}now`, tr('И сразу брать в работу'), flow.take === 'now'),
     field('GitLab', choose(`${key}gitlab`, list(of('gitlab'), tr('Первый подключённый')), flow?.gitlab ?? '')),
     field(tr('Рабочий чат'), choose(`${key}chat`, list(of('rocketchat'), tr('Первый подключённый')), flow?.chat ?? '')),
     flow && el('div', 'pair', field(tr('Ветка для MR'), input(`${key}target`, flow.target ?? '', { hint: tr('основная') })), field(tr('Работ сразу'), input(`${key}most`, String(flow.most)))),
-    el('div', 'acts', main(flow ? tr('Сохранить') : tr('Создать'), () => host.attempt(async () => {
-      const body: Record<string, unknown> = { ...(flow ? { id: flow.id } : { template }), tracker: typed(`${key}tracker`, tracker.value), auto: ticked(`${key}auto`), take: ticked(`${key}now`) ? 'now' : 'ask' }
-      for (const name of fields) { const value = typed(key + name); if (value || flow) body[name] = value || undefined }
-      if (!body.name) delete body.name
-      if (!body.most) delete body.most
-      await host.api('/api/flows', 'POST', body)
-      forget(key)
-      host.open()
-      host.go('flows')
-    }, tr('Сохранено'))), flow && sure(tr('Удалить процесс'), tr('Точно удалить?'), () => host.attempt(async () => { await host.api(`/api/flows/${flow.id}`, 'DELETE'); host.open() }))),
+    el('div', 'acts', main(flow ? tr('Сохранить') : tr('Создать'), async () => {
+      let made = ''
+      const ok = await host.attempt(async () => {
+        const body: Record<string, unknown> = { ...(flow ? { id: flow.id } : { template }), tracker: typed(`${key}tracker`, tracker.value), auto: ticked(`${key}auto`), take: ticked(`${key}now`) ? 'now' : 'ask' }
+        for (const name of fields) { const value = typed(key + name); if (value || flow) body[name] = value || undefined }
+        if (!body.name) delete body.name
+        if (!body.most) delete body.most
+        made = (await host.api('/api/flows', 'POST', body)).id
+        forget(key)
+        hints.clear()
+        host.open()
+        host.go('flows')
+      }, tr('Сохранено'))
+      if (ok && !flow) check(host, made)
+    }), flow && sure(tr('Удалить процесс'), tr('Точно удалить?'), () => host.attempt(async () => { await host.api(`/api/flows/${flow.id}`, 'DELETE'); host.open() }))),
   ]
 }
 
