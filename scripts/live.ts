@@ -4,9 +4,9 @@ import { api } from '../src/client.ts'
 import { start } from '../src/server.ts'
 
 async function link() {
-  const {url} = await api<{url:string}>('POST','ui',{marshal:true})
+  const {url} = await api<{url:string}>('POST','ui',{})
   const local = new URL(url)
-  if (local.origin !== 'http://127.0.0.1:'+getConfig().port || local.pathname !== '/ui/marshal' || !local.hash) throw Error('Unexpected local address')
+  if (local.origin !== 'http://127.0.0.1:'+getConfig().port || local.pathname !== '/ui' || !local.hash) throw Error('Unexpected local address')
   return local.href
 }
 
