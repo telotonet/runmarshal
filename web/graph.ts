@@ -2776,6 +2776,8 @@ export function mountGraph(root: HTMLElement, options: GraphOptions = {}): Graph
     if (lively) loud = loudest()
     saying = []
     const { k } = camera, size = titleSize(), room = between(118 * k, 92, 210), area = open()
+    // a little over the padding of the page, but never cut by its edge
+    const edge = { left: Math.max(3, area.x - 6), right: Math.min(root.clientWidth - 3, area.x + area.w + 6) }
     const [titles, lines, small] = [face(size, 600), face(size * 0.92), face(size * 0.88)]
     const circles = settled()
     const wiring = settledLines().map(line => ({ ...line, price: line.kind === 'relay' ? 1 : line.kind === 'link' ? lively ? 160 : 60 : 30 }))
@@ -2819,7 +2821,7 @@ export function mountGraph(root: HTMLElement, options: GraphOptions = {}): Graph
           }
           if (lively && sy) box.x = between(box.x, area.x, Math.max(area.x, area.x + area.w - width))
           const beside = { x: box.x - 6, y: box.y - 4, w: width + 12, h: h + 8 }
-          const out = Math.max(0, area.x - 6 - box.x, box.x + width - area.x - area.w - 6, area.y - 6 - box.y, box.y + h - area.y - area.h - 6)
+          const out = Math.max(0, edge.left - box.x, box.x + width - edge.right, area.y - 6 - box.y, box.y + h - area.y - area.h - 6)
           let bad = out && (lively ? 600 + out * 12 : 200 + out * 5), cost = first - (side === dot.side ? 10 : 0)
           for (const other of boxes) if (meet(box, other)) bad += 200
           for (const other of signs) if (meet(box, other)) urgent && !lively ? cost += 60 : bad += lively ? 400 : 200
