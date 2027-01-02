@@ -9,8 +9,13 @@ type State = 'busy' | 'idle' | 'failed' | 'stale' | 'unknown'
 // Match sessions across clients without exposing absolute paths to the page.
 export function folderKey(path:unknown) {
   if (typeof path!=='string'||!isAbsolute(path)) return undefined
-  return createHash('sha256').update(normalize(path).replace(/\/+$/,'')).digest('hex').slice(0,32)
+  const key = createHash('sha256').update(normalize(path).replace(/\/+$/,'')).digest('hex').slice(0,32)
+  paths.set(key, path)
+  return key
 }
+// The path itself is needed only here, to tell whether a folder belongs to a company.
+const paths = new Map<string, string>()
+export const folderOf = (key: string | undefined) => key === undefined ? undefined : paths.get(key)
 export interface Outside {
   folderId?: string
   source?: string, id: string, parent: string | null, project: string, title: string, agent: string, model: string,

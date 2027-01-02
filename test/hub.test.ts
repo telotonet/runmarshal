@@ -7,7 +7,8 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { Health } from '../src/health.ts'
 import { buildGraph } from '../src/graph.ts'
-import { hubGraph, hubMarshal, snapshot, startHub } from '../src/hub.ts'
+import { folderKey } from '../src/external.ts'
+import { hubGraph, hubMarshal, hubPeople, snapshot, startHub } from '../src/hub.ts'
 import { openStore } from '../src/store.ts'
 import type { Config, Graph, Task } from '../src/types.ts'
 
@@ -239,4 +240,19 @@ test('the hub hears which tickets go and what the marshal asks, and of work proj
   ])
   assert.equal(told.sessions, 3)
   assert.doesNotMatch(JSON.stringify(hubMarshal(own, store, { runs: [runs[3]], letters: [], unclear: 0, locked: 0, sessions: 0 })), /K-4|Тайна|Ревью|bank|Банк/)
+})
+
+test('the hub hears who is at work and with whom, and nothing of a folder of a company', () => {
+  const now = 1_800_000_000_000, own = { ...config, projects: { '/p/bank': { work: true } } } as unknown as Config
+  const row = (id: string, folder: string | undefined, more: object = {}) => ({ id, folderId: folderKey(folder), parent: null, source: 'Codex', project: 'shop', title: `Дело ${id}`, agent: '', model: 'x/gpt', state: 'idle', updated: now - 1000, ...more }) as any
+  const rows = [
+    row('a', '/p/shop'), row('b', '/p/shop', { state: 'busy', tool: 'Bash', updated: now - 9000 }), row('c', '/p/bank', { title: 'Тайна', state: 'busy' }), row('d', undefined, { title: 'Неизвестно где' }),
+    row('e', '/p/shop', { updated: now - 2 * 86_400_000 }), row('f', '/p/shop', { parent: 'a', title: 'Поиск', state: 'busy', tool: 'Read' }), row('g', '/p/shop', { parent: 'a', title: 'Проверка' }), row('h', '/p/bank', { parent: 'c', title: 'Тайный помощник' }),
+  ]
+  const { people, day } = hubPeople(own, rows, now)
+  assert.deepEqual(day, { sessions: 2, helpers: 2, projects: 1 })
+  assert.deepEqual(people.map(({ title, state, tool, helpers, busy }) => [title, state, tool, helpers, busy]), [['Дело a', 'now', '', 2, 1], ['Дело b', 'now', 'Bash', 0, 0]])
+  assert.deepEqual(people[0]!.team, [{ title: 'Поиск', state: 'now', tool: 'Read' }, { title: 'Проверка', state: 'done', tool: '' }])
+  assert.equal(people[0]!.model, 'gpt')
+  assert.doesNotMatch(JSON.stringify(people), /Тайн|Неизвестно|\/p\//)
 })

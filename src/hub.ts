@@ -11,6 +11,7 @@ import type { Config, Graph, GraphMember, Task, TaskState } from './types.ts'
 import { workTask } from './work.ts'
 import type { Run } from './flow.ts'
 import type { Brief } from './office.ts'
+import { folderOf, type Outside } from './external.ts'
 
 const LIMIT_BYTES = 48 * 1024
 const ACTIVE: TaskState[] = ['queued', 'running', 'waiting']
@@ -176,7 +177,7 @@ export function hubGraph(config: Config, store: Store, whole: Graph) {
 }
 
 /** What the Marshal leads and asks about. Of a work project only the number and the state go, and of letters, the chat and keys only how many there are. */
-export function hubMarshal(config: Config, store: Store, { runs, letters, unclear, locked, sessions }: Brief, shown: (string | undefined)[] = []) {
+export function hubMarshal(config: Config, store: Store, { runs, letters, unclear, locked, sessions, people }: Brief, shown: (string | undefined)[] = []) {
   const open = runs.filter(({ state }) => state !== 'done' && state !== 'stopped').reverse()
   const secret = ({ crew, task, ticket: { tracker } }: Run) => crewHidden(config, store, crew) || untold(policyOf(config, { crew, tracker, linked: linked(store, crew) })) || (task !== undefined && isHidden(config, store, task))
   const rows = open.map(run => {
@@ -197,7 +198,34 @@ export function hubMarshal(config: Config, store: Store, { runs, letters, unclea
     ],
     works: rows.filter(({ run }) => run.state !== 'asks').slice(0, 12).map(({ run: _, ...row }) => row),
     sessions,
+    ...(people && hubPeople(config, people)),
   }
+}
+
+const DAY = 86_400_000, PEOPLE = 24, HELPERS = 8
+
+/** Who has worked within a day, those at work first. What they say stays here, and of a folder of a company nothing goes. */
+export function hubPeople(config: Config, rows: Outside[], now = Date.now()) {
+  const known = new Map<string, boolean>()
+  // A folder nobody knows is not shown either.
+  const secret = ({ folderId }: Outside) => {
+    const path = folderOf(folderId)
+    if (folderId === undefined || path === undefined) return true
+    if (!known.has(folderId)) known.set(folderId, untold(policyOf(config, { project: path })))
+    return known.get(folderId)!
+  }
+  const state = ({ state, updated }: Outside) => state === 'busy' ? 'now' as const : state === 'failed' ? 'failed' as const : updated > now - DAY ? 'done' as const : 'old' as const
+  const mine = Map.groupBy(rows.filter(({ parent }) => parent !== null), ({ parent }) => parent!)
+  const all = rows.filter(row => row.parent === null && !secret(row)).map(row => {
+    const team = (mine.get(row.id) ?? []).filter(({ state, updated }) => state === 'busy' || updated > now - DAY), busy = team.filter(({ state }) => state === 'busy')
+    const at = Math.max(row.updated, ...team.map(({ updated }) => updated))
+    return {
+      title: cut(row.title, 120) || row.source || 'Сессия', kind: cut(row.source, 40), project: /^scratch-\d/.test(row.project) ? '' : cut(row.project, 80), model: cut(row.model.split('/').at(-1), 60),
+      state: busy.length ? 'now' as const : state({ ...row, updated: at }), tool: row.state === 'busy' ? cut(row.tool, 60) : '', at: at / 1000, helpers: team.length, busy: busy.length,
+      team: [...busy, ...team.filter(({ state }) => state !== 'busy')].slice(0, HELPERS).map(helper => ({ title: cut(helper.title || helper.agent, 80), state: state(helper), tool: helper.state === 'busy' ? cut(helper.tool, 60) : '' })),
+    }
+  }).filter(({ at, state }) => state === 'now' || at * 1000 > now - DAY).sort((a, b) => Number(b.state === 'now') - Number(a.state === 'now') || b.at - a.at)
+  return { people: all.slice(0, PEOPLE), day: { sessions: all.length, helpers: all.reduce((sum, { helpers }) => sum + helpers, 0), projects: new Set(all.map(({ project }) => project).filter(Boolean)).size } }
 }
 
 function build(config: Config, store: Store, health: Health, host: string, brief?: Brief) {
@@ -239,6 +267,8 @@ function trim<T extends ReturnType<typeof build>>(body: T): T {
       body.tasks.splice(done, 1)
       continue
     }
+    const people = body.marshal?.people
+    if (people && people.length > 6) { people.pop(); continue }
     const { crews, spare } = body.graph
     const last = spare.ais.pop()
     if (last) {

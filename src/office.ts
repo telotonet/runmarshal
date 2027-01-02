@@ -36,7 +36,7 @@ import { removeSecret, saveSecret } from './vault.ts'
 import type { Secret } from './vault.ts'
 import { tr } from '../web/language.ts'
 
-export interface Brief { runs: Run[], letters: (string | undefined)[], unclear: number, locked: number, sessions: number } // letters: the run of each that waits for a yes
+export interface Brief { runs: Run[], letters: (string | undefined)[], unclear: number, locked: number, sessions: number, people?: Outside[] } // letters: the run of each that waits for a yes
 
 export interface OfficeView {
   words: Word[]
@@ -95,9 +95,10 @@ export class Office {
 
   /** For the hub, which shows it on the phone. What may leave this Mac is decided there. */
   brief(): Brief {
+    const people = this.shown().filter(({ hidden }) => !hidden)
     return {
       runs: this.flows.runs(), letters: this.outbox.waiting().map(({ run }) => run), unclear: this.store.docs<Unclear>('unclear').length,
-      locked: Object.values(this.passes.all()).filter(({ locked }) => locked).length, sessions: working(this.shown().filter(({ hidden }) => !hidden)),
+      locked: Object.values(this.passes.all()).filter(({ locked }) => locked).length, sessions: working(people), people,
     }
   }
 
