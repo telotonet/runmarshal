@@ -9,7 +9,7 @@ import type { Outbox } from './outbox.ts'
 import { agentAllowed, policyOf } from './policy.ts'
 import { lacks } from './ready.ts'
 import type { Check } from './ready.ts'
-import { gist } from './reach.ts'
+import { gist, MARK, read } from './reach.ts'
 import type { Reach } from './reach.ts'
 import type { Runner } from './runner.ts'
 import { clean, redact } from './secrets.ts'
@@ -268,13 +268,12 @@ export class Marshal {
         case 'past': return done(this.past(ai, Math.min(31, Math.max(0, Math.round(Number(args.days ?? 1)) || 0))))
         case 'order': { const crew = crewOf(), reply = await order(this.deps(), { crew: crew.id, text: text('text') }); return done(reply.message, reply.source ? 'time' : `crew:${crew.id}`) }
         case 'session': {
-          const row = this.sessions().find(({ id }) => id === text('id'))
-          if (!row) throw new Error(tr('такой сессии нет'))
-          if (!this.sessionOpen(ai, row.id)) throw new Error(tr('это рабочий проект, и этому ИИ его показывать нельзя'))
-          return done(gist(row.id))
+          const key = this.sessionKey(text('id'))
+          if (!this.sessionOpen(ai, key)) throw new Error(tr('это рабочий проект, и этому ИИ его показывать нельзя'))
+          return done(gist(key))
         }
-        case 'write': { const letter = reach.say(text('id'), text('text'), 'marshal'); return done(tr('сообщение уйдёт, как только сессия освободится'), `session:${letter.to}`) }
-        case 'link': { reach.link(text('a'), text('b'), { note: text('why') }); return done(tr('сессии связаны и узнают новости друг друга'), `session:${text('a')}`) }
+        case 'write': { const letter = reach.say(this.sessionKey(text('id')), text('text'), 'marshal'); return done(tr('сообщение уйдёт, как только сессия освободится'), `session:${letter.to}`) }
+        case 'link': { const a = this.sessionKey(text('a')); reach.link(a, this.sessionKey(text('b')), { note: text('why') }); return done(tr('сессии связаны и узнают новости друг друга'), `session:${a}`) }
         case 'flow': { const run = await flows.begin(text('flow'), { ticket: text('ticket'), text: text('text') }); return done(tr`в работе: ${run.ticket.key ?? run.ticket.title}`, `run:${run.id}`) }
         case 'flow_new': { const flow = flows.save({ ...args, crew: this.crewId(text('crew')), id: undefined, steps: undefined, take: 'ask' }), missing = this.missing(flow); return done(tr`процесс «${flow.name}» создан (${flow.id})` + (missing && tr`. Не хватает: ${missing}`), `flow:${flow.id}`) }
         case 'check': {
@@ -328,6 +327,12 @@ export class Marshal {
   private sessionOpen(ai: string, key: string): boolean {
     const place = this.parts.reach.placeOf(key)
     return place !== undefined && this.mayHear(ai, place.dir)
+  }
+  // An AI often leaves out the program before the number: `ses_1` for `OpenCode:ses_1`.
+  private sessionKey(id: string): string {
+    const all = this.sessions(), found = all.find(one => one.id === id) ?? all.find(one => one.id.slice(one.id.indexOf(':') + 1) === id)
+    if (!found) throw new Error(tr('такой сессии нет'))
+    return found.id
   }
   private sessions(): Outside[] {
     const own = this.store.knownSessions()
@@ -406,7 +411,11 @@ ${Object.entries(DEEDS).map(([name, { args, about }]) => `- ${name} ${args}: ${a
     })
     const tasks = this.store.listTasks({ top: true, limit: 200 }).filter(({ id, state, updatedAt, project, crew, tracker }) => state === 'done' && updatedAt >= since && !inRuns.has(id) && this.mayHear(ai, project, crew, tracker))
       .map(({ title, crew, updatedAt, note }) => `- ${crew}, «${clip(title)}» (${when(updatedAt)})${note ? `: ${clip(note)}` : ''}`)
-    return [`С ${when(since)}.`, works.length > 0 && `Работа в процессах, законченные шаги:\n${works.slice(-60).join('\n')}`, tasks.length > 0 && `Другие задачи команд:\n${tasks.slice(0, 60).join('\n')}`, !works.length && !tasks.length && 'Ничего не закончено.'].filter(Boolean).join('\n\n')
+    const talks = this.sessions().filter(({ id, updated }) => updated >= since && this.sessionOpen(ai, id)).slice(0, 20).map(({ id, project, title, updated, state }) => {
+      const entries = read(id), asked = entries.findLast(({ kind, text }) => kind === 'user' && !text.startsWith(MARK)), said = entries.findLast(({ kind }) => kind === 'text')
+      return `- ${id} (${project})${title ? ` «${clip(title)}»` : ''}, ${when(updated)}, ${STATES[state]}${asked ? `. Просили: ${clip(asked.text.replace(/\s+/g, ' '))}` : ''}${said ? `. Ответ: ${clip(said.text.replace(/\s+/g, ' '), 300)}` : ''}`
+    })
+    return [`С ${when(since)}.`, works.length > 0 && `Работа в процессах, законченные шаги:\n${works.slice(-60).join('\n')}`, tasks.length > 0 && `Другие задачи команд:\n${tasks.slice(0, 60).join('\n')}`, talks.length > 0 && `Сессии, которые владелец вёл сам, последние слова в каждой:\n${talks.join('\n')}`, !works.length && !tasks.length && !talks.length && 'Ничего не закончено.'].filter(Boolean).join('\n\n')
   }
 
   // Only what this very AI has said: another one may have been allowed to see more. Of a crew's news only the first line, the rest was written by others.

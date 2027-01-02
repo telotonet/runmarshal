@@ -128,6 +128,19 @@ test('after words of strangers the owner presses the button himself', async () =
   await assert.rejects(m.lead.press(word.id, 0, true), /уже решено/)
 })
 
+test('a session is found by its number without the program too', async () => {
+  const project = folder(), id = session('cccc7777', project, 'найди объявления', 'Нашёл двадцать'), other = session('dddd7777', project, 'проверь цены', 'Проверил')
+  const short = (key: string) => key.slice(key.indexOf(':') + 1)
+  assert.notEqual(short(id), id)
+  const m = marshal([deed({ do: 'session', id: short(id) }), 'Нашли двадцать.', deed({ do: 'session', id: 'nobody' }), 'Такой нет.', deed({ do: 'link', a: short(id), b: other, why: 'об одном' }), 'Связал.'], {}, project)
+  await m.ask('что в той сессии?')
+  assert.match(m.heard[1].prompt, /Нашёл двадцать/)
+  await m.ask('а та?')
+  assert.match(m.heard[3].prompt, /такой сессии нет/)
+  const { deeds } = await m.ask('свяжи их')
+  assert.deepEqual(deeds!.map(({ state, open }) => [state, open]), [['done', `session:${id}`]], deeds![0].said)
+})
+
 test('a work project stays closed for an AI the owner has not named', async () => {
   const project = folder()
   writeFileSync(join(project, '.git/config'), '[core]\n\trepositoryformatversion = 0\n[remote "origin"]\n\turl = git@git.corp.example:pay/core.git\n')
@@ -258,6 +271,7 @@ test('a ticket of a company stays closed even in a project of his own', async ()
 
 test('he knows what has been done since yesterday, and a closed ticket is only named', async () => {
   const m = marshal([deed({ do: 'past', days: 1 }), 'Сделано.'], { trackers: { jira: { type: 'jira', url: 'https://jira.corp.example', token: 'env:COMPANY_KEY' } } })
+  session('abab1212', folder(), 'найди сервер подешевле', 'Нашёл: **4 евро** в месяц')
   const flow = m.flows.save({ template: 'merge', crew: 'shop' }), [first, second] = flow.steps, hour = 3600_000, morning = new Date().setHours(0, 0, 0, 0)
   const put = (id: string, ended: Record<string, number>, ticket: object, more = {}) => m.store.putDoc('run', id, { id, flow: flow.id, crew: 'shop', state: 'done', steps: flow.steps, at: flow.steps.length, by: Object.fromEntries(Object.entries(ended).map(([id, at]) => [id, { ended: at }])), facts: [], log: [], rounds: 0, heard: [], chat: [], ticket: { text: '', ...ticket }, createdAt: 1, updatedAt: 1, ...more })
   put('a', { [first.id]: morning - 50 * hour, [second.id]: morning - 2 * hour }, { key: 'OWN-1', title: 'Чеки' }, { merge: { url: 'https://git/mr/7' } })
@@ -271,6 +285,7 @@ test('he knows what has been done since yesterday, and a closed ticket is only n
   assert.doesNotMatch(told, /OWN-2|CORP-TITLE/)
   assert.match(told, /PAY-1: рабочий тикет, закрыт для тебя/)
   assert.match(told, /shop, «Поправь шапку» \(/)
+  assert.match(told, /Claude Code:abab1212 \(.*Просили: найди сервер подешевле\. Ответ: Нашёл: .*4 евро/)
 })
 
 test('a limit of the chat service does not leave rooms unread for ever', async () => {
