@@ -6,7 +6,7 @@ import { after, before, test } from 'node:test'
 import { pageFile } from '../src/ui.ts'
 import type { Graph, GraphMember, Helper, NodeState } from '../src/types.ts'
 import { canvasFile, demo, enliven } from '../web/demo.ts'
-import { cloth, hug, hull, inkOn, levels, loners, loopOf, network, settle, space, within, type MenuTarget, type Network } from '../web/graph.ts'
+import { cloth, hug, hull, inkOn, levels, loners, loopOf, loudness, network, settle, space, within, type MenuTarget, type Network } from '../web/graph.ts'
 import { hasChrome, openChrome, type Page } from './chrome.ts'
 
 // ---------- the grid, the loop and the outlines without a browser ----------
@@ -49,6 +49,7 @@ test('only among many crews does one of a single circle go without the name of i
   const net = (many: number): Network => ({ edges: [], services: [], groups: Array.from({ length: many }, (_, i) => ({ id: `c${i}`, name: '', colour: 0 })),
     nodes: Array.from({ length: many }, (_, i) => ({ id: `c${i}/lead`, crew: `c${i}`, lines: 0 })).concat({ id: 'c0/b', crew: 'c0', lines: 0 }) })
   assert.equal(loners(net(12)).size, 0)
+  assert.deepEqual([loudness(true, 'done'), loudness(true, 'working'), loudness(true, 'you'), loudness(false, 'done')], [0.6, 1, 1, 1])
   assert.deepEqual([loners(net(13)).size, loners(net(13)).has('c0')], [12, false])
 })
 

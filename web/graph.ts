@@ -266,6 +266,9 @@ export function loners({ nodes, groups }: Network): Set<string> {
   return new Set(groups.length > MANY ? groups.map(({ id }) => id).filter(id => size.get(id) === 1) : [])
 }
 
+/** How loud the name of a crew is: among many, one that has finished gives way to those who work or wait. */
+export const loudness = (alone: boolean, state?: NodeState): number => alone && state === 'done' ? 0.6 : 1
+
 function hash(text: string): number {
   let h = 2166136261
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619)
@@ -2738,7 +2741,7 @@ export function mountGraph(root: HTMLElement, options: GraphOptions = {}): Graph
 
   function drawNames(): void {
     for (const [id, { group, box, lit, shown, room }] of named()) {
-      const style = nameFace(group), crew = names.has(id), grown = dots.get(group.lead ?? '')?.grow ?? 0
+      const style = nameFace(group), crew = names.has(id), lead = dots.get(group.lead ?? ''), grown = (lead?.grow ?? 0) * (id === hovered || id === selected ? 1 : loudness(alone.has(id), lead?.node.member?.state))
       const colour = crew ? mix(colourOf(id), palette.ink!, hovered === id ? 0.45 : 0.18) : mix(palette[`hue-${group.colour}`]!, palette.ink!, 0.25)
       const text = hovered === id ? cut(group.name, style, root.clientWidth - 24) : cut(group.name, style, nameRoom() * room), half = widthOf(text, style) / 2
       const tag = goalTag(id), lines = parseFloat(style.split(' ')[1]!) * 1.35
