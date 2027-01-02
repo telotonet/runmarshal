@@ -18,7 +18,7 @@ import { addCost, spent } from './choice.ts'
 import { classifyError } from './classify.ts'
 import { accountOf, aiOf, candidates, configError, configWarnings, getConfig, healthKeys, loginOf, own, realPath, updateConfig, watchConfig } from './config.ts'
 import { chatModels, findApi, freeModels, modelIn, siteOf } from './connect.ts'
-import { spentWith } from './course.ts'
+import { spentWith, takenBack } from './course.ts'
 import { criteriaOf, openSteps, resultOf, Several } from './crew.ts'
 import { closedInside, forgetProjects, foundProjects } from './found.ts'
 import type { ServedEvent } from './gateway/engine.ts'
@@ -1543,7 +1543,7 @@ async function api(deps: Deps, req: IncomingMessage, res: ServerResponse, url: U
       }
       case 'GET tasks/:id/work': {
         const config = getConfig(), known = task!.crew !== undefined && Object.hasOwn(config.crews, task!.crew)
-        return ok({ ...await taskResult(deps, id!), at: task!.updatedAt, files: await runner.diffs(id!).catch(() => undefined), stops: known && task!.mode !== 'goal' ? wayOf(config, store, health, task!).stops : [] })
+        return ok({ ...await taskResult(deps, id!), at: task!.updatedAt, ...(takenBack(task!) && { undone: true }), files: await runner.diffs(id!).catch(() => undefined), stops: known && task!.mode !== 'goal' ? wayOf(config, store, health, task!).stops : [] })
       }
       case 'GET tasks/:id/handover': return ok(await runner.handover(id!))
       case 'GET tasks/:id/talk': return ok(talkOf(store, task!, limitOf(url, 60), Number(url.searchParams.get('before')) || undefined,

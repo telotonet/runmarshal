@@ -2733,6 +2733,10 @@ const labels: Record<string, string> = {
   "Весь ответ команды": "The team's whole answer",
   "Что сделано": "What was done",
   "**Готово: «Починить оплату с телефона».**\n\nКнопка больше не прячется под клавиатурой.": "**Done: \"Fix paying from the phone\".**\n\nThe button no longer hides under the keyboard.",
+  "Что доделать": "What to finish",
+  "Та же команда продолжит с этого места": "The same team will go on from here",
+  "Доделать": "Send back",
+  "Вернуть файлы, какими были?": "Put the files back as they were?",
 }
 
 function translate(text: string): string {

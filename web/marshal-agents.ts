@@ -132,7 +132,7 @@ export function sessionPanel(host: Host, id: string): Child[] | undefined {
   ]
 }
 
-interface Told { title: string, state: string, note?: string, answer?: string, at: number, criteria: Criterion[], files?: FileDiff[], stops: Stop[] }
+interface Told { title: string, state: string, note?: string, answer?: string, at: number, criteria: Criterion[], files?: FileDiff[], stops: Stop[], undone?: true }
 let result: { id: string, at: number, told?: Told, error?: string } | undefined
 const opened = new Set<string>(), openedFiles = new Set<string>()
 let looked: { crew: string, step: string } | undefined, work: { id: string, at: number, entries?: Entry[], error?: string } | undefined
@@ -178,13 +178,18 @@ export function workPanel(host: Host, id: string): Child[] {
   }
   const { told, error } = result
   if (!told) return [el('p', 'none', error ?? tr('Читаю…'))]
-  const { title, note, answer, criteria, files, stops, state } = told, crew = host.graph.crews.find(({ recent, task }) => task?.id === id || recent.some(item => item.id === id))
+  const { title, note, answer, criteria, files, stops, state, undone } = told, say = `work-${id}-say`, over = ['done', 'failed', 'stopped'].includes(state), again = () => { result = undefined }
+  const crew = host.graph.crews.find(({ recent, task }) => task?.id === id || recent.some(item => item.id === id))
   return [
     el('header', '', crew && button(crew.name, 'text', () => host.open({ kind: 'crew', id: crew.id })), el('h2', '', title), el('p', state === 'failed' ? 'wrong' : '', note), el('small', '', ago(told.at))),
     criteria.length > 0 && el('ul', 'signs', ...criteria.map(({ text, met, how }) => el('li', met === 'yes' ? 'done' : met === 'no' ? 'bad' : 'next', el('b', '', text), how && el('p', '', how)))),
     files && el('section', 'part files', el('h3', '', tr('Что изменилось')), fileList(files, opened, id, openedFiles)),
     stops.length > 0 && el('section', 'part', el('h3', '', tr('Кто что делал')), way(host, id, stops)),
     answer && foldAs(`answer-${id}`, tr('Весь ответ команды'), false, rich(answer)),
+    over && crew && !crew.locked && el('div', 'foot', undone && el('p', 'hint', tr('Файлы снова такие, какими были')),
+      field(tr('Что доделать'), area(say, '', { rows: 2, hint: tr('Та же команда продолжит с этого места') })),
+      el('div', 'acts', main(tr('Доделать'), () => host.attempt(async () => { await host.api(`/api/tasks/${encodeURIComponent(id)}/say`, 'POST', { text: typed(say) }); forget(say); again() }, tr('Передал'))),
+        !undone && !!files?.length && sure(tr('Вернуть как было'), tr('Вернуть файлы, какими были?'), () => host.attempt(async () => { await host.api(`/api/tasks/${encodeURIComponent(id)}/undo`, 'POST'); again() }, tr('Файлы снова такие, какими были'))))),
   ]
 }
 

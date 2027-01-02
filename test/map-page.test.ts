@@ -266,6 +266,17 @@ test('a task that is over opens: what came out, what has changed and who did wha
   for (const part of ['Готово, тесты прошли', 'С телефона можно оплатить заказ', 'прошёл оплату на экране 375 точек', 'Что изменилось', 'Кто что делал', 'Исполнитель · 9 мин']) assert.ok(text.includes(part), part)
   await page.run(`[...document.querySelectorAll('#drawer summary')].find(node => node.textContent.includes('Весь ответ команды')).click()`)
   await page.until(`document.querySelector('#drawer .rich b')?.textContent === 'всегда видна'`)
+  // More to do, or not that at all: both right here.
+  await page.run(`window.sent = []; const real = fetch; window.fetch = (to, options) => options?.method === 'POST' && /tasks\\/r1/.test(to) ? (sent.push([new URL(to, location.href).pathname, options.body ?? '']), Promise.resolve(new Response('{}', { headers: { 'content-type': 'application/json' } }))) : real(to, options); 0`)
+  await page.run(`(() => { const box = document.querySelector('#drawer textarea'); box.value = 'и на планшете'; box.dispatchEvent(new Event('input', { bubbles: true })); [...document.querySelectorAll('#drawer button')].find(node => node.textContent === 'Доделать').click() })()`)
+  await page.until(`sent.length === 1 && document.querySelector('#drawer textarea')?.value === ''`)
+  await page.run(`[...document.querySelectorAll('#drawer button')].find(node => node.textContent === 'Вернуть как было').click()`)
+  await page.until(`[...document.querySelectorAll('#drawer button')].some(node => node.textContent === 'Вернуть файлы, какими были?')`)
+  assert.equal(await page.run(`sent.length`), 1, 'one press only asks')
+  await page.run(`[...document.querySelectorAll('#drawer button')].find(node => node.textContent === 'Вернуть файлы, какими были?').click()`)
+  await page.until(`sent.length === 2`)
+  assert.deepEqual(await page.run(`sent`), [['/api/tasks/r1/say', '{"text":"и на планшете"}'], ['/api/tasks/r1/undo', '']])
+  await page.until(`document.querySelector('#drawer .signs')`)
   await page.run(`[...document.querySelectorAll('#drawer header button')].find(node => node.textContent === 'Магазин мерча').click()`)
   await page.until(`document.querySelector('#drawer')?.innerText.includes('Настройки команды')`)
   // The marshal has told about it in the talk, and the same opens from there.
