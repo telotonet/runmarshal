@@ -66,6 +66,22 @@ const merged = (co: Company, iid = 1) => Object.assign(co.merges[iid - 1], { sta
 const probe = (co: Company) => [{ kind: 'http', url: `${co.url}/health` }]
 const withProbes = (flows: Flows, flow: Flow, probes: unknown[]) => flows.save({ id: flow.id, steps: flow.steps.map(step => step.type === 'watch' ? { ...step, probes } : step) })
 
+test('the owner reads the code before the merge request and sends it back to the crew', async () => {
+  const w = await office(), { co } = w, { flows, outbox } = w.at
+  co.tickets = { 'APP-1': { summary: 'Починить', status: 'To Do' } }
+  const { id } = await flows.begin(flows.save({ template: 'merge', crew: 'app', tracker: 'jira' }).id, { ticket: 'APP-1' })
+  const first = await w.on(id, 'Открыть MR', 'you'), [old] = outbox.waiting()
+  await flows.decide(id, { word: 'say', text: 'проверь ещё отрицательную сумму' })
+  assert.equal(outbox.get(old.id)!.state, 'refused', 'the old code can not be sent any more')
+  await w.until(id, run => run.state === 'you' && run.commit !== first.commit, 'made anew')
+  assert.match(w.built()[1].prompt, /отрицательную сумму/)
+  assert.deepEqual((await flows.changes(id))[0].added, 2)
+  assert.equal(outbox.waiting().length, 1)
+  await w.yes(id)
+  await w.on(id, 'Пройти ревью', 'waits')
+  assert.equal(co.merges.length, 1)
+})
+
 test('a run that stood because of a key goes on when a new one is put in', async () => {
   const w = await office(), { co } = w, { flows } = w.at
   co.tickets = { 'APP-1': { summary: 'Починить', status: 'To Do' } }
@@ -104,12 +120,16 @@ test('a ticket goes all the way to production: merge request, review, dev, prod,
   assert.equal(git(w.bare, 'show', `${co.merges[0].branch}:a.txt`), 'one\nправка 1')
   assert.deepEqual(co.links, [{ key: 'APP-1', url: `${co.url}/group/app/-/merge_requests/1` }])
   assert.equal(first.branch, co.merges[0].branch)
+  const lines = async () => (await flows.changes(id)).map(({ path, lines }) => [path, ...lines!.filter(line => /^[+-]/.test(line))])
+  assert.deepEqual(await lines(), [['a.txt', '+правка 1']], 'the code is seen before the yes')
   assert.equal(readFileSync(join(w.dir, 'a.txt'), 'utf8'), 'one\n', 'the folder of the owner is not touched')
 
   // The lead writes, the crew mends, the same merge request grows without another question.
   co.merges[0].notes.push({ id: 11, who: 'lead', text: 'переименуй переменную' })
   await w.later(6 * 60_000)
   await w.until(id, run => run.rounds === 1 && run.steps[run.at].type === 'review' && run.state === 'waits', 'mended')
+  git(w.dir, 'update-ref', 'refs/remotes/origin/main', flows.run(id).commit!)
+  assert.deepEqual(await lines(), [['a.txt', '+правка 1', '+правка 2']], 'all of it, after the merge too')
   assert.match(w.built()[1].prompt, /lead: переименуй переменную/)
   assert.equal(git(w.bare, 'show', `${co.merges[0].branch}:a.txt`), 'one\nправка 1\nправка 2')
   assert.equal(git(w.bare, 'rev-list', '--count', `main..${co.merges[0].branch}`), '2')

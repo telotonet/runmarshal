@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { getConfig, own } from './config.ts'
-import { remoteUrl } from './git.ts'
+import { fileDiffs, leftAt, remoteUrl } from './git.ts'
 import { find, one } from './jira.ts'
 import type { Ticket } from './jira.ts'
 import type { Out, Outbox, Post } from './outbox.ts'
@@ -13,7 +13,7 @@ import type { MergeRequest, Probe, Remark, Service } from './services.ts'
 import type { ChatRow, Store } from './store.ts'
 import { jsonIn } from './think.ts'
 import { companyOf } from './trackers.ts'
-import type { Task, TrackerConfig } from './types.ts'
+import type { FileDiff, Task, TrackerConfig } from './types.ts'
 import { tr } from '../web/language.ts'
 
 // A flow leads a piece of work from a ticket to production. Each run stands on one step, remembers everything about its own
@@ -75,6 +75,7 @@ export interface Run {
   rounds: number
   branch?: string
   commit?: string
+  base?: string            // where that commit has left the target branch
   gitlab?: { service: string, project: string }
   merge?: MergeRequest
   heard: string[]          // ids of remarks that were dealt with
@@ -287,7 +288,7 @@ export class Flows {
   private fix(run: Run, why: string): Run {
     const old = run.merge && tr`${run.merge.url} уже слит`
     run.facts = [...run.facts, ...(old ? [old] : []), `После этого: ${why}`]
-    Object.assign(run, { task: undefined, merge: undefined, commit: undefined, pushed: undefined, redo: undefined, branch: run.branch && nextBranch(run.branch), state: 'going', wakeAt: undefined })
+    Object.assign(run, { task: undefined, merge: undefined, commit: undefined, base: undefined, pushed: undefined, redo: undefined, branch: run.branch && nextBranch(run.branch), state: 'going', wakeAt: undefined })
     this.go(run, 'work')
     this.log(run, tr`Чиним: ${why}`, 'bad')
     this.put(run)
@@ -309,6 +310,14 @@ export class Flows {
       if (flow.auto && now - (flow.lookedAt ?? 0) > 5 * MINUTE) void this.look(flow.id)
     }
     for (const run of runs) if ((run.state === 'going' || run.state === 'waits') && (run.wakeAt ?? 0) <= now && !this.moving.has(run.id)) this.wake(run.id)
+  }
+
+  /** The code of the merge request, as people will see it there. */
+  async changes(id: string): Promise<FileDiff[]> {
+    const run = this.run(id)
+    if (!run.commit) return fail(tr('Кода для MR ещё нет'))
+    const { project } = own(getConfig().crews, run.crew) ?? fail(tr('Команды больше нет'))
+    return fileDiffs(project, run.base ?? `${run.commit}^`, run.commit)
   }
 
   /** A new key has been put in: what stood because of the old one goes on. */
@@ -503,6 +512,8 @@ export class Flows {
       if (old && commit === run.pushed) return { next: tr('новых правок нет') }
       if (old && !grows) run.branch = nextBranch(run.branch)
       const post: Post = { kind: 'merge', ...(grows && { iid: old!.iid }), service: service.id, project: run.gitlab.project, dir, commit, branch: run.branch, target: flow.target ?? await defaultBranch(service, run.gitlab.project), ...(run.ticket.tracker && key && { tracker: run.ticket.tracker, key }) }
+      // Once it is merged the two can not be told apart any more, so it is kept.
+      run.base = await leftAt(dir, commit, post.target) ?? run.base
       run.commit = commit
       const task = this.store.getTask(run.task!)
       const text = step.text ? this.fill(run, step) : [task?.note, run.ticket.url && tr`Тикет: ${run.ticket.url}`].filter(Boolean).join('\n\n')

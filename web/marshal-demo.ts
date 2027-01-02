@@ -5,11 +5,15 @@ import type { Flow, Run, StepState, StepType } from '../src/flow.ts'
 import type { Word } from '../src/marshal.ts'
 import { lacks } from '../src/ready.ts'
 import { SERVICES } from '../src/services.ts'
-import type { Graph } from '../src/types.ts'
+import type { FileDiff, Graph } from '../src/types.ts'
 
 // Invented data for the page of the marshal. It answers the buttons, but only in memory.
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE
+const FILES: FileDiff[] = [
+  { path: 'src/payments/sum.ts', kind: 'changed', added: 3, removed: 1, lines: ['@@ -12,4 +12,6 @@', ' export function total(rows: Row[]): number {', '-  return rows.reduce((sum, { price }) => sum + price, 0)', '+  // kopecks, never fractions', '+  const cents = rows.reduce((sum, { price }) => sum + Math.round(price * 100), 0)', '+  return cents / 100', ' }'] },
+  { path: 'src/payments/sum.test.ts', kind: 'added', added: 4, removed: 0, lines: ['@@ -0,0 +1,4 @@', "+import { total } from './sum.ts'", '+', "+test('0.1 and 0.2 make 0.3', () =>", '+  assert.equal(total([{ price: 0.1 }, { price: 0.2 }]), 0.3))'] },
+]
 
 export function officeDemo(graph: () => Graph, tell: (kind: string, id: string, word?: Word) => void, empty = false) {
   const now = Date.now(), at = (minutes: number) => now - minutes * MINUTE, crews = graph().crews.slice(0, 4), [one, two] = [crews[0]?.id ?? 'a', crews[1]?.id ?? 'b']
@@ -38,12 +42,14 @@ export function officeDemo(graph: () => Graph, tell: (kind: string, id: string, 
       run('r2', prod, 'PAY-220', tr('Показать комиссию до оплаты'), 'asks', 0, ''),
       run('r3', prod, 'PAY-215', tr('Повторный платёж при обрыве связи'), 'going', 1, tr('команда работает')),
       run('r4', prod, 'PAY-207', tr('Чеки за прошлый месяц'), 'you', 6, tr('Комментарий в PAY-207: нужно ваше «да»'), { merge: { ...merge(411), state: 'merged' } }),
-      run('r5', prod, 'PAY-211', tr('Платёж на ноль рублей падает'), 'waits', 3, tr('ждём ревью: ivan, сборка зелёная'), { merge: merge(418), wakeAt: now + 4 * MINUTE, rounds: 1 }),
+      run('r8', prod, 'PAY-233', tr('Сумма не округляется в меньшую сторону'), 'you', 2, tr('Открыть MR в pay/api: нужно ваше «да»'), { commit: 'c8' }),
+      run('r5', prod, 'PAY-211', tr('Платёж на ноль рублей падает'), 'waits', 3, tr('ждём ревью: ivan, сборка зелёная'), { commit: 'c5', merge: merge(418), wakeAt: now + 4 * MINUTE, rounds: 1 }),
       run('r6', prod, 'PAY-190', tr('Лимиты на переводы между счетами'), 'waits', 8, tr('всё спокойно, проверок 41, ещё 13 ч'), { merge: { ...merge(402), state: 'merged' }, wakeAt: now + 9 * MINUTE }),
       run('r7', answer, 'SUP-31', tr('Почему письма приходят дважды'), 'going', 1, tr('команда работает')),
     ],
     templates: TEMPLATES.map(template => ({ ...template, name: tr(template.name), about: tr(template.about) })), steps: Object.fromEntries(Object.entries(STEP_TITLES).map(([type, title]) => [type, tr(title)])) as Record<StepType, string>,
-    out: [{ id: 'o1', run: 'r4', title: tr('Комментарий в PAY-207'), text: tr('Проверено на dev. Наблюдали 4 ч, проверок 25, сбоев нет.\n') + url + '411', post: { kind: 'comment', tracker: 'jira', key: 'PAY-207' }, state: 'asks', at: at(6) }],
+    out: [{ id: 'o1', run: 'r4', title: tr('Комментарий в PAY-207'), text: tr('Проверено на dev. Наблюдали 4 ч, проверок 25, сбоев нет.\n') + url + '411', post: { kind: 'comment', tracker: 'jira', key: 'PAY-207' }, state: 'asks', at: at(6) },
+      { id: 'o2', run: 'r8', title: tr`Открыть MR в ${'pay/api'}`, subject: tr('PAY-233 Сумма не округляется в меньшую сторону'), text: tr('Сумма считалась в рублях с дробью, теперь в копейках. Добавлен тест на спорные значения.'), post: { kind: 'merge', service: 'gl', project: 'pay/api', dir: '', commit: 'c8', branch: 'PAY-233', target: 'main' }, state: 'asks', at: at(3) }],
     unclear: [{ id: 'u1', at: at(14), runs: ['r5', 'r3'], row: { id: 'u1', service: 'rc', room: tr('Платежи'), who: 'ivan', text: tr('глянул твой MR, там тест забыли на отрицательную сумму'), at: at(14), mine: false } }],
     sessions: [
       { id: 'Claude Code:s1', parent: null, source: 'Claude Code', project: 'api', title: tr('Новый формат ответа API'), model: 'opus', agent: '', tool: 'Edit', state: 'busy', updated: at(.3) },
@@ -101,8 +107,10 @@ export function officeDemo(graph: () => Graph, tell: (kind: string, id: string, 
       return made
     }
     if (kind === 'runs') {
+      if (action === 'changes') return { files: FILES }
       const own = find(data.runs)!, step = own.steps[own.at]
       if (body.word === 'stop') own.state = 'stopped'
+      else if (body.word === 'say') { data.out = data.out.filter(out => out.run !== own.id); own.at = own.steps.findIndex(({ type }) => type === 'work'); own.state = 'going'; own.by[own.steps[own.at].id] = { since: Date.now(), note: tr('команда работает') } }
       else { own.state = 'going'; if (body.word === 'next') { own.by[step.id] = { ended: Date.now(), note: tr('готово') }; own.at++ } }
       return own
     }

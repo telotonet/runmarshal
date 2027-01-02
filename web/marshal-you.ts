@@ -1,10 +1,12 @@
 import { tr } from './language.ts'
+import { file, sumLine } from './accept.ts'
 import { button, el } from './parts.ts'
 import type { Child } from './parts.ts'
-import { ago, area, empty, field, forget, head, input, link, main, quiet, typed } from './marshal-parts.ts'
+import { ago, area, empty, field, forget, head, input, link, main, quiet, typed, write } from './marshal-parts.ts'
 import type { Host } from './marshal-parts.ts'
 import type { Run } from '../src/flow.ts'
 import type { Out } from '../src/outbox.ts'
+import type { FileDiff } from '../src/types.ts'
 
 // Everything that cannot go on without the owner, in one list, each with its own answer right there.
 
@@ -18,19 +20,39 @@ export const runName = ({ ticket }: Run): string => ticket.key ? `${ticket.key} 
 const inFlow = (host: Host, task?: string) => host.office.runs.some(run => run.task !== undefined && run.task === task && run.state !== 'stopped')
 export const flowName = (host: Host, run: Run) => host.office.flows.find(({ id }) => id === run.flow)?.name ?? ''
 
+// The code of a merge request is seen before the yes. Asked once for every commit.
+const changes = new Map<string, { files?: FileDiff[], error?: string }>(), seen = new Set<string>()
+export function changesOf(host: Host, run: string, commit: string): HTMLElement {
+  const key = `${run}:${commit}`, known = changes.get(key), all = typed(`all-${key}`) === 'yes', most = all ? 1000 : 12
+  if (!known) { changes.set(key, {}); void host.api(path('runs', run) + '/changes').then(({ files }) => changes.set(key, { files }), error => changes.set(key, { error: error.message })).then(() => host.draw()) }
+  const { files, error } = known ?? {}
+  return el('div', 'files', !files ? el('p', error ? 'wrong' : 'none', error ?? tr('Смотрю, что изменилось…')) : sumLine(files),
+    ...(files ?? []).slice(0, most).map(item => file(item, seen, `${key}:${item.path}`)), (files?.length ?? 0) > most && button(tr`Ещё файлов: ${files!.length - most}`, 'text', () => { write(`all-${key}`, 'yes'); host.draw() }))
+}
+
 function letter(host: Host, out: Out): Child[] {
   const text = `out-${out.id}-text`, subject = `out-${out.id}-subject`, { post } = out
-  const silent = post.kind === 'move'
+  const silent = post.kind === 'move', back = `out-${out.id}-back`, run = host.office.runs.find(({ id }) => id === out.run)
+  // What he has seen in the code goes to the crew, and a new letter comes in the place of this one.
+  if (post.kind === 'merge' && run && typed(`${back}-on`)) return [
+    changesOf(host, run.id, post.commit),
+    field(tr('Что переделать'), area(back, '', { rows: 3 })),
+    el('div', 'acts', main(tr('Передать команде'), () => host.attempt(async () => {
+      await host.api(path('runs', run.id), 'POST', { word: 'say', text: typed(back) })
+      forget(`out-${out.id}`)
+    }, tr('Передал команде'))), button(tr('Отмена'), '', () => { forget(back); host.draw() }))]
   return [
     out.error && el('p', 'wrong', out.error),
     out.subject !== undefined && field(tr('Заголовок'), input(subject, out.subject)),
     !silent && field(post.kind === 'merge' ? tr('Описание') : tr('Текст'), area(text, out.text, { rows: Math.min(10, Math.max(3, out.text.split('\n').length + 1)) })),
+    post.kind === 'merge' && out.run && changesOf(host, out.run, post.commit),
     el('div', 'acts',
       main(out.state === 'failed' ? tr('Отправить ещё раз') : silent ? tr('Передвинуть') : post.kind === 'merge' ? tr('Открыть MR') : tr('Отправить'), () => host.attempt(async () => {
         const sent: Out = await host.api(path('out', out.id), 'POST', { yes: true, ...(!silent && { text: typed(text, out.text) }), ...(out.subject !== undefined && { subject: typed(subject, out.subject) }) })
         if (sent.state === 'failed') throw new Error(sent.error)
         forget(`out-${out.id}`)
       }, tr('Ушло'))),
+      post.kind === 'merge' && run && button(tr('Вернуть команде'), '', () => { write(`${back}-on`, 'yes'); host.draw() }),
       quiet(tr('Не надо'), () => host.attempt(() => host.api(path('out', out.id), 'POST', { yes: false })))),
   ]
 }

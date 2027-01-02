@@ -2,7 +2,7 @@ import { tr } from './language.ts'
 import { button, el, sure } from './parts.ts'
 import type { Child } from './parts.ts'
 import { runMarks, runNote } from './marshal-chat.ts'
-import { answers, decide, flowName } from './marshal-you.ts'
+import { answers, changesOf, decide, flowName } from './marshal-you.ts'
 import { ago, area, choices, choose, connect, day, empty, field, forget, head, input, link, main, quiet, tick, ticked, typed, write } from './marshal-parts.ts'
 import type { Host } from './marshal-parts.ts'
 import type { Flow, Run, Step, StepType } from '../src/flow.ts'
@@ -215,6 +215,7 @@ export function runPanel(host: Host, id: string): Child[] | undefined {
     you && el('div', 'need-box', ...answers(host, run)),
     el('ol', 'steps', ...run.steps.map((step, index) => { const state = run.by[step.id], mark = runMarks(run)[index]; return el('li', mark, el('b', '', step.title), state?.ended ? el('time', '', day(state.ended)) : false, index <= run.at && state?.note && el('small', '', state.note)) })),
     live && !you && run.state !== 'asks' && el('div', '', field(tr('Уточнить'), area(say, '', { rows: 2, hint: tr('Команда учтёт это в работе') })), el('div', 'acts', main(tr('Передать'), () => host.attempt(async () => { await host.api(`/api/runs/${id}`, 'POST', { word: 'say', text: typed(say) }); forget(say) }, tr('Передал'))), quiet(tr('Пропустить шаг'), () => decide(host, run, 'next')))),
+    run.commit && !(you && host.office.out.some(out => out.run === run.id && out.post.kind === 'merge')) && el('section', 'part', el('h3', '', tr('Код')), changesOf(host, run.id, run.commit)),
     run.facts.length > 0 && el('details', '', el('summary', '', tr`Что известно из других мест: ${run.facts.length}`), el('ul', '', ...run.facts.map(fact => el('li', '', fact)))),
     el('details', 'log', el('summary', '', tr('История')), ...[...run.log].reverse().map(({ at, text, tone }) => el('p', tone ?? '', el('time', '', day(at)), text))),
     live && el('div', 'acts', sure(tr('Остановить работу'), tr('Точно остановить?'), () => decide(host, run, 'stop'))),

@@ -2601,6 +2601,17 @@ const labels: Record<string, string> = {
   "Ключ подходит. Работа пошла дальше": "The key fits. The work goes on",
   ": нужен новый ключ": ": a new key is needed",
   "Найти что угодно": "Find anything",
+  "Код": "Code",
+  "Смотрю, что изменилось…": "Looking at what has changed…",
+  "Ещё файлов:": "More files:",
+  "Кода для MR ещё нет": "There is no code for a merge request yet",
+  "Сумма не округляется в меньшую сторону": "Totals are rounded the wrong way",
+  "Открыть MR в pay/api: нужно ваше «да»": "Open MR in pay/api: needs your yes",
+  "PAY-233 Сумма не округляется в меньшую сторону": "PAY-233 Totals are rounded the wrong way",
+  "Сумма считалась в рублях с дробью, теперь в копейках. Добавлен тест на спорные значения.": "Totals were counted in fractions, now in whole cents. Added a test for the awkward values.",
+  "Вернуть команде": "Send back to the team",
+  "Что переделать": "What to redo",
+  "Передать команде": "Send to the team",
 }
 
 function translate(text: string): string {

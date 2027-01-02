@@ -164,10 +164,14 @@ export const head = (title: string, about: string, ...actions: Child[]): HTMLEle
   el('header', 'head', el('div', '', el('h1', '', title), el('p', '', about)), el('div', 'acts', ...actions))
 export const empty = (title: string, about: string, ...actions: Child[]): HTMLElement => el('div', 'empty', el('b', '', title), el('p', '', about), el('div', 'acts', ...actions))
 
+const named = (part: HTMLDetailsElement): string => part.querySelector('summary')?.textContent ?? ''
 /** New contents only when something is different: then hovers, selections and animations go on undisturbed. */
 export function fill(node: HTMLElement, children: Child[], draw: () => void): void {
   const fresh = el('div')
   fresh.append(...children.filter(child => child instanceof Node || Boolean(child)) as (Node | string)[])
+  // What the owner has unfolded stays so.
+  const unfolded = new Set([...node.querySelectorAll('details')].filter(({ open }) => open).map(named))
+  for (const part of fresh.querySelectorAll('details')) part.open ||= unfolded.has(named(part))
   const now = el('div')
   now.append(...[...node.childNodes].map(child => child.cloneNode(true)))
   if (fresh.isEqualNode(now)) return

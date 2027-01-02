@@ -190,6 +190,11 @@ export async function fileDiffs(dir: string, from: string, to: string): Promise<
   return files
 }
 
+/** Where a commit has left the branch it is meant for, as far as is known here without asking the server. */
+export async function leftAt(dir: string, commit: string, target: string): Promise<string | undefined> {
+  return line(git(await topLevel(dir), ['merge-base', `refs/remotes/origin/${target}`, commit])).catch(() => undefined)
+}
+
 const commitTree = (root: string, tree: string, parent: string, message: string): Promise<string> =>
   line(git(root, ['commit-tree', '--no-gpg-sign', tree, '-p', parent, '-m', message]))
 

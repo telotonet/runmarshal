@@ -129,6 +129,7 @@ export class Office {
       case 'POST flows/:id/check': return { checks: await this.check(key) }
       case 'GET flows/:id/hints': return hints(this.store, this.flows.flow(key))
       case 'POST flows/:id/look': return await this.flows.look(key), this.flows.flow(key)
+      case 'GET runs/:id/changes': return { files: await this.flows.changes(key) }
       case 'POST runs/:id': return this.flows.decide(key, await body() as { word: string })
 
       case 'POST out/:id': { const { yes, text, subject } = await body(); return yes === true ? this.outbox.send(key, { text, subject }) : this.outbox.refuse(key) }
@@ -215,6 +216,6 @@ const nameOf = (ai?: string) => ai && (aiOf(getConfig(), ai)?.config.name ?? ai)
 export const OFFICE_ROUTES = [
   'GET office', 'POST marshal', 'DELETE marshal', 'PATCH marshal', 'POST marshal/:id/stop', 'POST marshal/:id/press',
   'GET outside/:id', 'POST outside/:id', 'DELETE letters/:id', 'POST pairs', 'PATCH pairs/:id', 'DELETE pairs/:id',
-  'POST flows', 'DELETE flows/:id', 'POST flows/:id/begin', 'POST flows/:id/look', 'POST flows/:id/check', 'GET flows/:id/hints', 'POST runs/:id', 'POST out/:id', 'POST unclear/:id', 'PATCH digest', 'POST digest',
+  'POST flows', 'DELETE flows/:id', 'POST flows/:id/begin', 'POST flows/:id/look', 'POST flows/:id/check', 'GET flows/:id/hints', 'GET runs/:id/changes', 'POST runs/:id', 'POST out/:id', 'POST unclear/:id', 'PATCH digest', 'POST digest',
   'POST secrets', 'DELETE secrets/:id', 'POST services', 'POST services/:id/key', 'GET services/:id/desks', 'PATCH services/:id', 'DELETE services/:id',
 ]
