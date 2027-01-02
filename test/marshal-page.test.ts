@@ -81,13 +81,13 @@ test('the owner talks to the marshal, keeps a key, connects Jira and sets up a f
   await shows('как дела?', '.words')
 
   // He looks at another window while a work begins to wait for him.
-  await page.run(`window.Notification = class { static permission = 'granted'; constructor(title, { body }) { window.note = this; this.text = title + ': ' + body } close() {} }; document.hasFocus = () => false`)
+  await page.run(`window.Notification = class { static permission = 'granted'; constructor(title, { body }) { this.text = title + ': ' + body; if (this.text.startsWith('Пускать ли в пятницу')) window.note = this } close() {} }; document.hasFocus = () => false`)
   await page.run(`(async () => {
     const post = (path, body) => fetch(path, { method: 'POST', headers: { authorization: 'Bearer ' + localStorage.getItem('baton-page'), 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(answer => answer.json())
     const { id } = await post('/api/flows', { name: 'Решение', crew: 'site', steps: [{ type: 'confirm', title: 'Решить' }] })
     await post('/api/flows/' + id + '/begin', { text: 'Пускать ли в пятницу' })
   })()`)
-  await page.until(`window.note?.text.startsWith('Пускать ли в пятницу')`)
+  await page.until(`window.note`)
   await page.run('window.note.onclick()')
   await shows('Пускать ли в пятницу', '#main.you')
 })
