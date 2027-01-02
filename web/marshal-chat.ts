@@ -171,10 +171,12 @@ function welcome(host: Host): HTMLElement {
   if (!host.office.ai.now && !host.office.ai.all.length) return nobody(host)
   const { office } = host, wait = asks(host).length, work = working(host).length
   const first = !office.crews.length
-  const tries = first ? [] : [tr('Что сейчас происходит?'), office.flows.length ? tr('Возьми в работу тикет ') : tr('Настрой процесс: тикет из Jira до прода'), office.runs.length > 0 ? tr('Что сделано со вчера? Напиши коротко, для дейлика') : tr('Что решили в чате за последние дни?')]
+  // A whole question is asked at one press, and what has to be finished goes into the box first.
+  const whole = [...(office.sessions.length || !first ? [tr('Что сегодня сделали агенты?'), tr('Кто застрял или ждёт меня?')] : []), ...(office.runs.length ? [tr('Что сделано со вчера? Напиши коротко, для дейлика')] : [])]
+  const begun = first ? [] : [office.flows.length ? tr('Возьми в работу тикет ') : tr('Настрой процесс: тикет из Jira до прода')]
   return el('div', 'welcome', el('h1', '', first ? tr('Начнём с проекта') : wait ? tr`Ждёт вас: ${wait}` : work ? tr`В работе: ${work}` : tr('Всё спокойно')),
     el('p', '', first ? tr('Добавьте папку с кодом, и у неё появится команда агентов. Дальше пишите сюда: я разберусь, раздам работу и расскажу, что вышло.') : tr('Пишите мне как коллеге: отдам задачу нужной команде, загляну в любую сессию Claude Code, Codex или OpenCode, свяжу их между собой.')),
-    el('div', 'tries', first && button(tr('Добавить проект'), 'main', () => host.open({ kind: 'project' })), ...tries.map(text => button(text, '', () => { const box = document.getElementById(SAY) as HTMLTextAreaElement; write(SAY, text); box.value = text; box.focus() }))),
+    el('div', 'tries', first && button(tr('Добавить проект'), 'main', () => host.open({ kind: 'project' })), ...whole.map(text => button(text, '', () => sendWord(host, text))), ...begun.map(text => button(text, '', () => { const box = document.getElementById(SAY) as HTMLTextAreaElement; write(SAY, text); box.value = text; box.focus() }))),
     first && el('div', 'near', ...(folders(host) ?? []).slice(0, 5).map(({ path, name, where, at }) => strip({ state: 'next', sign: '', title: name, note: where, at: at ? ago(at) : undefined, open: () => takeFolder(host, path, name) }))))
 }
 

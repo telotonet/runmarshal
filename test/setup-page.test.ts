@@ -207,6 +207,15 @@ test('when there is nobody to answer, the marshal says how to get somebody and l
   await page.until(`document.body.innerText.includes('Пока никто не вошёл.')`)
   await page.run(`${look}.click()`)
   await page.until(`document.querySelector('.welcome') && !document.querySelector('.welcome').innerText.includes('claude auth login')`)
+  // A whole question goes at one press, one that has to be finished waits in the box.
+  await page.run(`window.said = []; const send = fetch; window.fetch = (to, options) => { if (String(to).endsWith('/api/marshal') && options?.method === 'POST') said.push(JSON.parse(options.body).text); return send(to, options) }; 0`)
+  const press = (text: string) => page.run(`[...document.querySelectorAll('.welcome button')].find(node => node.textContent.startsWith('${text}')).click()`)
+  await press('Настрой процесс')
+  assert.equal(await page.run(`document.querySelector('.composer textarea').value`), 'Настрой процесс: тикет из Jira до прода')
+  assert.deepEqual(await page.run('said'), [])
+  await press('Кто застрял')
+  await page.until('said.length')
+  assert.deepEqual(await page.run('said'), ['Кто застрял или ждёт меня?'])
   // What tickets need stands where tickets are, and not beside every talk.
   assert.equal(await page.run(`document.body.innerText.includes('Чтобы тикеты шли сами')`), false)
   await page.run(`location.hash = 'flows'`)

@@ -2012,10 +2012,8 @@ const labels: Record<string, string> = {
   "Никто не работает.": "No one is working.",
   "Скоро начнётся": "Starting soon",
   "Всё расписание": "Full schedule",
-  "Что сейчас происходит?": "What's going on right now?",
   "Возьми в работу тикет": "Take on a ticket",
   "Настрой процесс: тикет из Jira до прода": "Set up a flow: from a Jira ticket to production",
-  "Что решили в чате за последние дни?": "What did the chat decide over the last few days?",
   "Начнём с проекта": "Let's start with a project",
   "Ждёт вас:": "Waiting for you:",
   "В работе:": "In progress:",
@@ -2749,6 +2747,8 @@ const labels: Record<string, string> = {
   "Кнопка оплаты": "The pay button",
   "Кнопка больше не прячется": "The button no longer hides",
   "всё прошло": "everything passed",
+  "Что сегодня сделали агенты?": "What did the agents do today?",
+  "Кто застрял или ждёт меня?": "Who is stuck or waiting for me?",
 }
 
 function translate(text: string): string {
