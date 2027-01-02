@@ -22,6 +22,7 @@ export interface Outside {
   state: State, updated: number, tool?: string, status?: string
   crew?: string // whose folder it works in, only for the page
   hidden?: true // the owner has put it away, or its parent
+  topic?: string // its first request when it has no title, only for the page
   asks?: string // the question to the owner it has ended with
 }
 export interface Snapshot {

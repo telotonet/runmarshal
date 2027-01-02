@@ -22,7 +22,7 @@ import { keepKey, Passes } from './passes.ts'
 import type { Pass } from './passes.ts'
 import { examine, hints, lacks } from './ready.ts'
 import type { Check } from './ready.ts'
-import { questionIn, Reach, read } from './reach.ts'
+import { questionIn, Reach, read, topicIn } from './reach.ts'
 import type { Letter, Pair } from './reach.ts'
 import type { Runner } from './runner.ts'
 import type { Deps } from './server.ts'
@@ -65,6 +65,7 @@ export class Office {
   private store: Store
   private runner: Runner
   private asking = new Map<string, { updated: number, text?: string }>()
+  private topics = new Map<string, { updated: number, text?: string }>()
   private seen?: { at: number, rows: ReturnType<typeof observed> }
 
   constructor(store: Store, runner: Runner, deps: () => Deps, { drivers }: { drivers?: Drivers } = {}) {
@@ -89,8 +90,18 @@ export class Office {
 
   // Several readers ask within a second, and each look goes over many files.
   sessions = (): ReturnType<typeof observed> => {
-    if (!this.seen || Date.now() - this.seen.at > 3000) { const rows = observed(this.store.knownSessions()); this.seen = { at: Date.now(), rows: { ...rows, sessions: this.withQuestions(rows.sessions) } } }
+    if (!this.seen || Date.now() - this.seen.at > 3000) { const rows = observed(this.store.knownSessions()); this.seen = { at: Date.now(), rows: { ...rows, sessions: this.withQuestions(this.named(rows.sessions)) } } }
     return this.seen.rows
+  }
+  // A first request stays what it is, so it is looked for only until it is there.
+  private named(rows: Outside[]): Outside[] {
+    let few = 8
+    return rows.map(row => {
+      if (row.parent || row.title) return row
+      let known = this.topics.get(row.id)
+      if (!known?.text && known?.updated !== row.updated && few-- > 0) this.topics.set(row.id, known = { updated: row.updated, text: topicIn(read(row.id, Infinity)) })
+      return known?.text ? { ...row, topic: known.text } : row
+    })
   }
   // Of those that have ended within a day. Each is read once after its last word, and only a few at one look.
   private withQuestions(rows: Outside[]): Outside[] {

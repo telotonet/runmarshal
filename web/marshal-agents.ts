@@ -15,7 +15,7 @@ import { span, stateLine, tokensLine, voiceLine } from './graph.ts'
 // Every agent on this Mac: the crews, and the sessions the owner has opened himself in other programs. Any two of those can be tied.
 
 const STATES: Record<Outside['state'], [Mark, string]> = { busy: ['now', tr('работает')], idle: ['done', tr('закончил ход')], failed: ['bad', tr('сбой')], stale: ['next', tr('давно молчит')], unknown: ['next', tr('неизвестно')] }
-export const sessionName = (row: Outside) => row.title || row.project || row.id.slice(row.id.indexOf(':') + 1, 20)
+export const sessionName = (row: Outside) => row.title || row.topic || row.project || row.id.slice(row.id.indexOf(':') + 1, 20)
 let linking: string | undefined
 
 function pairView(host: Host, pair: Pair): HTMLElement {
@@ -29,7 +29,7 @@ function pairView(host: Host, pair: Pair): HTMLElement {
 
 function sessionRow(host: Host, row: Outside, helpers: number): HTMLElement {
   const [mark, words] = STATES[row.state], tied = host.office.pairs.some(({ a, b }) => a === row.id || b === row.id), first = linking === row.id
-  const node = strip({ state: mark, sign: row.source ?? '', title: sessionName(row), note: [row.title && row.project, words, row.state === 'busy' && row.tool, helpers > 0 && plural(helpers, tr('помощник'), tr('помощника'), tr('помощников')), tied && tr('связана')].filter(Boolean).join(' · '), at: ago(row.updated),
+  const node = strip({ state: mark, sign: row.source ?? '', title: sessionName(row), note: [(row.title || row.topic) && row.project, words, row.state === 'busy' && row.tool, helpers > 0 && plural(helpers, tr('помощник'), tr('помощника'), tr('помощников')), tied && tr('связана')].filter(Boolean).join(' · '), at: ago(row.updated),
     open: () => { if (!linking) return host.open({ kind: 'session', id: row.id }); if (linking !== row.id) { write('tie-b', row.id); host.draw() } } })
   if (first || typed('tie-b') === row.id) node.classList.add('picked')
   return node
@@ -53,7 +53,7 @@ export function agentsView(host: Host): Child[] {
   const { office, graph } = host, find = typed('agents-find').toLowerCase(), helpers = new Map<string, number>()
   for (const { parent } of office.sessions) if (parent) helpers.set(parent, (helpers.get(parent) ?? 0) + 1)
   const away = office.sessions.filter(row => row.hidden && !row.parent), bring = (ids: string[], on: boolean) => () => void host.attempt(() => host.api('/api/hidden', 'POST', { ids, on }))
-  const rows = office.sessions.filter(row => !row.parent && !row.hidden && (!find || `${row.source} ${row.title} ${row.project} ${row.model}`.toLowerCase().includes(find))).sort((a, b) => Number(b.state === 'busy') - Number(a.state === 'busy') || b.updated - a.updated)
+  const rows = office.sessions.filter(row => !row.parent && !row.hidden && (!find || `${row.source} ${row.title} ${row.topic ?? ''} ${row.project} ${row.model}`.toLowerCase().includes(find))).sort((a, b) => Number(b.state === 'busy') - Number(a.state === 'busy') || b.updated - a.updated)
   const box = input('agents-find', '', { hint: tr('Проект, название, программа'), type: 'search' }), most = typed('agents-all') ? 200 : 12
   box.ariaLabel = tr('Найти сессию')
   box.addEventListener('input', host.draw)

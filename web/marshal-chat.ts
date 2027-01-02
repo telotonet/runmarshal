@@ -6,7 +6,7 @@ import type { Child } from './parts.ts'
 import { asks, flowName, runName } from './marshal-you.ts'
 import { ago, area, choose, clock, connect, day, forget, main, quiet, rich, strip, typed, wands, write } from './marshal-parts.ts'
 import type { Host, Mark } from './marshal-parts.ts'
-import { folders, takeFolder } from './marshal-agents.ts'
+import { folders, sessionName, takeFolder } from './marshal-agents.ts'
 import type { Run } from '../src/flow.ts'
 import type { Deed, Word } from '../src/marshal.ts'
 import type { GraphCrew } from '../src/types.ts'
@@ -20,7 +20,7 @@ function deedWords(host: Host, { do: name, args, state }: Deed): string {
   // What the owner is asked to agree to is shown by its own words, and what is done by its name.
   const work = short(state === 'done' && args.title ? args.title : args.text)
   const crew = host.office.crews.find(({ id }) => id === args.crew)?.name ?? args.crew
-  const session = (id: string) => { const row = host.office.sessions.find(row => row.id === id || row.id.endsWith(`:${id}`)); return row ? row.title || row.project : id }
+  const session = (id: string) => { const row = host.office.sessions.find(row => row.id === id || row.id.endsWith(`:${id}`)); return row ? sessionName(row) : id }
   switch (name) {
     case 'task': return tr`Задача для «${crew}»: ${work}`
     case 'project': return tr`Команда на папке ${args.folder}`
@@ -121,7 +121,7 @@ export function working(host: Host): HTMLElement[] {
   return [
     ...runs.slice(-12).reverse().map(run => strip({ state: run.state === 'going' || run.steps[run.at]?.type === 'work' ? 'now' : 'wait', sign: run.ticket.key ?? flowName(host, run), title: run.ticket.title, note: runNote(run), marks: runMarks(run), open: () => host.open({ kind: 'run', id: run.id }) })),
     ...graph.crews.filter(crew => isBusy(crew) && !taken.has(crew.task?.id)).map(crew => strip({ state: crew.state === 'waiting' ? 'wait' : 'now', sign: crew.name, title: crew.task?.title ?? '', note: crew.members.find(({ state }) => state === 'working' || state === 'checking')?.doing ?? crew.task?.step, marks: crewMarks(crew), open: () => host.open({ kind: 'crew', id: crew.id }) })),
-    ...office.sessions.filter(({ state, parent }) => state === 'busy' && !parent).slice(0, 8).map(row => strip({ state: 'now', sign: row.source ?? '', title: row.title || row.project, note: [row.project, actionOf(row)].filter(Boolean).join(' · '), at: ago(row.updated), open: () => host.open({ kind: 'session', id: row.id }) })),
+    ...office.sessions.filter(({ state, parent }) => state === 'busy' && !parent).slice(0, 8).map(row => strip({ state: 'now', sign: row.source ?? '', title: sessionName(row), note: [row.project, actionOf(row)].filter(Boolean).join(' · '), at: ago(row.updated), open: () => host.open({ kind: 'session', id: row.id }) })),
   ]
 }
 

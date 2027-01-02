@@ -256,7 +256,7 @@ test('the hub hears who is at work and with whom, and nothing of a folder of a c
   assert.equal(people[0]!.model, 'gpt')
   assert.doesNotMatch(JSON.stringify(people), /Тайн|Неизвестно|\/p\//)
   // One that waits for an answer goes first, and its question stays on the Mac. What the owner has put away asks nothing.
-  const asking = hubPeople(own, [row('b', '/p/shop', { state: 'busy' }), row('q', '/p/shop', { asks: 'Удалить базу?' }), row('z', '/p/shop', { asks: 'Ещё?', hidden: true })], now).people
+  const asking = hubPeople(own, [row('b', '/p/shop', { state: 'busy' }), row('q', '/p/shop', { asks: 'Удалить базу?', topic: 'Почини базу' }), row('z', '/p/shop', { asks: 'Ещё?', hidden: true })], now).people
   assert.deepEqual(asking.map(({ title, state }) => [title, state]), [['Дело q', 'asks'], ['Дело b', 'now'], ['Дело z', 'done']])
-  assert.doesNotMatch(JSON.stringify(asking), /Удалить/)
+  assert.doesNotMatch(JSON.stringify(asking), /Удалить|Почини/)
 })

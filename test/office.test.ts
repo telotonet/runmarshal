@@ -6,6 +6,9 @@ import { after, before, test } from 'node:test'
 import { start } from '../src/server.ts'
 import type { Server } from '../src/server.ts'
 import type { OfficeView } from '../src/office.ts'
+import type { Outside } from '../src/external.ts'
+import { topicIn } from '../src/reach.ts'
+import { sessionName } from '../web/marshal-agents.ts'
 import { missed } from '../web/marshal-chat.ts'
 import { begun } from '../web/marshal-call.ts'
 import { hits } from '../web/marshal-find.ts'
@@ -148,6 +151,18 @@ test('a session that has ended with a question waits for the owner', async () =>
   let found: Record<string, string | undefined> = {}
   for (let i = 0; i < 60 && !('asks0001' in found); i++) { found = await asked(); await new Promise(done => setTimeout(done, 100)) }
   assert.deepEqual([found.asks0001, found.ends0002, found.past0003], ['Удалить копии за декабрь?', undefined, undefined])
+  const { title, topic } = (await call('GET', '/api/office')).body.sessions.find(({ id }: any) => id === 'Claude Code:ends0002')
+  assert.deepEqual([title, topic], ['', 'почисти диск'], 'without a name it is called by what was asked')
+  assert.equal(sessionName({ id: 'Claude Code:ends0002', title, topic, project: 'site' } as Outside), 'почисти диск')
+})
+
+test('the first request becomes a name without its preface', () => {
+  const name = (text: string) => topicIn([{ kind: 'text', text: 'привет' }, { kind: 'user', text }, { kind: 'user', text: 'и ещё' }])
+  assert.equal(name('Ты — аналитик. Задача: собрать цены на хостинг.\nСсылки обязательны'), 'собрать цены на хостинг.')
+  assert.equal(name('You are a reviewer.\nFind what breaks'), 'Find what breaks')
+  assert.equal(name('Ты где?'), 'Ты где?')
+  assert.equal(name('Тысяча мелочей: разбери'), 'Тысяча мелочей: разбери')
+  assert.equal(topicIn([{ kind: 'text', text: 'привет' }]), undefined)
 })
 
 test('only what has begun to wait since the last look is called about', () => {

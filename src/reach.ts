@@ -107,6 +107,14 @@ export function questionIn(entries: Pick<JournalEntry, 'kind' | 'text'>[]): stri
   return /\?[»")\s]*$/.test(line) ? clipLine(line.split(/(?<=[.!])\s+(?=[\p{Lu}«"])/u).at(-1)!, 240) : undefined
 }
 
+/** What to call a session that has no name: the first request in it, without "You are an analyst." */
+export function topicIn(entries: Pick<JournalEntry, 'kind' | 'text'>[]): string | undefined {
+  const asked = entries.find(({ kind, text }) => kind === 'user' && !text.startsWith(MARK))?.text.trim()
+  if (!asked) return
+  const rest = asked.replace(/^(?:ты|вы|you are|you're)(?!\p{L})[^.!?\n]*[.!?\n]+\s*/iu, '').replace(/^(?:задача|task)\s*:\s*/iu, '').split('\n')[0].trim()
+  return clipLine(rest || asked.split('\n')[0], 80) || undefined
+}
+
 /** What the session is about, in the words that are in it. */
 export function gist(key: string): string {
   const entries = read(key, 200), asked = entries.filter(({ kind, text }) => kind === 'user' && !text.startsWith(MARK)).slice(-3), said = entries.filter(({ kind }) => kind === 'text').slice(-3)
