@@ -115,6 +115,14 @@ test('the marshal tells by himself how the work he has handed out came out', asy
   assert.deepEqual(m.lead.words().slice(7).map(({ text }) => text), ['**Готово: «Починить корзину…».**\n\nИ на планшете тоже'])
 })
 
+test('a question to a crew comes back with its answer, and not with a line about it', async () => {
+  const m = marshal([deed({ do: 'task', crew: 'shop', text: 'Какая версия Node?' }), 'Спросил.'])
+  await m.ask('узнай версию')
+  const [{ id }] = m.store.listTasks({ top: true })
+  m.store.updateTask(id, { state: 'done', note: 'Нашёл версию. Проверки не было', changes: { files: 0, tests: [], check: [] }, answer: 'Чтец. Версия\nNode >=24, указано в engines.node\n\nИТОГ: нашёл версию\nBATON: DONE' })
+  assert.equal(m.lead.words().at(-1)!.text, '**Готово: «Какая версия Node?».**\n\nЧтец. Версия\nNode >=24, указано в engines.node')
+})
+
 test('an AI that keeps no session hears the whole story before it goes on', async () => {
   const m = marshal([deed({ do: 'task', crew: 'shop', text: 'Починить корзину' }), 'Отдал.'], {}, folder(), false)
   await m.ask('почини корзину')

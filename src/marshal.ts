@@ -7,6 +7,7 @@ import type { Outside, Snapshot } from './external.ts'
 import type { Flow, Flows, Run } from './flow.ts'
 import { TEMPLATES } from './flow.ts'
 import { order } from './orders.ts'
+import { withoutVerdict } from './handoff.ts'
 import { crewHidden, isHidden } from './hub.ts'
 import type { Outbox } from './outbox.ts'
 import { agentAllowed, policyOf, untold } from './policy.ts'
@@ -15,7 +16,7 @@ import type { Check } from './ready.ts'
 import { gist, MARK, read } from './reach.ts'
 import type { Reach } from './reach.ts'
 import type { Runner } from './runner.ts'
-import { clean, redact } from './secrets.ts'
+import { clean, redact, redactAnswer } from './secrets.ts'
 import type { Deps } from './server.ts'
 import { services } from './services.ts'
 import type { Store } from './store.ts'
@@ -132,7 +133,7 @@ export class Marshal {
 
   // What he has handed out himself he also tells about, in the words of the crew and without asking an AI.
   private promise({ id }: { id: string }, phone?: boolean): void { this.store.putDoc<Promised>('promise', id, { id, ...(phone && { phone: true }) }) }
-  private news = ({ id, state, note, asks, title, crew, tracker }: Task): void => {
+  private news = ({ id, state, note, asks, title, crew, tracker, ticket, changes, answer }: Task): void => {
     const promised = this.closed ? undefined : this.store.doc<Promised>('promise', id)
     if (!promised) return
     // Work that goes on after its end is told about once more.
@@ -141,7 +142,9 @@ export class Marshal {
     this.store.putDoc<Promised>('promise', id, { ...promised, told: true })
     title = title.replace(/[\s.…]+$/, end => end.includes('…') ? '…' : '')
     const what = state === 'done' ? tr`Готово: «${title}».` : asks ? tr`Нужен ваш ответ: «${title}».` : state === 'failed' ? tr`Не получилось: «${title}».` : note === BY_OWNER ? tr`Вы остановили: «${title}».` : tr`Остановлено: «${title}».`
-    this.put({ ...this.next(), by: 'marshal', ai: crew && getConfig().crews[crew]?.name, text: [`**${what}**`, redact(note === BY_OWNER ? '' : note ?? '').slice(0, 1500)].filter(Boolean).join('\n\n'), ...(crew && { crew, task: id }), ...(promised.phone && { phone: true }), ...(tracker && { tracker }) })
+    // Where no file has changed the answer itself is what he has asked for.
+    const found = state === 'done' && changes?.files === 0 && !tracker && !ticket ? redactAnswer(withoutVerdict(answer ?? '').replace(/^ИТОГ:.*$/gim, '')).trim() : ''
+    this.put({ ...this.next(), by: 'marshal', ai: crew && getConfig().crews[crew]?.name, text: [`**${what}**`, found ? clip(found, 3000) : redact(note === BY_OWNER ? '' : note ?? '').slice(0, 1500)].filter(Boolean).join('\n\n'), ...(crew && { crew, task: id }), ...(promised.phone && { phone: true }), ...(tracker && { tracker }) })
   }
 
   report(): ReportSettings { return { on: false, at: '09:00', ...this.store.doc<ReportSettings>('settings', 'marshal-report') } }
