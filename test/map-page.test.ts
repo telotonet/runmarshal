@@ -191,10 +191,11 @@ test('the largest text does not widen the page on a phone', { skip: !hasChrome, 
 
 test('the talk of a helper: words in full, steps in one line, and what the owner has folded stays folded', { skip: !hasChrome, timeout: 60_000 }, async () => {
   const page = await open('talk')
-  const entries = [{ at: 1, kind: 'user', text: 'Найди каналы' }, ...Array.from({ length: 60 }, (_, i) => [{ at: 2 + i, kind: 'tool', text: `Read: notes/${i}.md` }, { at: 2 + i, kind: 'tool_end', text: 'строка\nещё строка' }]).flat(), { at: 90, kind: 'text', text: '**Вывод:** есть\n\n| а | б |\n|---|---|\n| 1 | 2 |' }]
+  const entries = [{ at: 1, kind: 'user', text: 'Найди каналы' }, ...Array.from({ length: 60 }, (_, i) => [{ at: 2 + i, kind: 'tool', text: `Read: notes/${i}.md` }, { at: 2 + i, kind: 'tool_end', text: 'строка\nещё строка' }]).flat(), { at: 90, kind: 'text', text: '**Вывод:** есть\n\n| а | б |\n|---|---|\n| 1 | 2 |' }, { at: 91, kind: 'tool_end', text: 'delivered' }]
   await page.run(`const real = fetch; window.fetch = (url, init) => String(url).includes('/api/outside/') ? Promise.resolve(new Response(JSON.stringify({ entries: ${JSON.stringify(entries)} }))) : real(url, init); 0`)
   await page.run(`location.hash = 'session:' + encodeURIComponent('Claude Code:s1')`)
   await page.until(`document.querySelector('#drawer .script table')`)
+  assert.equal(await page.run(`document.querySelectorAll('.steps').length`), 1)
   assert.equal(await page.run(`document.querySelector('.steps summary').textContent`), '60 действий · Читает файл')
   await page.run(`document.querySelector('.steps summary').click()`)
   await page.until(`document.querySelector('.steps').open`)

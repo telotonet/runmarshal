@@ -83,7 +83,8 @@ function talk(entries: Entry[], id: string): HTMLElement[] {
   let steps: Entry[] = []
   const flush = () => {
     const last = steps.findLast(({ kind }) => kind === 'tool'), count = steps.filter(({ kind }) => kind === 'tool').length
-    if (steps.length) {
+    // An answer whose question is not here says nothing.
+    if (steps.some(({ kind }) => kind !== 'tool_end')) {
       const node = fold([count ? plural(count, tr('действие'), tr('действия'), tr('действий')) : tr('Заметки'), last && actionOf({ tool: last.text.split(':')[0] })].filter(Boolean).join(' · '), false, ...steps.map(({ kind, text }) => el('p', `tool${kind === 'tool' ? '' : ' got'}`, text.slice(0, 300))))
       node.className = 'steps'
       node.dataset.fold = `steps-${id}-${steps[0]!.at}`
