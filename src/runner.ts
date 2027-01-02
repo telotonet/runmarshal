@@ -71,6 +71,7 @@ const FIRST_FREE = 'Первый свободный в общей очереди
 const WAIT_TOLD = 'владельцу сообщили, что задача ждёт'
 
 export interface SubmitRequest {
+  title?: string           // what to call it, otherwise the first line of the prompt
   mission?: Task['mission']
   dir: string
   prompt: string
@@ -196,7 +197,7 @@ export class Runner {
   }
 
   /** A common goal of 2..4 crews. Returns the root task with mode 'goal'; its parts are ordinary tasks of their crews. */
-  submitGoal({ crews, goal, mission }: { crews: string[], goal: string, mission?: Task['mission'] }): Task {
+  submitGoal({ crews, goal, mission, title: name }: { crews: string[], goal: string, mission?: Task['mission'], title?: string }): Task {
     const config = getConfig(), names = this.goalNames()
     if (typeof goal !== 'string' || !goal.trim()) throw new Error('goal: пустое общее дело')
     if (!Array.isArray(crews)) throw new Error('crews: нужен список команд')
@@ -217,7 +218,7 @@ export class Runner {
       folders.set(id, here)
     }
     const first = config.crews[ids[0]], settings = projectFor(config, first.project)
-    const id = this.newId(), at = this.now(), title = clipLine(goal.trim().split('\n')[0], 80)
+    const id = this.newId(), at = this.now(), title = clipLine(name?.trim() || goal.trim().split('\n')[0], 80)
     this.store.atomic(() => {
       this.store.createTask({
         id, title, dir: first.project, project: first.project, prompt: goal, team: settings.team ?? config.defaultTeam,
@@ -247,7 +248,7 @@ export class Runner {
   private unfitGoal = (root: Task): string | undefined => (root.crews ?? []).map(id => this.unfit(id)).find(why => why !== undefined)
 
   /** Nobody starts before the next tick(), so the caller may write more in the same transaction. */
-  create({ dir, prompt, team, first, check, worktree, crew, mode = 'auto', exclude, seed = [], source, to: goes, ticket, tracker, asks, role, known, mission }: SubmitRequest): Task {
+  create({ title, dir, prompt, team, first, check, worktree, crew, mode = 'auto', exclude, seed = [], source, to: goes, ticket, tracker, asks, role, known, mission }: SubmitRequest): Task {
     const config = getConfig()
     const named = resolve(expandHome(dir))
     if (!prompt.trim()) throw new Error('пустая задача')
@@ -272,7 +273,7 @@ export class Runner {
     this.store.atomic(() => {
       const task = this.store.createTask({
         // Until the owner takes a ticket, only its number goes around.
-        id, title: ticket ? asks ? ticket.key : ticketTitle(ticket) : clipLine(prompt.trim().split('\n')[0], 80), dir: place, project, prompt, team: teamName, first,
+        id, title: ticket ? asks ? ticket.key : ticketTitle(ticket) : clipLine(title?.trim() || prompt.trim().split('\n')[0], 80), dir: place, project, prompt, team: teamName, first,
         check: check ?? (crewId === undefined ? undefined : config.crews[crewId].check) ?? settings.check, exclude: banned,
         ...(work && { work: true }), ...(to && { copy: { to } }), ...(mission && { mission }),
         // A session that is already in the middle of the work has nothing to plan.

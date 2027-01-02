@@ -106,6 +106,13 @@ test('an AI that keeps no session hears the whole story before it goes on', asyn
   assert.match(m.heard[1].prompt, /Ты Маршал[\s\S]*Владелец пишет:\nпочини корзину[\s\S]*Ты ответил:[\s\S]*взяла задачу[\s\S]*Если всё готово/)
 })
 
+test('a task gets the short name he has given it, and its first line without one', async () => {
+  const m = marshal([deed({ do: 'task', crew: 'shop', title: 'Скидки в корзине', text: 'Скидка должна считаться до доставки, сейчас наоборот' }), 'Отдал.', deed({ do: 'task', crew: 'shop', text: 'Починить шапку' }), 'Отдал.'])
+  await m.ask('почини скидки')
+  await m.ask('и шапку')
+  assert.deepEqual(m.store.listTasks({ top: true }).map(({ title, prompt }) => [title, prompt]).sort(), [['Починить шапку', 'Починить шапку'], ['Скидки в корзине', 'Скидка должна считаться до доставки, сейчас наоборот']])
+})
+
 test('what several crews can only do together becomes one common goal', async () => {
   const [one, two] = [folder(), folder()]
   for (const dir of [one, two]) execFileSync('git', ['init', '-q', dir])

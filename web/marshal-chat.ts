@@ -16,15 +16,18 @@ import type { GraphCrew } from '../src/types.ts'
 const SAY = 'marshal-say'
 const short = (text: unknown, most = 90) => { const line = String(text ?? '').replace(/\s+/g, ' '); return line.length > most ? `${line.slice(0, most - 1)}…` : line }
 
-function deedWords(host: Host, { do: name, args }: Deed): string {
+function deedWords(host: Host, { do: name, args, state }: Deed): string {
+  // What the owner is asked to agree to is shown by its own words, and what is done by its name.
+  const work = short(state === 'done' && args.title ? args.title : args.text)
   const crew = host.office.crews.find(({ id }) => id === args.crew)?.name ?? args.crew
-  const session = (id: string) => { const row = host.office.sessions.find(row => row.id === id); return row ? row.title || row.project : id }
+  const session = (id: string) => { const row = host.office.sessions.find(row => row.id === id || row.id.endsWith(`:${id}`)); return row ? row.title || row.project : id }
   switch (name) {
-    case 'task': return tr`Задача для «${crew}»: ${short(args.text)}`
+    case 'task': return tr`Задача для «${crew}»: ${work}`
     case 'project': return tr`Команда на папке ${args.folder}`
-    case 'goal': return tr`Общее дело: ${short(args.text)}`
+    case 'goal': return tr`Общее дело: ${work}`
     case 'say': return tr`Передать команде: ${short(args.text)}`
     case 'stop': return tr`Остановить задачу ${args.task}`
+    case 'report': return args.on === false ? tr('Не рассказывать каждый день') : tr`Рассказывать каждый день в ${args.at ?? ''}`
     case 'order': return tr`Расписание «${crew}»: ${short(args.text)}`
     case 'write': return tr`Написать в «${session(args.id)}»: ${short(args.text)}`
     case 'link': return tr`Связать «${session(args.a)}» и «${session(args.b)}»`

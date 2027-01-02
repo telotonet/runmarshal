@@ -42,9 +42,9 @@ const PLAIN_TASK = ['running', 'queued', 'waiting']
 
 /** `looks`: only reads, and what it brings was written by others. */
 const DEEDS: Record<string, { args: string, about: string, looks?: true }> = {
-  task: { args: '{"crew": id, "text": задача целиком}', about: 'отдать команде новую задачу' },
+  task: { args: '{"crew": id, "title": имя в 2-6 слов, "text": задача целиком}', about: 'отдать команде новую задачу' },
   project: { args: '{"folder": "~/work/pay", "name": имя, "duty": чем занят проект}', about: 'собрать новую команду на папке, которую назвал владелец' },
-  goal: { args: '{"crews": [id, id], "text": общая цель целиком}', about: 'общее дело 2-4 команд, когда одной нужен результат другой: договорятся между собой и сдадут вместе. Не для рабочих проектов' },
+  goal: { args: '{"crews": [id, id], "title": имя в 2-6 слов, "text": общая цель целиком}', about: 'общее дело 2-4 команд, когда одной нужен результат другой: договорятся между собой и сдадут вместе. Не для рабочих проектов' },
   say: { args: '{"task": номер, "text": слова}', about: 'уточнить идущую задачу или ответить команде на вопрос' },
   stop: { args: '{"task": номер}', about: 'остановить задачу' },
   result: { args: '{"task": номер} или {"run": номер}', about: 'подробности: что за задача или тикет, что сделано, шаги, ответ, журнал', looks: true },
@@ -262,7 +262,7 @@ export class Marshal {
     try {
       switch (name) {
         case 'task': {
-          const crew = crewOf(), task = this.runner.submit({ dir: crew.project, crew: crew.id, prompt: text('text') })
+          const crew = crewOf(), task = this.runner.submit({ dir: crew.project, crew: crew.id, title: text('title'), prompt: text('text') })
           this.promise(task)
           return done(tr`«${crew.name}» взяла задачу ${task.id}`, `crew:${crew.id}`)
         }
@@ -271,7 +271,7 @@ export class Marshal {
           return done(tr`команда «${getConfig().crews[id].name}» собрана (${id}). ${message}`, `crew:${id}`)
         }
         case 'goal': {
-          const crews = (Array.isArray(args.crews) ? args.crews : []).map(one => this.crewId(String(one))), task = this.runner.submitGoal({ crews, goal: text('text') })
+          const crews = (Array.isArray(args.crews) ? args.crews : []).map(one => this.crewId(String(one))), task = this.runner.submitGoal({ crews, title: text('title'), goal: text('text') })
           this.promise(task)
           return done(tr`общее дело ${task.id}: ${crews.map(id => config.crews[id].name).join(', ')}`, `crew:${crews[0]}`)
         }
