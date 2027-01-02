@@ -167,7 +167,7 @@ export class Runner {
   private notify: (text: string) => void
   private live?: Live
   private active = new Map<string, Run>()
-  private early = new Map<string, { root: string, abort: AbortController, done: Promise<void> }>() // checks that go beside the plan, by task
+  private early = new Map<string, { root: string, check: string, abort: AbortController, done: Promise<void> }>() // checks that go beside the plan, by task
   private memories = new Map<string, Memory>()
   private turns = new Map<string, Promise<unknown>>() // task -> the last of its parts that is being joined
   private writing = new Set<string>() // tasks into whose folder baton writes this moment
@@ -2263,9 +2263,11 @@ export class Runner {
   }
 
   // While the plan is being written nobody changes the files, so the check before the work can go beside it. Only one that has passed here and has left the files alone.
+  // Without a check of its own the task most likely gets from the plan the one that was run here the last time.
   private checkEarly(step: Task, run: Run): void {
-    const { id, dir, copy, check, crew } = this.owner(step.id), known = this.store.doc<Green>('green', dir)
-    if (step.step !== 'plan' || copy || !check || known?.check !== check || this.early.has(id)) return
+    const { id, dir, copy, check: own, crew } = this.owner(step.id), known = this.store.doc<Green>('green', dir)
+    if (step.step !== 'plan' || copy || !known || (own && known.check !== own) || this.early.has(id)) return
+    const { check } = known
     const abort = new AbortController()
     const done = (async () => {
       const files = await filesName(dir)
@@ -2275,19 +2277,20 @@ export class Runner {
       if (code === 0 && await filesName(dir) === files) this.store.putDoc<Green>('green', dir, { files, check, at: this.now() })
       else this.store.dropDoc('green', dir)
     })().catch(() => {}).finally(() => { this.early.delete(id); this.tick() })
-    this.early.set(id, { root: run.root, abort, done })
+    this.early.set(id, { root: run.root, check, abort, done })
     // The plan may end with a question, and then nobody waits for the check.
     void run.finished.then(() => { if (run.halt || isFinal(this.task(id).state)) abort.abort() }).catch(() => abort.abort())
   }
 
   // Whoever works later has to know whether the check was red already.
   private async checkBefore(step: Task, run: Run): Promise<void> {
-    const { check, checks } = this.task(step.parent!)
+    const { check, checks } = this.task(step.parent!), early = this.early.get(step.parent!)
+    // The plan has chosen another one, or none at all.
+    if (early && step.step === 'build' && early.check !== check) { early.abort.abort(); await early.done }
     const builders = this.store.steps(step.parent!).filter(({ step }) => step === 'build')
     if (step.step !== 'build' || !check || checks?.some(({ before, ok }) => before && ok !== undefined)) return
     if (builders.some(({ id }) => this.store.legs(id).length)) return
-    const early = this.early.get(step.parent!)
-    if (early) {
+    if (early && this.early.has(step.parent!)) {
       const stop = () => early.abort.abort()
       this.show(step.id, { note: `идёт проверка перед началом работы: ${clipLine(check, 80)}` })
       if (run.abort.signal.aborted) stop()

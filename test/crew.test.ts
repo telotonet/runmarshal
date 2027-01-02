@@ -338,6 +338,30 @@ test('a check that is known to leave the files alone goes beside the plan', asyn
   rmSync(runs)
 })
 
+test('when the plan chooses the check, the last one of this folder goes beside it, and ends if the plan chooses another', async () => {
+  const dir = folder(), runs = `${dir}-runs`, long = `${dir}-long`, left = `${dir}-left`, count = () => existsSync(runs) ? readFileSync(runs, 'utf8').length / 2 : 0
+  const check = `echo x >> '${runs}'; if [ -e '${long}' ]; then sleep 3; echo x > '${left}'; fi`
+  let part = 0, chosen: string | undefined = check
+  const w = crew(dir, {
+    lead: async function* () { const before = count(); for (let i = 0; part && i < 200 && count() === before; i++) await new Promise(done => setTimeout(done, 10)); yield* answer({ ...ONE, review: false, ...(chosen && { check: chosen }) }) },
+    builder: function* (request) { writeFileSync(join(request.dir, `new${++part}`), 'x'); yield say('Сделал\nBATON: DONE'); yield end },
+  })
+  const go = async () => { const before = count(), at = Date.now(); await w.until(w.runner.submit({ dir, prompt: 'x' }).id, 'done'); writeFileSync(join(dir, 'by-hand'), `${part}`); return [count() - before, Date.now() - at] }
+  w.runner.start()
+  assert.equal((await go())[0], 2)
+  assert.equal((await go())[0], 2, 'the one beside the plan counts as the one before the work')
+  writeFileSync(long, 'x')
+  for (chosen of ['true', undefined]) {
+    const [ran, took] = await go()
+    assert.equal(ran, 1)
+    assert.ok(took < 2500, 'nobody waits for the one that is not needed')
+    w.store.putDoc('green', dir, { files: 'old', check, at: Date.now() })
+  }
+  await new Promise(done => setTimeout(done, 3000))
+  assert.ok(!existsSync(left))
+  for (const file of [runs, long]) rmSync(file)
+})
+
 test('a check beside the plan ends with the task', async () => {
   const dir = folder(), long = `${dir}-long`, left = `${dir}-left`, check = `if [ -e '${long}' ]; then echo x > '${left}.began'; sleep 3; echo x > '${left}'; fi`
   let part = 0
