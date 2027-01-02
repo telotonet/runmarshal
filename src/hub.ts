@@ -1,4 +1,4 @@
-import { hostname } from 'node:os'
+import { homedir, hostname } from 'node:os'
 import { basename } from 'node:path'
 import { accountOf, getConfig, healthKeys } from './config.ts'
 import { withoutVerdict } from './handoff.ts'
@@ -202,9 +202,9 @@ export function hubMarshal(config: Config, store: Store, { runs, letters, unclea
   }
 }
 
-const DAY = 86_400_000, PEOPLE = 24, HELPERS = 8
+const DAY = 86_400_000, PEOPLE = 24, HELPERS = 8, RANK = ['now', 'asks'] // the rest go after them by the time
 
-/** Who has worked within a day, those at work first. What they say stays here, and of a folder of a company nothing goes. */
+/** Who has worked within a day: those who wait for an answer, then those at work. What they say stays here, their question too, and of a folder of a company nothing goes. */
 export function hubPeople(config: Config, rows: Outside[], now = Date.now()) {
   const known = new Map<string, boolean>()
   // A folder nobody knows is not shown either.
@@ -220,11 +220,11 @@ export function hubPeople(config: Config, rows: Outside[], now = Date.now()) {
     const team = (mine.get(row.id) ?? []).filter(({ state, updated }) => state === 'busy' || updated > now - DAY), busy = team.filter(({ state }) => state === 'busy')
     const at = Math.max(row.updated, ...team.map(({ updated }) => updated))
     return {
-      title: cut(row.title, 120) || row.source || 'Сессия', kind: cut(row.source, 40), project: /^scratch-\d/.test(row.project) ? '' : cut(row.project, 80), model: cut(row.model.split('/').at(-1), 60),
-      state: busy.length ? 'now' as const : state({ ...row, updated: at }), tool: row.state === 'busy' ? cut(row.tool, 60) : '', at: at / 1000, helpers: team.length, busy: busy.length,
+      title: cut(row.title, 120) || row.source || 'Сессия', kind: cut(row.source, 40), project: /^scratch-\d/.test(row.project) || row.project === basename(homedir()) ? '' : cut(row.project, 80), model: cut(row.model.split('/').at(-1), 60),
+      state: busy.length ? 'now' as const : row.asks && !row.hidden ? 'asks' as const : state({ ...row, updated: at }), tool: row.state === 'busy' ? cut(row.tool, 60) : '', at: at / 1000, helpers: team.length, busy: busy.length,
       team: [...busy, ...team.filter(({ state }) => state !== 'busy')].slice(0, HELPERS).map(helper => ({ title: cut(helper.title || helper.agent, 80), state: state(helper), tool: helper.state === 'busy' ? cut(helper.tool, 60) : '' })),
     }
-  }).filter(({ at, state }) => state === 'now' || at * 1000 > now - DAY).sort((a, b) => Number(b.state === 'now') - Number(a.state === 'now') || b.at - a.at)
+  }).filter(({ at, state }) => state === 'now' || at * 1000 > now - DAY).sort((a, b) => RANK.indexOf(b.state) - RANK.indexOf(a.state) || b.at - a.at)
   return { people: all.slice(0, PEOPLE), day: { sessions: all.length, helpers: all.reduce((sum, { helpers }) => sum + helpers, 0), projects: new Set(all.map(({ project }) => project).filter(Boolean)).size } }
 }
 
