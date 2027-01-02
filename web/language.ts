@@ -2722,6 +2722,9 @@ const labels: Record<string, string> = {
   "Так RunMarshal будет звать вас.": "This is how RunMarshal will call you.",
   "Этот браузер не умеет показывать уведомления.": "This browser cannot show notifications.",
   "Уведомления запрещены в браузере. Нажмите на значок слева от адреса страницы и разрешите их.": "Notifications are blocked in the browser. Click the icon to the left of the page address and allow them.",
+  "Читаю…": "Reading…",
+  "Смотрю, как сейчас считается сумма.": "Looking at how the total is counted now.",
+  "Скидка теперь вычитается **до доставки**, тест добавил.": "The discount now comes off **before shipping**, test added.",
 }
 
 function translate(text: string): string {

@@ -393,6 +393,9 @@ details > .form, details > ul { margin-top: 12px; }
 .steps .next b { color: var(--ink-3); font-weight: 400; }
 .steps b { font-weight: 560; }
 .steps small { grid-column: 1 / -1; }
+.steps li > .text { padding: 0; min-height: 0; line-height: inherit; justify-self: start; font-weight: 560; color: var(--ink); text-align: left; }
+.steps p { grid-column: 1 / -1; margin: 2px 0 0; color: var(--ink-2); }
+.steps .script { grid-column: 1 / -1; min-height: 0; max-height: 46vh; overflow: auto; margin: 8px 0 4px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
 .log p { display: grid; grid-template-columns: 92px 1fr; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: calc(13px * var(--k)); overflow-wrap: anywhere; }
 .log .bad { color: var(--bad); } .log .you { color: var(--signal); }
 #drawer details ul { padding-left: 18px; font-size: calc(13px * var(--k)); color: var(--ink-2); display: grid; gap: 6px; overflow-wrap: anywhere; }
@@ -401,10 +404,10 @@ details > .form, details > ul { margin-top: 12px; }
 .script > * { flex: none; }
 .tool { font: calc(12px * var(--k))/1.5 var(--mono); color: var(--ink-2); overflow-wrap: anywhere; }
 .tool.got { color: var(--ink-3); padding-left: 12px; max-height: 4.5em; overflow: hidden; }
-.steps { color: var(--ink-3); font-size: calc(13px * var(--k)); }
-.steps summary { cursor: pointer; width: fit-content; }
-.steps summary:hover { color: var(--ink); }
-.steps[open] { display: grid; gap: 4px; padding-left: 12px; border-left: 2px solid var(--line); }
+.moves { color: var(--ink-3); font-size: calc(13px * var(--k)); }
+.moves summary { cursor: pointer; width: fit-content; }
+.moves summary:hover { color: var(--ink); }
+.moves[open] { display: grid; gap: 4px; padding-left: 12px; border-left: 2px solid var(--line); }
 .script .word.owner .rich { background: var(--strip); border: 1px solid var(--line); border-radius: 12px 12px 3px 12px; padding: 10px 16px; max-width: 92%; }
 .script .word.owner .rich p { background: none; border: 0; padding: 0; max-width: none; }
 #drawer[data-kind=session] .foot { position: sticky; bottom: 0; background: var(--strip); padding-bottom: 24px; }

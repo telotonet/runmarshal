@@ -976,6 +976,7 @@ export function demoDesk(graph: Graph, words = demoWords(graph)) {
       case 'GET tasks': return kept(crew!).filter(({ state }) => !query.get('state') || state === query.get('state'))
       case 'GET tasks/:id': {
         const found = find(key)
+        if (query.get('limit') === '400') { const at = Date.now(), entry = (ago: number, kind: string, text: string) => ({ at: at - ago * 1000, leg: 0, agent: 'claude', kind, text }); return { legs: [], journal: [entry(300, 'text', tr('Смотрю, как сейчас считается сумма.')), entry(280, 'tool', 'Read: src/total.ts'), entry(250, 'tool', 'Edit: src/total.ts'), entry(200, 'text', tr('Скидка теперь вычитается **до доставки**, тест добавил.'))] } }
         return found && (query.get('limit') === '1' || found.asks) ? { task: found, legs: [], journal: [] } : undefined
       }
       case 'POST tasks/:id/stop':

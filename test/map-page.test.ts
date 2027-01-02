@@ -195,18 +195,18 @@ test('the talk of a helper: words in full, steps in one line, and what the owner
   await page.run(`const real = fetch; window.fetch = (url, init) => String(url).includes('/api/outside/') ? Promise.resolve(new Response(JSON.stringify({ entries: ${JSON.stringify(entries)} }))) : real(url, init); 0`)
   await page.run(`location.hash = 'session:' + encodeURIComponent('Claude Code:s1')`)
   await page.until(`document.querySelector('#drawer .script table')`)
-  assert.equal(await page.run(`document.querySelectorAll('.steps').length`), 1)
-  assert.equal(await page.run(`document.querySelector('.steps summary').textContent`), '60 действий · Читает файл')
-  await page.run(`document.querySelector('.steps summary').click()`)
-  await page.until(`document.querySelector('.steps').open`)
-  assert.ok(await page.run<number>(`Math.min(...[...document.querySelectorAll('.steps .tool')].map(node => node.getBoundingClientRect().height))`) > 14, 'no line is pressed flat')
+  assert.equal(await page.run(`document.querySelectorAll('.moves').length`), 1)
+  assert.equal(await page.run(`document.querySelector('.moves summary').textContent`), '60 действий · Читает файл')
+  await page.run(`document.querySelector('.moves summary').click()`)
+  await page.until(`document.querySelector('.moves').open`)
+  assert.ok(await page.run<number>(`Math.min(...[...document.querySelectorAll('.moves .tool')].map(node => node.getBoundingClientRect().height))`) > 14, 'no line is pressed flat')
   const helpers = `[...document.querySelectorAll('#drawer details.helpers')][0]`
   assert.equal(await page.run(`${helpers}.open`), false, 'the helpers are folded from the start')
   for (const open of [true, false]) {
     await page.run(`${helpers}.querySelector('summary').click()`)
     await page.until(`${helpers}.open === ${open}`)
     // Something new has come, and the panel is drawn again.
-    await page.run(`window.before = ${helpers}; document.querySelector('.steps').append('.'); location.hash = '${open ? 'marshal' : 'agents'}'`)
+    await page.run(`window.before = ${helpers}; document.querySelector('.moves').append('.'); location.hash = '${open ? 'marshal' : 'agents'}'`)
     await page.until(`${helpers} !== before`)
     assert.equal(await page.run(`${helpers}.open`), open)
   }
@@ -221,4 +221,19 @@ test('the browser calls about whoever worked long and has ended with his helpers
   assert.deepEqual(names(waits, 30_000), [], 'b was quick, and a waits for its helper')
   assert.deepEqual(names(waits.map(one => ({ ...one, state: 'idle' as const })), 70_000), ['a'])
   assert.deepEqual(names(waits.map(one => ({ ...one, state: 'idle' as const })), 80_000), [])
+})
+
+test('the panel of a team tells what came out of each part, and a part opens with all its work', { skip: !hasChrome, timeout: 30_000 }, async () => {
+  const page = await open('course')
+  await page.run(`[...document.querySelectorAll('.crew')].find(node => node.textContent === 'Сайт студии').click()`)
+  await page.until(`document.querySelectorAll('#drawer .steps li').length > 2`)
+  assert.match(await page.run(`document.querySelector('#drawer .steps').innerText`), /Верстальщик · 11 мин · 58 тыс\.[\s\S]*Страница готова[\s\S]*Думает: /)
+  const part = `[...document.querySelectorAll('#drawer .steps li > button')].find(node => node.closest('li').matches('.done'))`
+  await page.until(part)
+  await page.run(`${part}.click()`)
+  await page.until(`document.querySelector('#drawer .steps .script')?.innerText.includes('вычитается до доставки')`)
+  assert.match(await page.run(`document.querySelector('#drawer .steps .script .moves summary').textContent`), /^2 действия/)
+  await page.run(`document.querySelector('#drawer .steps .script').closest('li').querySelector('button').click()`)
+  await page.until(`!document.querySelector('#drawer .steps .script')`)
+  await page.close()
 })

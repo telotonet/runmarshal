@@ -8,7 +8,8 @@ import type { Outside } from '../src/external.ts'
 import { actionOf } from './outside.ts'
 import { helperName, helpersOf } from './marshal-map.ts'
 import type { Pair } from '../src/reach.ts'
-import type { FoundProjects, GraphCrew } from '../src/types.ts'
+import type { FoundProjects, GraphCrew, NodeState } from '../src/types.ts'
+import { span, tokensLine, voiceLine } from './graph.ts'
 
 // Every agent on this Mac: the crews, and the sessions the owner has opened himself in other programs. Any two of those can be tied.
 
@@ -86,7 +87,7 @@ function talk(entries: Entry[], id: string): HTMLElement[] {
     // An answer whose question is not here says nothing.
     if (steps.some(({ kind }) => kind !== 'tool_end')) {
       const node = fold([count ? plural(count, tr('действие'), tr('действия'), tr('действий')) : tr('Заметки'), last && actionOf({ tool: last.text.split(':')[0] })].filter(Boolean).join(' · '), false, ...steps.map(({ kind, text }) => el('p', `tool${kind === 'tool' ? '' : ' got'}`, text.slice(0, 300))))
-      node.className = 'steps'
+      node.className = 'moves'
       node.dataset.fold = `steps-${id}-${steps[0]!.at}`
       found.push(node)
     }
@@ -130,6 +131,32 @@ export function sessionPanel(host: Host, id: string): Child[] | undefined {
   ]
 }
 
+let looked: { crew: string, step: string } | undefined, work: { id: string, at: number, entries?: Entry[], error?: string } | undefined
+const MARK: Partial<Record<NodeState, string>> = { done: 'done', working: 'now', checking: 'now', you: 'you', failed: 'bad' }
+
+/** The way of a task from hand to hand: what came out of each part, and by a click all that was done in it. */
+function stages(host: Host, crew: GraphCrew): Child {
+  const stops = crew.task?.course?.stops
+  if (!stops?.length) return el('ol', 'steps', ...crew.members.filter(({ state, role }) => state !== 'idle' || role !== 'builder').map(member => el('li', member.state === 'done' ? 'done' : member.state === 'working' || member.state === 'checking' ? 'now' : member.state === 'you' ? 'you' : member.state === 'failed' ? 'bad' : 'next', el('b', '', member.title), el('small', '', [member.doing ?? member.result ?? MEMBER[member.state], member.agent && (member.model && member.model !== member.agent ? `${member.agent} · ${member.model}` : member.agent)].filter(Boolean).join(' · ')))))
+  const now = stops.find(({ state }) => state === 'working' || state === 'checking')
+  return el('ol', 'steps', ...stops.map(stop => {
+    const member = crew.members.find(({ id }) => id === stop.member), runs = stop === now, whole = !['plan', 'check', 'review', 'accept'].includes(stop.id), open = looked?.crew === crew.id && looked.step === stop.id
+    const about = [stop.kind === 'plan' || stop.kind === 'build' ? stop.who : '', runs && stop.since ? span(Date.now() - stop.since) : stop.ms ? span(stop.ms) : '', tokensLine(stop.spent)].filter(Boolean).join(' · ')
+    const line = runs ? voiceLine(member?.voice) ?? member?.doing ?? stop.line : stop.line
+    return el('li', MARK[stop.state] ?? 'next', whole && stop.state !== 'next' ? button(stop.title, 'text', () => { looked = open ? undefined : { crew: crew.id, step: stop.id }; host.draw() }) : el('b', '', stop.title),
+      about && el('small', '', about), line && el('p', '', line), open && record(host, stop.id))
+  }))
+}
+function record(host: Host, id: string): HTMLElement {
+  if (work?.id !== id || work.at < Date.now() - 4000) {
+    const now = work = { id, at: Date.now(), entries: work?.id === id ? work.entries : undefined } as NonNullable<typeof work>
+    void host.api(`/api/tasks/${encodeURIComponent(id)}?limit=400`).then(({ journal }) => { now.entries = journal }, error => { now.error = error.message }).then(() => { if (work === now) host.draw() })
+  }
+  const list = el('div', 'script', ...talk(work.entries ?? [], `step-${id}`), !work.entries && el('p', 'none', work.error ?? tr('Читаю…')), work.entries?.length === 0 && el('p', 'none', tr('Здесь ещё ничего не сказано.')))
+  Object.assign(list.dataset, { scroll: `step-${id}`, end: '' })
+  return list
+}
+
 const MEMBER: Record<string, string> = { working: tr('работает'), checking: tr('проверяет'), next: tr('следующий'), waiting: tr('ждёт'), you: tr('ждёт вас'), failed: tr('сбой'), done: tr('готово'), idle: tr('свободен') }
 export function crewPanel(host: Host, id: string): Child[] | undefined {
   const crew = host.graph.crews.find(crew => crew.id === id)
@@ -143,7 +170,7 @@ export function crewPanel(host: Host, id: string): Child[] | undefined {
     el('header', '', el('small', '', crew.project), el('h2', '', crew.name), crew.duty && el('p', '', crew.duty), crew.locked && el('p', 'need', crew.locked)),
     crew.locked && el('div', 'acts', button(tr('Кому можно отдавать код'), 'main', () => host.open({ kind: 'setup', id }))),
     busy && el('section', 'part', el('h3', '', task.title), el('p', '', task.step)),
-    el('ol', 'steps', ...crew.members.filter(({ state, role }) => state !== 'idle' || role !== 'builder').map(member => el('li', member.state === 'done' ? 'done' : member.state === 'working' || member.state === 'checking' ? 'now' : member.state === 'you' ? 'you' : member.state === 'failed' ? 'bad' : 'next', el('b', '', member.title), el('small', '', [member.doing ?? member.result ?? MEMBER[member.state], member.agent && (member.model && member.model !== member.agent ? `${member.agent} · ${member.model}` : member.agent)].filter(Boolean).join(' · '))))),
+    stages(host, crew),
     !crew.locked && el('div', 'foot', field(busy ? tr('Сказать команде') : tr('Новая задача'), area(say, '', { rows: 3, hint: busy ? tr('Уточнение к этой задаче или новая задача') : tr('Что сделать') })),
       el('div', 'acts', main(busy ? tr('Уточнить') : tr('Отдать'), () => send(!busy)), busy && quiet(tr('Новой задачей'), () => send(true)), busy && sure(tr('Остановить'), tr('Точно остановить?'), () => host.attempt(() => host.api(`/api/tasks/${encodeURIComponent(task.id)}/stop`, 'POST', {}))))),
     crew.inbox.length > 0 && el('section', 'part', el('h3', '', tr('Ждёт вас')), ...crew.inbox.map(({ id, title, note, asks }) => strip({ state: 'you', sign: '', title, note, open: () => asks ? host.go('you') : host.open({ kind: 'accept', id }) }))),
