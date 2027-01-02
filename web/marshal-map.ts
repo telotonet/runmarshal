@@ -31,12 +31,12 @@ export function helpersOf(rows: Outside[], id: string): Outside[] {
 }
 
 function crewOf(row: Outside, helpers: Outside[], folded: number): GraphCrew {
-  const waits = row.state !== 'busy' && helpers.some(({ state }) => state === 'busy'), state = waits ? 'working' : STATES[row.state]
+  const waits = row.state !== 'busy' && helpers.some(({ state }) => state === 'busy'), asks = !waits && row.asks, state = waits ? 'working' : asks ? 'you' : STATES[row.state]
   const person = (row: Outside, more: Pick<GraphMember, 'id' | 'role' | 'title' | 'state'>, doing = row.state === 'busy' ? actionOf(row) : undefined): GraphMember =>
     ({ duty: '', ...more, ...(row.model && { model: row.model }), ...(doing && { doing }), ...(row.state === 'busy' && { signalAt: row.updated }) })
   return {
     id: SESSION + row.id, name: sessionName(row), project: row.project, duty: '', exclude: [], agents: [], state, queued: 0, recent: [], inbox: [], edges: [],
-    members: [{ ...person(row, { id: 'lead', role: 'lead', title: row.source ?? '', state }, waits ? tr('ждёт субагентов') : undefined), ...(folded > 0 && state === 'done' && { result: tr`субагентов: ${folded}` })},
+    members: [{ ...person(row, { id: 'lead', role: 'lead', title: row.source ?? '', state }, waits ? tr('ждёт субагентов') : asks ? tr`Спрашивает: ${asks}` : undefined), ...(folded > 0 && state === 'done' && { result: tr`субагентов: ${folded}` })},
       // One that has stopped halfway asks for nothing: its session has gone on without it.
       ...helpers.slice(0, MOST).map(helper => person(helper, { id: helper.id, role: 'builder', title: helperName(helper), state: helper.state === 'stale' ? 'idle' : STATES[helper.state] }))],
   }
@@ -50,7 +50,7 @@ export function mapGraph(graph: Graph, rows: Outside[], pairs: Pair[], hours: nu
   const crews = rows.filter(({ parent, hidden }) => !hidden && (!parent || !ids.has(parent))).flatMap(row => {
     // Of what is long over only its session is left, or a day would not fit on the map.
     const all = helpersOf(rows, row.id), helpers = all.filter(({ state, updated }) => state === 'busy' || now - updated < between(hours) * HOUR)
-    return [row, ...helpers].some(({ state, updated }) => state === 'busy' || now - updated < hours * HOUR) || tied.has(row.id) ? [crewOf(row, helpers, all.length - helpers.length)] : []
+    return row.asks || [row, ...helpers].some(({ state, updated }) => state === 'busy' || now - updated < hours * HOUR) || tied.has(row.id) ? [crewOf(row, helpers, all.length - helpers.length)] : []
   })
   const shown = new Set(crews.map(({ id }) => id))
   return {
@@ -142,7 +142,7 @@ function menu(host: Host, { kind, ids }: MenuTarget, at: { x: number, y: number 
   ]
   if (groups.length) openMenu(crews.length > 1 ? tr`Выбрано: ${crews.length}` : first && groups.length && kind !== 'empty' ? nameOf(host, first) : tr('Карта'), groups, at)
 }
-const finished = (host: Host) => shown.flatMap(id => { const session = sessionOf(id), rows = host.office.sessions; return session !== undefined && ![...rows.filter(row => row.id === session), ...helpersOf(rows, session)].some(({ state }) => state === 'busy') ? [session] : [] })
+const finished = (host: Host) => shown.flatMap(id => { const session = sessionOf(id), rows = host.office.sessions; return session !== undefined && ![...rows.filter(row => row.id === session), ...helpersOf(rows, session)].some(({ state, asks }) => state === 'busy' || asks) ? [session] : [] })
 
 export function leaveMap(): void {
   watch?.disconnect()

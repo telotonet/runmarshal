@@ -111,7 +111,7 @@ export function sessionPanel(host: Host, id: string): Child[] | undefined {
     const now = read = { id, updated: row.updated, entries: read?.id === id ? read.entries : undefined } as NonNullable<typeof read>
     void host.api(`/api/outside/${encodeURIComponent(id)}`).then(({ entries }) => { now.entries = entries }, error => { now.error = error.message }).then(() => { if (read === now) host.draw() })
   }
-  const say = `session-${id}`, [mark, words] = STATES[row.state], letters = host.office.letters.filter(({ to, by, state }) => to === id && by !== 'pair' && state !== 'done')
+  const say = `session-${id}`, [mark, words] = row.asks ? ['you', tr('Ждёт вашего ответа')] as const : STATES[row.state], letters = host.office.letters.filter(({ to, by, state }) => to === id && by !== 'pair' && state !== 'done')
   const list = el('div', 'script', ...talk(read.entries ?? [], id),
     !read.entries && el('p', 'none', read.error ?? tr('Читаю сессию…')), read.entries?.length === 0 && el('p', 'none', tr('Здесь ещё ничего не сказано.')))
   Object.assign(list.dataset, { scroll: 'script', end: '' })

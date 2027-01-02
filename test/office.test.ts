@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -131,6 +131,23 @@ test('a Service Desk takes the address and the key of the Jira, and tells what m
   await call('DELETE', `/api/services/${desk.id}`)
   assert.equal((await call('GET', '/api/office')).body.secrets.length, 0)
   await call('DELETE', `/api/flows/${flow.id}`)
+})
+
+test('a session that has ended with a question waits for the owner', async () => {
+  const talk = (id: string, said: string, ago: number, more: object[] = []) => {
+    const base = join(home, '.claude/projects', site.replace(/[^a-zA-Z0-9]/g, '-')), at = Date.now() - ago
+    mkdirSync(base, { recursive: true })
+    const row = (role: string, content: unknown, n: number) => ({ type: role, sessionId: id, cwd: site, timestamp: new Date(at + n).toISOString(), uuid: `${id}-${n}`, message: { role, content, ...(role === 'assistant' && { stop_reason: 'end_turn' }) } })
+    writeFileSync(join(base, `${id}.jsonl`), [row('user', 'почисти диск', 1), row('assistant', [{ type: 'text', text: said }], 2), ...more].map(line => `${JSON.stringify(line)}\n`).join(''))
+    utimesSync(join(base, `${id}.jsonl`), at / 1000, at / 1000)
+  }
+  talk('asks0001', 'Нашёл 20 ГБ. Что это? Старые копии.\n\nНичего не трогал. **Удалить копии за декабрь?**', 600_000)
+  talk('ends0002', 'Почему так вышло? Диск был забит.\n\nУдалил, места хватает.', 600_000)
+  talk('past0003', 'Удалить?', 2 * 86400_000)
+  const asked = async () => Object.fromEntries((await call('GET', '/api/office')).body.sessions.map(({ id, asks }: any) => [id.split(':')[1], asks]))
+  let found: Record<string, string | undefined> = {}
+  for (let i = 0; i < 60 && !('asks0001' in found); i++) { found = await asked(); await new Promise(done => setTimeout(done, 100)) }
+  assert.deepEqual([found.asks0001, found.ends0002, found.past0003], ['Удалить копии за декабрь?', undefined, undefined])
 })
 
 test('only what has begun to wait since the last look is called about', () => {

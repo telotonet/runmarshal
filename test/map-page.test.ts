@@ -232,6 +232,20 @@ test('the talk of a helper: words in full, steps in one line, and what the owner
   await page.close()
 })
 
+test('the question of a session is answered from the list of what waits, and may be put away', { skip: !hasChrome, timeout: 60_000 }, async () => {
+  const page = await open('asks')
+  await page.run(`window.sent = []; const real = fetch; window.fetch = (url, init) => { if (init?.method === 'POST') sent.push([String(url), init.body]); return real(url, init) }; location.hash = 'you'; 0`)
+  const row = `[...document.querySelectorAll('#main.you article, #main.you details, #main.you section')].findLast(node => node.textContent.includes('Можно удалить копии за декабрь?'))`
+  await page.until(row)
+  await page.run(`{ const box = ${row}.querySelector('textarea'); box.value = 'Удаляй'; box.dispatchEvent(new Event('input', { bubbles: true })) }; 0`)
+  await page.run(`[...${row}.querySelectorAll('button')].find(node => node.textContent === 'Ответить').click()`)
+  await page.until('sent.length')
+  assert.deepEqual(await page.run('sent[0]'), ['/api/outside/OpenCode%3As3', JSON.stringify({ text: 'Удаляй' })])
+  await page.run(`[...${row}.querySelectorAll('button')].find(node => node.textContent === 'Убрать').click()`)
+  await page.until(`!${row}`)
+  await page.close()
+})
+
 test('the browser calls about whoever worked long and has ended with his helpers, once', () => {
   const since = new Map<string, number>(), busy = [row('a'), row('h', { parent: 'a' }), row('b'), row('c', { hidden: true })]
   const names = (rows: Outside[], at: number) => ended(since, rows, at).map(({ id }) => id)

@@ -2800,6 +2800,8 @@ const labels: Record<string, string> = {
   "Менялись тесты:": "Tests changed:",
   "Менялась команда проверки:": "The check command changed:",
   "Менялся файл, который запускает проверка:": "The file that runs the check changed:",
+  "Открыть сессию": "Open the session",
+  "Можно удалить копии за декабрь?": "Can I delete the December copies?",
 }
 
 function translate(text: string): string {

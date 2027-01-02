@@ -408,7 +408,7 @@ ${Object.entries(DEEDS).map(([name, { args, about }]) => `- ${name} ${args}: ${a
     const waits = outbox.waiting().filter(({ run, crew }) => run !== undefined ? sees(this.store.doc<Run>('run', run)) : !crew || !closed.has(crew))
     if (waits.length) lines.push(`Ждут «да» владельца:\n${waits.map(({ title }) => `- ${title}`).join('\n')}`)
     const sessions = this.sessions().filter(({ updated }) => now - updated < 3 * 24 * 3600_000).slice(0, 25)
-    if (sessions.length) lines.push(`Сессии, которые владелец открыл сам:\n${sessions.map(({ id, source, project, title, state }) => this.sessionOpen(ai, id) ? `- ${id} (${source}, ${project})${title ? ` «${title}»` : ''}: ${STATES[state]}` : `- ${source}: рабочий проект, закрыт для тебя`).join('\n')}`)
+    if (sessions.length) lines.push(`Сессии, которые владелец открыл сам:\n${sessions.map(({ id, source, project, title, state, asks }) => this.sessionOpen(ai, id) ? `- ${id} (${source}, ${project})${title ? ` «${title}»` : ''}: ${asks ? 'закончила вопросом к владельцу и ждёт ответа' : STATES[state]}` : `- ${source}: рабочий проект, закрыт для тебя`).join('\n')}`)
     const pairs = reach.pairs()
     if (pairs.length) lines.push(`Связанные сессии:\n${pairs.map(({ a, b }) => `- ${a} и ${b}`).join('\n')}`)
     const plans = Object.values(config.sources).filter(({ crew }) => !closed.has(crew))

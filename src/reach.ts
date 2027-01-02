@@ -8,6 +8,7 @@ import { getConfig } from './config.ts'
 import type { Outside, Snapshot } from './external.ts'
 import { observed } from './observers.ts'
 import { agentAllowed, policyOf } from './policy.ts'
+import { clipLine } from './handoff.ts'
 import { clean, redact } from './secrets.ts'
 import type { Store } from './store.ts'
 import { turn } from './think.ts'
@@ -96,6 +97,14 @@ export function read(key: string, limit = 80): Pick<JournalEntry, 'at' | 'kind' 
   const place = locate(key)
   const found = key.startsWith('Claude Code:agent-') ? helperSession(key.slice(12)) : place && latestSession(place.program, place.dir, place.id)
   return (found?.entries ?? []).slice(-limit).map(({ at, kind, text }) => ({ at, kind, text: clean(text).slice(0, kind === 'user' || kind === 'text' ? 12_000 : 400) }))
+}
+
+/** The question a session has ended with. Nobody answers it but the owner. */
+export function questionIn(entries: Pick<JournalEntry, 'kind' | 'text'>[]): string | undefined {
+  const last = entries.findLast(({ kind }) => kind === 'text' || kind === 'user')
+  if (last?.kind !== 'text') return
+  const line = last.text.trim().split(/\n+/).at(-1)!.replace(/[*_`#>]/g, '').trim()
+  return /\?[»")\s]*$/.test(line) ? clipLine(line.split(/(?<=[.!])\s+(?=[\p{Lu}«"])/u).at(-1)!, 240) : undefined
 }
 
 /** What the session is about, in the words that are in it. */

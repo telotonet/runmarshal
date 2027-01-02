@@ -22,7 +22,7 @@ import { keepKey, Passes } from './passes.ts'
 import type { Pass } from './passes.ts'
 import { examine, hints, lacks } from './ready.ts'
 import type { Check } from './ready.ts'
-import { Reach, read } from './reach.ts'
+import { questionIn, Reach, read } from './reach.ts'
 import type { Letter, Pair } from './reach.ts'
 import type { Runner } from './runner.ts'
 import type { Deps } from './server.ts'
@@ -64,6 +64,7 @@ export class Office {
   readonly passes: Passes
   private store: Store
   private runner: Runner
+  private asking = new Map<string, { updated: number, text?: string }>()
   private seen?: { at: number, rows: ReturnType<typeof observed> }
 
   constructor(store: Store, runner: Runner, deps: () => Deps, { drivers }: { drivers?: Drivers } = {}) {
@@ -88,8 +89,21 @@ export class Office {
 
   // Several readers ask within a second, and each look goes over many files.
   sessions = (): ReturnType<typeof observed> => {
-    if (!this.seen || Date.now() - this.seen.at > 3000) this.seen = { at: Date.now(), rows: observed(this.store.knownSessions()) }
+    if (!this.seen || Date.now() - this.seen.at > 3000) { const rows = observed(this.store.knownSessions()); this.seen = { at: Date.now(), rows: { ...rows, sessions: this.withQuestions(rows.sessions) } } }
     return this.seen.rows
+  }
+  // Of those that have ended within a day. Each is read once after its last word, and only a few at one look.
+  private withQuestions(rows: Outside[]): Outside[] {
+    let few = 8
+    const since = Date.now() - 24 * 3600_000, asking = new Map<string, { updated: number, text?: string }>()
+    const all = rows.map(row => {
+      if (row.parent || row.state !== 'idle' || row.updated < since) return row
+      const known = this.asking.get(row.id), one = known?.updated === row.updated ? known : few-- > 0 ? { updated: row.updated, text: questionIn(read(row.id, 40)) } : undefined
+      if (one) asking.set(row.id, one)
+      return one?.text ? { ...row, asks: one.text } : row
+    })
+    this.asking = asking
+    return all
   }
 
   private shown = (): Outside[] => veil(this.sessions().sessions, this.store.docs<Hidden>('hidden'))

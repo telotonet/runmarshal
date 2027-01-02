@@ -4,6 +4,8 @@ import { button, el } from './parts.ts'
 import type { Child } from './parts.ts'
 import { ago, area, empty, field, forget, head, input, link, main, quiet, typed, write } from './marshal-parts.ts'
 import type { Host } from './marshal-parts.ts'
+import { sessionName } from './marshal-agents.ts'
+import { helpersOf } from './marshal-map.ts'
 import type { Run } from '../src/flow.ts'
 import type { Out } from '../src/outbox.ts'
 import type { FileDiff } from '../src/types.ts'
@@ -119,6 +121,13 @@ export function asks(host: Host): Ask[] {
         action === 'heal' && main(tr('Проверить ещё раз'), () => host.attempt(() => host.api('/api/heal', 'POST', { key }), tr('Пауза снята, пробуем снова'))),
         crew && action !== 'accept' && button(tr('Команда'), 'text', () => host.open({ kind: 'crew', id: crew }))),
     ] })
+  }
+  for (const row of office.sessions) if (row.asks && !row.hidden && !office.letters.some(({ to, state }) => to === row.id && (state === 'waits' || state === 'going')) && !helpersOf(office.sessions, row.id).some(({ state }) => state === 'busy')) {
+    const id = `session-${row.id}`
+    found.push({ id, title: sessionName(row), about: row.asks, at: row.updated, body: () => [field(tr('Ваш ответ'), area(id, '', { rows: 2 })), el('div', 'acts',
+      main(tr('Ответить'), () => host.attempt(async () => { await host.api(path('outside', row.id), 'POST', { text: typed(id) }); forget(id) }, tr('Передал'))),
+      button(tr('Открыть сессию'), 'text', () => host.open({ kind: 'session', id: row.id })),
+      button(tr('Убрать'), 'text', () => void host.attempt(() => host.api('/api/hidden', 'POST', { ids: [row.id], on: true }))))] })
   }
   return found.sort((a, b) => b.at - a.at)
 }
