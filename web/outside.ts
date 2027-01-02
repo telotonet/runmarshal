@@ -5,7 +5,10 @@ import { el } from './parts.ts'
 import { requestPage, type Machine } from './peers.ts'
 
 const labels = { busy: tr('Работает'), failed: tr('Сбой'), idle: tr('Завершил ход'), stale: tr('Давно нет сигнала'), unknown: tr('Нет данных') }
-const tools: Record<string, string> = { commandExecution: english ? 'Command' : 'Команда', fileChange: tr('Правка файла'), webSearch: tr('Поиск'), mcpToolCall: tr('Вызов MCP'), collabAgentToolCall: tr('Помощник'), imageView: tr('Просмотр изображения') }
+const tools: Record<string, string> = { 
+  Bash: english ? 'Command' : 'Команда', Edit: tr('Правка файла'), Write: tr('Правка файла'), Read: tr('Читает файл'), Grep: tr('Ищет в коде'), Glob: tr('Ищет в коде'), WebSearch: tr('Ищет в интернете'), WebFetch: tr('Ищет в интернете'), Agent: tr('Помощник'), Task: tr('Помощник'),
+  bash: english ? 'Command' : 'Команда', edit: tr('Правка файла'), write: tr('Правка файла'), read: tr('Читает файл'), grep: tr('Ищет в коде'), glob: tr('Ищет в коде'), webfetch: tr('Ищет в интернете'), task: tr('Помощник'),
+  commandExecution: english ? 'Command' : 'Команда', fileChange: tr('Правка файла'), webSearch: tr('Поиск'), mcpToolCall: tr('Вызов MCP'), collabAgentToolCall: tr('Помощник'), imageView: tr('Просмотр изображения') }
 const statuses: Record<string, string> = { running: tr('в работе'), completed: tr('готово'), error: tr('ошибка'), pending: tr('ожидание') }
 
 export function branches(rows: Outside[], query: string) {
@@ -27,7 +30,7 @@ export function branches(rows: Outside[], query: string) {
   return result.sort((a,b) => Number(b.some(x => x.row.state === 'busy')) - Number(a.some(x => x.row.state === 'busy')))
 }
 
-const actionOf = ({ tool }: Outside) => tool && (Object.hasOwn(tools, tool) ? tools[tool]! : /^mcp__/.test(tool) ? tr('Вызов MCP') : tool)
+export const actionOf = ({ tool }: Outside) => tool && (Object.hasOwn(tools, tool) ? tools[tool]! : /^mcp__/.test(tool) ? tr('Вызов MCP') : tool)
 
 /** Sessions that work now, each with its helpers as one: who the owner has started himself stands on the map too. */
 export const atWork = (rows: Outside[]): Outside[] => branches(rows, '').filter(group => group.some(({ row }) => row.state === 'busy'))

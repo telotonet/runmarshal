@@ -68,6 +68,13 @@ export function outside(owned: Set<string>, file = join(process.env.XDG_DATA_HOM
   }
 }
 
+/** How many sessions are at work. One that waits for its helpers is, too. */
+export function working(rows: Outside[]): number {
+  const byId = new Map(rows.map(row => [row.id, row]))
+  const top = (row: Outside, seen = new Set<string>()): string => { const parent = row.parent ? byId.get(row.parent) : undefined; return parent && !seen.has(row.id) ? top(parent, seen.add(row.id)) : row.id }
+  return new Set(rows.filter(({ state }) => state === 'busy').map(row => top(row))).size
+}
+
 export function counts({ sessions, limited, error, issues }: Snapshot) {
   const states = { busy: 0, idle: 0, failed: 0, stale: 0, unknown: 0 }
   const sources = { opencode: 0, codex: 0, claude: 0, other: 0 }

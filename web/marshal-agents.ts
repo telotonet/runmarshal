@@ -5,6 +5,8 @@ import { isBusy } from './marshal-chat.ts'
 import { ago, area, clock, day, empty, field, forget, head, input, main, quiet, rich, strip, tick, typed, write } from './marshal-parts.ts'
 import type { Host, Mark } from './marshal-parts.ts'
 import type { Outside } from '../src/external.ts'
+import { actionOf } from './outside.ts'
+import { helperName, helpersOf } from './marshal-map.ts'
 import type { Pair } from '../src/reach.ts'
 import type { FoundProjects, GraphCrew } from '../src/types.ts'
 
@@ -64,6 +66,12 @@ export function agentsView(host: Host): Child[] {
 
 // ---------- panels ----------
 
+function fold(title: string, open: boolean, ...children: Child[]): HTMLElement {
+  const node = el('details', 'helpers', el('summary', '', title), ...children)
+  node.open = open
+  return node
+}
+
 type Entry = { at: number, kind: string, text: string }
 let read: { id: string, updated: number, entries?: Entry[], error?: string } | undefined
 
@@ -78,9 +86,17 @@ export function sessionPanel(host: Host, id: string): Child[] | undefined {
   const list = el('div', 'script', ...(read.entries ?? []).slice(-60).map(({ kind, text, at }) => kind === 'user' ? el('div', 'word owner', el('p', '', text)) : kind === 'text' ? el('div', 'word', rich(text)) : kind === 'tool' ? el('p', 'tool', text.slice(0, 160)) : el('p', 'tool', text.slice(0, 160), ' ', clock(at))),
     !read.entries && el('p', 'none', read.error ?? tr('Читаю сессию…')), read.entries?.length === 0 && el('p', 'none', tr('Здесь ещё ничего не сказано.')))
   Object.assign(list.dataset, { scroll: 'script', end: '' })
+  const parent = row.parent && host.office.sessions.find(other => other.id === row.parent), helpers = helpersOf(host.office.sessions, id), busy = helpers.filter(({ state }) => state === 'busy').length
+  if (parent) return [
+    el('header', '', el('small', '', [tr('Субагент'), row.agent, row.model].filter(Boolean).join(' · ')), el('h2', '', helperName(row)), el('p', mark === 'now' ? 'go' : '', `${words} · ${ago(row.updated)}`),
+      el('div', 'acts links', button(tr`Главный: ${sessionName(parent)}`, 'text', () => host.open({ kind: 'session', id: parent.id })))),
+    list, el('p', 'none', tr('Субагенту пишет только его главный агент. Напишите главному, и он передаст.')),
+  ]
   return [
     el('header', '', el('small', '', [row.source, row.project, row.model].filter(Boolean).join(' · ')), el('h2', '', sessionName(row)), el('p', mark === 'now' ? 'go' : '', `${words} · ${ago(row.updated)}`),
       el('div', 'acts links', button(tr('Связать с другой'), 'text', () => startLink(host, id)))),
+    helpers.length > 0 && fold(busy ? tr`Субагенты: ${helpers.length}, работают ${busy}` : tr`Субагенты: ${helpers.length}`, busy > 0, ...helpers.slice(0, 40).map(helper =>
+      strip({ state: STATES[helper.state][0], sign: '', title: helperName(helper), note: [STATES[helper.state][1], helper.state === 'busy' && actionOf(helper)].filter(Boolean).join(' · '), at: ago(helper.updated), open: () => host.open({ kind: 'session', id: helper.id }) }))),
     list, ...letters.map(({ text, state, error, id }) => el('div', 'letter', el('p', '', text.slice(0, 300)), el('small', state === 'failed' ? 'wrong' : '', state === 'waits' ? tr('Уйдёт, как только сессия закончит ход') : state === 'going' ? tr('Отвечает…') : tr`Не дошло: ${error ?? ''}`), state !== 'going' && button(tr('Убрать'), 'text', () => void host.attempt(() => host.api(`/api/letters/${id}`, 'DELETE'))))),
     el('div', 'foot', field(tr('Написать в сессию'), area(say, '', { rows: 2 }), tr('Ответ появится здесь. Если сессия открыта в терминале, там его видно после повторного входа.')), el('div', 'acts', main(tr('Отправить'), () => host.attempt(async () => { await host.api(`/api/outside/${encodeURIComponent(id)}`, 'POST', { text: typed(say) }); forget(say) })))),
   ]

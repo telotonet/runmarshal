@@ -36,6 +36,7 @@ test('the owner talks to the marshal, keeps a key, connects Jira and sets up a f
   await page.run(`(async () => { await fetch('/api/tasks', { method: 'POST', headers: { authorization: 'Bearer ' + localStorage.getItem('baton-page'), 'content-type': 'application/json' }, body: JSON.stringify({ crew: 'site', prompt: 'Проверь сборку' }) }) })()`)
   await page.until(`fetch('/api/office', { headers: { authorization: 'Bearer ' + localStorage.getItem('baton-page') } }).then(answer => answer.json()).then(({ ended }) => ended.length === 1)`)
   await page.run(`localStorage.setItem('baton-marshal-seen', String(Date.now() - 3600_000)); dispatchEvent(new Event('pointermove'))`)
+  await press('Пока вас не было: 1', '.over') // the map comes first and leads on
   await shows('Проверь сборку', '.away')
   await press('Понятно')
   await page.until(`!document.querySelector('.away')`)
@@ -106,10 +107,12 @@ test('a page opens again without a link, and one without a pass has a button tha
   assert.equal(opened.length, 1)
   assert.match(opened[0], /\/ui\/marshal#[\w-]{32}$/)
   const page = await chrome.open(opened[0], 1100, 800)
+  await page.until(`document.querySelector('.blank:not([hidden])')?.innerText.includes('Сейчас никто не работает')`)
+  await page.run(`location.hash = 'marshal'`)
   await page.until(`document.querySelector('.near')?.innerText.includes('shop')`) // a folder with code is offered at once
   // Another tab of the same browser: nothing of the first one, and no code in the address.
   await page.run('sessionStorage.clear()')
-  await page.say('Page.navigate', { url: `${at}/ui/marshal?again` })
+  await page.say('Page.navigate', { url: `${at}/ui/marshal?again#marshal` })
   await page.until(`location.search === '?again' && document.querySelector('.near')?.innerText.includes('shop')`)
   await page.run(`[...document.querySelectorAll('.near button, button.near')].find(node => node.textContent.includes('shop')).click()`)
   await page.until(`document.querySelector('#drawer .path')?.textContent.endsWith('/code/shop')`)

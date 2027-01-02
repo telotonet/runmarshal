@@ -1,3 +1,5 @@
+import { atWork } from './outside.ts'
+import { drawMap, leaveMap, tiePanel } from './marshal-map.ts'
 import { tr } from './language.ts'
 import { button, el } from './parts.ts'
 import type { Child } from './parts.ts'
@@ -19,16 +21,16 @@ import type { Word } from '../src/marshal.ts'
 
 const $ = (id: string) => document.getElementById(id)!
 const VIEWS: Record<string, [title: string, view: (host: Host) => Child[]]> = {
-  marshal: [tr('Маршал'), homeView], you: [tr('Ждут вас'), youView], flows: [tr('Процессы'), flowsView], agents: [tr('Агенты'), agentsView],
+  map: [tr('Карта'), () => []], marshal: [tr('Маршал'), homeView], you: [tr('Ждут вас'), youView], flows: [tr('Процессы'), flowsView], agents: [tr('Агенты'), agentsView],
   time: [tr('Расписание'), timeView], memory: [tr('Память'), memoryView], keys: [tr('Ключи и сервисы'), keysView], skills: [tr('Навыки'), skillsView],
 }
 const PANELS: Record<Panel['kind'], (host: Host, panel: Panel) => Child[] | undefined> = {
   run: (host, { id }) => runPanel(host, id!), step: (host, { id, at }) => stepPanel(host, id!, at!), flow: (host, { id }) => flowPanel(host, id),
-  session: (host, { id }) => sessionPanel(host, id!), crew: (host, { id }) => crewPanel(host, id!), check: (host, { id }) => checkPanel(host, id!), project: host => projectPanel(host),
+  session: (host, { id }) => sessionPanel(host, id!), crew: (host, { id }) => crewPanel(host, id!), check: (host, { id }) => checkPanel(host, id!), project: host => projectPanel(host), tie: tiePanel,
 }
 class Locked extends Error {}
 
-let view = 'marshal', online = true, ready = false, timer: ReturnType<typeof setTimeout> | undefined, told: ReturnType<typeof setTimeout> | undefined, opener: HTMLElement | null = null
+let view = 'map', online = true, ready = false, timer: ReturnType<typeof setTimeout> | undefined, told: ReturnType<typeof setTimeout> | undefined, opener: HTMLElement | null = null
 const host = {
   async api(path: string, method = 'GET', body?: unknown) {
     const response = await requestPage(local, path, { method, ...(body !== undefined && { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }) })
@@ -62,7 +64,7 @@ const host = {
     else opener?.focus({ preventScroll: true })
   },
   go(next: string) {
-    if (next.startsWith('map')) { const target = next.slice(4); if (target) tab.set('baton-visit', JSON.stringify({ id: local.id, target })); location.href = '/ui'; return }
+    if (next.startsWith('map:')) { const target = next.slice(4); if (target) tab.set('baton-visit', JSON.stringify({ id: local.id, target })); location.href = '/ui'; return }
     if (next in VIEWS) location.hash = next
   },
   tell(text: string, bad = false) {
@@ -83,7 +85,7 @@ function search(): HTMLElement {
 }
 
 function rail(): Child[] {
-  const wait = asks(host).length, { runs } = host.office, busy = host.office.sessions.filter(({ state, parent }) => state === 'busy' && !parent).length + host.graph.crews.filter(isBusy).length
+  const wait = asks(host).length, { runs } = host.office, busy = atWork(host.office.sessions).length + host.graph.crews.filter(isBusy).length
   const counts: Record<string, number> = { you: wait, flows: runs.filter(({ state }) => state !== 'done' && state !== 'stopped').length, agents: busy }
   const item = (id: string, title: string) => {
     const node = el('a', `item${view === id ? ' on' : ''}${id === 'you' && wait ? ' need' : ''}`, el('span', '', title), counts[id] ? el('b', '', String(counts[id])) : false)
@@ -99,7 +101,7 @@ function rail(): Child[] {
       node.append(el('i'), el('span', '', crew.name))
       return node
     })),
-    el('div', 'low', button(tr('Карта команд'), '', () => host.go('map')), button(tr('Настройки'), '', () => host.go('map:settings:'))),
+    el('div', 'low', button(tr('Настройка команд'), '', () => host.go('map:')), button(tr('Настройки'), '', () => host.go('map:settings:'))),
   ]
 }
 
@@ -107,7 +109,8 @@ function draw(): void {
   if (!ready) return
   fill($('rail'), rail(), draw)
   $('main').className = view
-  fill($('main'), VIEWS[view][1](host), draw)
+  if (view === 'map') drawMap(host, $('main'))
+  else { leaveMap(); fill($('main'), VIEWS[view][1](host), draw) }
   const inside = host.panel && PANELS[host.panel.kind](host, host.panel), drawer = $('drawer')
   drawer.hidden = !inside
   document.body.classList.toggle('drawn', Boolean(inside))
@@ -144,6 +147,7 @@ function hear(event: string, data: string): void {
 
 function lock(): void {
   ready = false
+  leaveMap()
   $('drawer').hidden = true
   $('rail').replaceChildren(el('div', 'brand', el('b', '', 'RunMarshal')))
   $('main').className = 'locked'
@@ -181,7 +185,7 @@ const sessionIn = (hash: string) => hash.startsWith('session:') ? decodeURICompo
 function route(): void {
   const name = location.hash.slice(1), session = sessionIn(name)
   if (session !== undefined) host.panel = { kind: 'session', id: session }
-  view = session !== undefined ? 'agents' : name in VIEWS ? name : 'marshal'
+  view = name in VIEWS ? name : 'map'
   if (ready) { draw(); $('main').scrollTo(0, 0) }
 }
 
@@ -206,6 +210,8 @@ addEventListener('storage', ({ key }) => { if (key === 'baton-page' && $('main')
 addEventListener('keydown', event => { if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.code === 'KeyK') { event.preventDefault(); find() } })
 addEventListener('keydown', event => { if (event.key === 'Escape' && host.panel && !(event.target as HTMLElement).closest('select')) host.open() })
 setInterval(draw, 30_000)
+// Nobody tells of the sessions from outside, so they are looked at while somebody sees them.
+setInterval(() => { if (!document.hidden && online && ready && (view === 'map' || view === 'agents')) later(0) }, 5000)
 here()
 route()
 if (ticket(local)) void listen()

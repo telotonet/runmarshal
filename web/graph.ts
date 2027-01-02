@@ -99,6 +99,7 @@ export const goalLinkIds = (graph: Graph | undefined): Set<string> => {
 export interface GraphOptions {
   readonly?: boolean
   spare?: boolean
+  past?: true // many have finished long ago, so they are paler than those at work
   places?: Places
   grid?: Grid
   areas?: Area[]
@@ -1478,7 +1479,7 @@ export function mountGraph(root: HTMLElement, options: GraphOptions = {}): Graph
     if (a === b && !calm.matches) a.hit = { at: now, colour: passColour(one), power: 1 }
   }
 
-  const toneOf = (node: Circle): RGB => mix(palette.ground!, hueOf(node), node.source ? (['off', 'locked'].includes(node.source.state) ? 0.28 : 0.8) : node.member ? rests(node.member) ? 0.75 : VIVID[node.member.state] : net.groups.length ? 0.75 : 1)
+  const toneOf = (node: Circle): RGB => mix(palette.ground!, hueOf(node), node.source ? (['off', 'locked'].includes(node.source.state) ? 0.28 : 0.8) : node.member ? rests(node.member) ? 0.75 : options.past && node.member.state === 'done' ? 0.45 : VIVID[node.member.state] : net.groups.length ? 0.75 : 1)
 
   // ---------- frames ----------
 

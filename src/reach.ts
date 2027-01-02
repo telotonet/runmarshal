@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { drivers as realDrivers } from './agents/index.ts'
-import { firstLine, latestSession, linesBackwards, list, rolloutFiles } from './agents/sessions.ts'
+import { firstLine, helperSession, latestSession, linesBackwards, list, rolloutFiles } from './agents/sessions.ts'
 import { getConfig } from './config.ts'
 import type { Outside, Snapshot } from './external.ts'
 import { observed } from './observers.ts'
@@ -94,8 +94,8 @@ function opencodePlace(id: string): { dir: string, model?: string } | undefined 
 
 export function read(key: string, limit = 80): Pick<JournalEntry, 'at' | 'kind' | 'text'>[] {
   const place = locate(key)
-  if (!place) return []
-  return (latestSession(place.program, place.dir, place.id)?.entries ?? []).slice(-limit).map(({ at, kind, text }) => ({ at, kind, text: clean(text).slice(0, 6000) }))
+  const found = key.startsWith('Claude Code:agent-') ? helperSession(key.slice(12)) : place && latestSession(place.program, place.dir, place.id)
+  return (found?.entries ?? []).slice(-limit).map(({ at, kind, text }) => ({ at, kind, text: clean(text).slice(0, 6000) }))
 }
 
 /** What the session is about, in the words that are in it. */

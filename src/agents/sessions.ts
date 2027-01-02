@@ -123,13 +123,23 @@ function claudeSession(dir: string, id?: string, named = dir): Session | undefin
   return undefined
 }
 
-function claudeLine(line: any): Entry[] {
-  if ((line.type !== 'user' && line.type !== 'assistant') || line.isSidechain || line.isMeta || line.isCompactSummary || line.isApiErrorMessage) return []
+/** What a helper of Claude Code was asked, did and answered. It has no session of its own, so nobody can write to it. */
+export function helperSession(id: string): Session | undefined {
+  if (!/^agent-[\w-]+$/.test(id)) return undefined
+  const projects = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects')
+  for (const folder of list(projects)) for (const parent of list(join(projects, folder))) {
+    const file = join(projects, folder, parent, 'subagents', `${id}.jsonl`)
+    if (!parent.endsWith('.jsonl') && statSync(file, { throwIfNoEntry: false })?.isFile()) return session('claude', id, tail(file, line => claudeLine(line, true)))
+  }
+}
+
+function claudeLine(line: any, helper = false): Entry[] {
+  if ((line.type !== 'user' && line.type !== 'assistant') || (line.isSidechain && !helper) || line.isMeta || line.isCompactSummary || line.isApiErrorMessage) return []
   const at = Date.parse(line.timestamp) || 0
   const content = line.message?.content
   const parts: any[] = typeof content === 'string' ? [{ type: 'text', text: content }] : content ?? []
   // background tasks and other agents also write "user" lines
-  const typed = !line.origin?.kind || line.origin.kind === 'human'
+  const typed = helper || !line.origin?.kind || line.origin.kind === 'human'
   return parts.flatMap(part => {
     if (part.type === 'tool_use') return [used(at, part.name, part.input)]
     if (part.type === 'tool_result') return [got(at, part.content, !part.is_error)]

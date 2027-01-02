@@ -143,7 +143,7 @@ test('sessions at work stand on the map: helpers in their parent, beside the cre
   const row=(id:string,more:object={})=>({id,source:'Claude Code',parent:null,title:id,model:'',agent:'',project:'shop',updated:1,state:'busy' as const,tool:'mcp__x__y',...more})
   const rows=[row('a',{state:'idle'}),row('b',{parent:'a',tool:'Bash'}),row('c',{crew}),row('d',{state:'idle'}),row('e',{project:'other'})]
   const drawn=withSessions(graph,rows), net=network(drawn,{spare:false}), ours=net.nodes.filter(({ai})=>ai?.outside)
-  assert.deepEqual(ours.map(({id,ai})=>[id,ai!.short]),[['resource:session:a','Claude Code · Bash'],['resource:session:c','Claude Code · Вызов MCP'],['resource:session:e','Claude Code · Вызов MCP']])
+  assert.deepEqual(ours.map(({id,ai})=>[id,ai!.short]),[['resource:session:a','Claude Code · Команда'],['resource:session:c','Claude Code · Вызов MCP'],['resource:session:e','Claude Code · Вызов MCP']])
   assert.deepEqual(net.services.filter(({outside})=>outside).map(({name})=>name),['shop','other'])
   const lead=net.groups.find(({id})=>id===crew)!.lead
   assert.ok(net.edges.some(({a,b})=>a===lead&&b==='resource:session:c'))
@@ -169,4 +169,21 @@ test('a working session does not vanish behind a picture, and a long turn of Cod
   const rows=observed(new Set()).sessions
   assert.deepEqual(rows.map(({id,state})=>[id,state]).sort(),[['Claude Code:pic','busy'],['Codex:long','busy']])
   assert.equal(rows.find(({id})=>id.endsWith('pic'))!.tool,'Read')
+})
+
+test('a helper of Claude Code has the name its parent gave it, and its words can be read but not answered',async t=>{
+  const {mkdirSync,writeFileSync}=await import('node:fs')
+  const {observed}=await import('../src/observers.ts'), {read,locate}=await import('../src/reach.ts')
+  const dir=mkdtempSync(join(tmpdir(),'helper-')), env={...process.env}
+  for(const key of ['XDG_DATA_HOME','CODEX_HOME','CLAUDE_CONFIG_DIR','BATON_HOME']) process.env[key]=dir
+  t.after(()=>{process.env=env;rmSync(dir,{recursive:true,force:true})})
+  const sub=join(dir,'projects','demo','root','subagents'); mkdirSync(sub,{recursive:true})
+  const line=(type:string,content:unknown,stop_reason?:string)=>JSON.stringify({type,isSidechain:true,sessionId:'root',cwd:dir,timestamp:'2027-01-01T10:00:00Z',message:{content,stop_reason}})
+  writeFileSync(join(sub,'agent-7f.jsonl'),[line('user','Найди тесты'),line('assistant',[{type:'text',text:'Нашёл три'}],'end_turn')].join('\n')+'\n')
+  writeFileSync(join(sub,'agent-7f.meta.json'),JSON.stringify({agentType:'Explore',description:'Поиск тестов',toolUseId:'x'}))
+  const [helper]=observed(new Set()).sessions
+  assert.deepEqual([helper!.id,helper!.parent,helper!.title,helper!.agent,helper!.state],['Claude Code:agent-7f','Claude Code:root','Поиск тестов','Explore','idle'])
+  assert.deepEqual(read(helper!.id).map(({kind,text})=>[kind,text]),[['user','Найди тесты'],['text','Нашёл три']])
+  assert.equal(locate(helper!.id),undefined)
+  assert.deepEqual(read('Claude Code:agent-../../x'),[])
 })

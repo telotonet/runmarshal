@@ -5,7 +5,7 @@ import type { Child } from './parts.ts'
 import type { OfficeView } from '../src/office.ts'
 import type { Graph } from '../src/types.ts'
 
-export type Panel = { kind: 'run' | 'step' | 'flow' | 'session' | 'crew' | 'project' | 'check', id?: string, at?: number }
+export type Panel = { kind: 'run' | 'step' | 'flow' | 'session' | 'crew' | 'project' | 'check' | 'tie', id?: string, at?: number, to?: string }
 export interface Host {
   office: OfficeView
   graph: Graph

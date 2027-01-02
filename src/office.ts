@@ -5,6 +5,7 @@ import type { Job } from './clock.ts'
 import { aiOf, getConfig, own, updateConfig } from './config.ts'
 import { Chat } from './digest.ts'
 import type { Digest, DigestSettings, Unclear } from './digest.ts'
+import { working } from './external.ts'
 import type { Outside } from './external.ts'
 import { Flows, STEP_TITLES, TEMPLATES } from './flow.ts'
 import type { Flow, Run } from './flow.ts'
@@ -93,7 +94,7 @@ export class Office {
   brief(): Brief {
     return {
       runs: this.flows.runs(), letters: this.outbox.waiting().map(({ run }) => run), unclear: this.store.docs<Unclear>('unclear').length,
-      locked: Object.values(this.passes.all()).filter(({ locked }) => locked).length, sessions: this.sessions().sessions.filter(({ state, parent }) => state === 'busy' && !parent).length,
+      locked: Object.values(this.passes.all()).filter(({ locked }) => locked).length, sessions: working(this.sessions().sessions),
     }
   }
 

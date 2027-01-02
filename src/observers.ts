@@ -86,7 +86,10 @@ function transcripts(root: string, codex: boolean, now: number): Snapshot {
         if (!parent && event.sessionId) row.id = String(event.sessionId)
         row.folderId = folderKey(event.cwd)
         row.project = clean(basename(String(event.cwd ?? '')))
-        row.title = clean(lines.find(l => l.type === 'custom-title')?.customTitle)
+        // Beside a helper lies what it was asked for, in a few words of its parent.
+        const about = parent ? parse(readInside(root, path.slice(root.length + 1).replace(/\.jsonl$/, '.meta.json'))) : undefined
+        row.title = clean(about?.description ?? lines.find(l => l.type === 'custom-title')?.customTitle)
+        row.agent = clean(about?.agentType)
         row.model = clean(lines.find(l => l.type === 'assistant')?.message?.model)
         const tool = lines.flatMap(l => Array.isArray(l.message?.content) ? l.message.content : []).find(p => p?.type === 'tool_use')
         row.tool = clean(tool?.name)
