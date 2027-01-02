@@ -37,7 +37,7 @@ Sessions you started in a terminal, in an app or through RunMarshal stand next t
 
 ### One lead to talk to
 
-Write to the **Marshal** in plain words. It knows every team, job and session, hands work out and tells you what came of it: open the finished work to see which conditions were checked, what changed in the files and who did what. Whatever would reach other people waits for your OK.
+Write to the **Marshal** in plain words. It knows every team, job and session, hands work out and tells you what came of it: open the finished work to see which conditions were checked, what changed in the files and who did what. Ask "What did the agents do today?" or "Who is stuck?", or let it report every morning at the hour you pick. Whatever would reach other people waits for your OK.
 
 ![A conversation with the Marshal, what waits for you and what is in progress](docs/screenshots/marshal.png)
 
