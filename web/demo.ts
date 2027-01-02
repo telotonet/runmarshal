@@ -838,7 +838,7 @@ export function demoTrackers(connected = false): (method: string, id?: string, a
   const views = (): TrackerViews => ({ trackers: connected ? [{ id: 'jira', name: host, host, company: true }] : [], found: connected ? [] : [{ name: 'jira', host }] })
   return (method, id, action) => {
     if (action === 'projects') return { projects: [{ key: 'BOT', name: tr('Бот записи') }, { key: 'DEMO', name: tr('Магазин кружек') }] }
-    if (method === 'POST') return connected = true, { id: 'jira', message: tr`Jira ${host} подключена. baton будет только читать`, ...views() }
+    if (method === 'POST') return connected = true, { id: 'jira', message: tr`Jira ${host} подключена. RunMarshal будет только читать`, ...views() }
     if (method === 'DELETE') connected = false
     return views()
   }

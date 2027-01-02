@@ -3,7 +3,7 @@ import { button, el } from './parts.ts'
 import type { Child } from './parts.ts'
 import { reader } from './live.ts'
 import { kept, tab } from './kept.ts'
-import { local, requestPage } from './peers.ts'
+import { enter, local, reopen, requestPage, ticket } from './peers.ts'
 import { agentsView, crewPanel, projectPanel, sessionPanel } from './marshal-agents.ts'
 import { homeView, isBusy } from './marshal-chat.ts'
 import { callOwner } from './marshal-call.ts'
@@ -147,7 +147,7 @@ function lock(): void {
   $('drawer').hidden = true
   $('rail').replaceChildren(el('div', 'brand', el('b', '', 'RunMarshal')))
   $('main').className = 'locked'
-  $('main').replaceChildren(empty(tr('Эта вкладка закрыта'), tr('Страница открывается по одноразовой ссылке. Выполните в терминале:'), el('code', '', 'baton open')))
+  $('main').replaceChildren(empty(tr('Нужно войти заново'), tr('Вход в этом браузере закончился. Нажмите кнопку, и страница откроется уже со входом.'), button(tr('Войти'), 'main', async () => { host.tell(await reopen()) })))
 }
 
 async function listen(): Promise<never> {
@@ -195,14 +195,15 @@ for (const sign of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventL
 const code = location.hash.slice(1)
 if (code && !(code in VIEWS)) {
   history.replaceState(null, '', location.pathname)
-  const response = await fetch('/ui/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) })
-  if (response.ok) tab.set('baton-page', (await response.json()).token)
+  await enter(code).catch(() => {})
 }
 addEventListener('hashchange', route)
+// Another tab has come in, so this one may too.
+addEventListener('storage', ({ key }) => { if (key === 'baton-page' && $('main').className === 'locked' && ticket(local)) location.reload() })
 addEventListener('keydown', event => { if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.code === 'KeyK') { event.preventDefault(); find() } })
 addEventListener('keydown', event => { if (event.key === 'Escape' && host.panel && !(event.target as HTMLElement).closest('select')) host.open() })
 setInterval(draw, 30_000)
 here()
 route()
-if (tab.get('baton-page')) void listen()
+if (ticket(local)) void listen()
 else lock()

@@ -7,7 +7,7 @@ import { text, type Fields, type Host, type Section } from './settings.ts'
 // Tasks that come from the Jira of the owner: where to look, which of them to show and how to connect it.
 
 const ONLY_READS = tr('В Jira ничего не пишу: ни комментариев, ни статусов.')
-const FULL_KEY = tr('Это ваш полный ключ. baton умеет им только читать. Ключ останется там, где лежит, на странице его не видно.')
+const FULL_KEY = tr('Это ваш полный ключ. RunMarshal умеет им только читать. Ключ останется там, где лежит, на странице его не видно.')
 const COMPANY = tr('Это рабочая Jira. Дело заработает, когда вы отметите, каким сервисам можно читать её задачи.')
 const WHOSE = tr('Имя или логин из Jira, например i.petrov. Пусто значит мои. Закрытые не беру.')
 const FIRST: [name: string, when: When][] = [[tr('Каждые 5 минут'), { every: 5 }], [tr('Каждые 15 минут'), { every: 15 }], [tr('По будням днём'), { every: 15, from: '09:00', to: '19:00', days: [1, 2, 3, 4, 5] }], [tr('Каждый час'), { every: 60 }], [tr('Только кнопкой'), {}]]

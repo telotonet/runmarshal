@@ -104,7 +104,7 @@ check('how many work at once is set for a crew and for all, and a ceiling lower 
   for (let i = 0; i < 2; i++) await press(page, 'set-parallel-more')
   assert.deepEqual((await made(1))[0], { method: 'PATCH', path: '/api/crews/shop', body: { limits: { parallel: 5 } } })
   await page.until(by('set-parallel-all'))
-  assert.match(await panel(page), /Всего у baton сейчас не больше 3Изменить/)
+  assert.match(await panel(page), /Всего у RunMarshal сейчас не больше 3Изменить/)
   assert.match(await page.run(`document.querySelector('.settings > p').textContent`), /Одновременно работают до 5\./)
   await press(page, 'set-parallel-all')
   await page.until(`document.activeElement.id === 'set-maxParallel'`)

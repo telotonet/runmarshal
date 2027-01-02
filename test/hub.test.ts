@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { Health } from '../src/health.ts'
 import { buildGraph } from '../src/graph.ts'
-import { hubGraph, snapshot, startHub } from '../src/hub.ts'
+import { hubGraph, hubMarshal, snapshot, startHub } from '../src/hub.ts'
 import { openStore } from '../src/store.ts'
 import type { Config, Graph, Task } from '../src/types.ts'
 
@@ -225,4 +225,18 @@ test('push: commands run once, are acked, and a dead hub is retried', async () =
   assert.deepEqual(done, ['stop t1', 'resume gone'])
   assert.equal(health.rows().length, 0)
   assert.deepEqual(bodies[2].acks, [1, 2, 3, 4, 5, 6])
+})
+
+test('the hub hears which tickets go and what the marshal asks, and of work projects only a number', () => {
+  const store = openStore(':memory:'), steps = [{ id: 'a', type: 'work', title: 'Код' }, { id: 'b', type: 'review', title: 'Ревью' }]
+  const own = { ...config, crews: { shop: { name: 'Лавка', project: '/p/shop' }, bank: { name: 'Банк', project: '/p/bank' } }, projects: { '/p/bank': { work: true } } } as unknown as Config
+  const run = (id: string, crew: string, state: string, more: object = {}) => ({ id, crew, state, at: 1, steps, by: {}, ticket: { key: `K-${id}`, title: 'Тайна' }, ...more })
+  const runs = [run('1', 'shop', 'waits'), run('2', 'shop', 'asks', { at: 0 }), run('3', 'shop', 'done'), run('4', 'bank', 'you', { task: 'w4' }), run('5', 'shop', 'you', { task: 'w5' }), run('6', 'shop', 'going', { at: 0 })] as any
+  const told = hubMarshal(own, store, { runs, letters: ['4', undefined], unclear: 2, locked: 0, sessions: 3 }, ['w5'])
+  assert.deepEqual(told.asks, [{ title: 'Рабочая задача w4', note: '' }, { title: 'K-2 Тайна', note: 'Взять в работу?' }, { title: 'Письма ждут вашего «да»: 1', note: '' }, { title: 'Непонятно, о какой работе сообщения: 2', note: '' }])
+  assert.deepEqual(told.works.map(({ title, step, n, of, state }) => [title, step, n, of, state]), [
+    ['K-6 Тайна', 'Код', 1, 2, 'now'], ['K-5 Тайна', 'Ревью', 2, 2, 'you'], ['Рабочая задача w4', undefined, undefined, undefined, 'you'], ['K-1 Тайна', 'Ревью', 2, 2, 'wait'],
+  ])
+  assert.equal(told.sessions, 3)
+  assert.doesNotMatch(JSON.stringify(hubMarshal(own, store, { runs: [runs[3]], letters: [], unclear: 0, locked: 0, sessions: 0 })), /K-4|Тайна|Ревью|bank|Банк/)
 })

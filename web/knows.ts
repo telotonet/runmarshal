@@ -53,7 +53,7 @@ export const KNOWS = {
 
 const FRESH = 5000
 const RULE_PLACEHOLDER = tr('Папку legacy не трогать')
-const NO_LINK = tr('Нет связи с baton. Проверьте, что он запущен, и попробуйте ещё раз.')
+const NO_LINK = tr('Нет связи с RunMarshal. Проверьте, что он запущен, и попробуйте ещё раз.')
 const KIND = { file: tr('Файл'), folder: tr('Папка'), link: tr('Ссылка') } as const
 
 type Part = 'rules' | 'materials' | 'memory'

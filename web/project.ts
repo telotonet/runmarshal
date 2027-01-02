@@ -209,7 +209,7 @@ export function projectForm(host: Host, plan: Plan, { graph, made, done }: Ways)
     const chosen = only()
     if (chosen.length) {
       return [el('div', 'field', el('p', 'label', tr('Кто работает')), el('p', '', tr`Только ${chosen.join(', ')}`),
-        el('p', 'small', chosen.length > 1 ? tr('Работу берёт первый свободный по порядку, других baton сюда не позовёт.') : tr('Других baton сюда не позовёт, даже если он устанет.')),
+        el('p', 'small', chosen.length > 1 ? tr('Работу берёт первый свободный по порядку, других RunMarshal сюда не позовёт.') : tr('Других RunMarshal сюда не позовёт, даже если он устанет.')),
         button(tr('Разрешить всех'), 'small-button', () => { plan.only = []; asked = undefined; show() }))]
     }
     const knobs = oneOf('project-choice', tr('Как подбирать ИИ'), plan.choice ?? 'wise', (Object.keys(KNOBS) as Ais['choice'][]).map(value => ({ value, text: KNOBS[value][0], about: KNOBS[value][1] })), value => { plan.choice = value; void preview() })

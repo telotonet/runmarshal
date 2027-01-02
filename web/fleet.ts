@@ -70,7 +70,7 @@ export function mountFleet(open: (target: string) => void) {
       refreshPeer(machine)
       drawHosts()
     } catch (e) {
-      error.textContent = e instanceof TypeError || e instanceof DOMException ? tr('Проверьте туннель и версию baton на другой машине') : (e as Error).message
+      error.textContent = e instanceof TypeError || e instanceof DOMException ? tr('Проверьте туннель и версию RunMarshal на другой машине') : (e as Error).message
     } finally { submit.disabled = false }
   }
 

@@ -33,8 +33,8 @@ test('the owner talks to the marshal, keeps a key, connects Jira and sets up a f
   await shows('На связи, всё тихо')
 
   // He was away for an hour, and the first move of the mouse tells him what has ended meanwhile.
-  await page.run(`(async () => { await fetch('/api/tasks', { method: 'POST', headers: { authorization: 'Bearer ' + sessionStorage.getItem('baton-page'), 'content-type': 'application/json' }, body: JSON.stringify({ crew: 'site', prompt: 'Проверь сборку' }) }) })()`)
-  await page.until(`fetch('/api/office', { headers: { authorization: 'Bearer ' + sessionStorage.getItem('baton-page') } }).then(answer => answer.json()).then(({ ended }) => ended.length === 1)`)
+  await page.run(`(async () => { await fetch('/api/tasks', { method: 'POST', headers: { authorization: 'Bearer ' + localStorage.getItem('baton-page'), 'content-type': 'application/json' }, body: JSON.stringify({ crew: 'site', prompt: 'Проверь сборку' }) }) })()`)
+  await page.until(`fetch('/api/office', { headers: { authorization: 'Bearer ' + localStorage.getItem('baton-page') } }).then(answer => answer.json()).then(({ ended }) => ended.length === 1)`)
   await page.run(`localStorage.setItem('baton-marshal-seen', String(Date.now() - 3600_000)); dispatchEvent(new Event('pointermove'))`)
   await shows('Проверь сборку', '.away')
   await press('Понятно')
@@ -82,11 +82,48 @@ test('the owner talks to the marshal, keeps a key, connects Jira and sets up a f
   // He looks at another window while a work begins to wait for him.
   await page.run(`window.Notification = class { static permission = 'granted'; constructor(title, { body }) { window.note = this; this.text = title + ': ' + body } close() {} }; document.hasFocus = () => false`)
   await page.run(`(async () => {
-    const post = (path, body) => fetch(path, { method: 'POST', headers: { authorization: 'Bearer ' + sessionStorage.getItem('baton-page'), 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(answer => answer.json())
+    const post = (path, body) => fetch(path, { method: 'POST', headers: { authorization: 'Bearer ' + localStorage.getItem('baton-page'), 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(answer => answer.json())
     const { id } = await post('/api/flows', { name: 'Решение', crew: 'site', steps: [{ type: 'confirm', title: 'Решить' }] })
     await post('/api/flows/' + id + '/begin', { text: 'Пускать ли в пятницу' })
   })()`)
   await page.until(`window.note?.text.startsWith('Пускать ли в пятницу')`)
   await page.run('window.note.onclick()')
   await shows('Пускать ли в пятницу', '#main.you')
+})
+
+test('a page opens again without a link, and one without a pass has a button that lets the owner in', { skip: !hasChrome }, async t => {
+  const home = process.env.HOME = process.env.BATON_HOME = realpathSync(mkdtempSync(join(tmpdir(), 'baton-door-')))
+  mkdirSync(join(home, 'code/shop/.git'), { recursive: true })
+  const opened: string[] = []
+  const server = await start({ port: 0, showPage: async url => { opened.push(url) } }), chrome = await openChrome()
+  t.after(async () => { await chrome.close(); await server.close(); rmSync(home, { recursive: true, force: true }) })
+  const at = `http://127.0.0.1:${server.port}`
+  const shut = await chrome.open(`${at}/ui/marshal`, 1100, 800)
+  await shut.until(`document.querySelector('#main')?.innerText.includes('Нужно войти заново')`)
+  assert.doesNotMatch(await shut.run<string>('document.body.innerText'), /baton/i)
+  await shut.run(`[...document.querySelectorAll('#main button')].find(node => node.textContent === 'Войти').click()`)
+  await shut.until(`document.querySelector('#toast')?.innerText.includes('Открыл')`)
+  assert.equal(opened.length, 1)
+  assert.match(opened[0], /\/ui\/marshal#[\w-]{32}$/)
+  const page = await chrome.open(opened[0], 1100, 800)
+  await page.until(`document.querySelector('.near')?.innerText.includes('shop')`) // a folder with code is offered at once
+  // Another tab of the same browser: nothing of the first one, and no code in the address.
+  await page.run('sessionStorage.clear()')
+  await page.say('Page.navigate', { url: `${at}/ui/marshal?again` })
+  await page.until(`location.search === '?again' && document.querySelector('.near')?.innerText.includes('shop')`)
+  await page.run(`[...document.querySelectorAll('.near button, button.near')].find(node => node.textContent.includes('shop')).click()`)
+  await page.until(`document.querySelector('#drawer .path')?.textContent.endsWith('/code/shop')`)
+})
+
+test('only the page itself may ask for the way in, and it gets no link', async t => {
+  const home = process.env.HOME = process.env.BATON_HOME = realpathSync(mkdtempSync(join(tmpdir(), 'baton-door-')))
+  const opened: string[] = [], server = await start({ port: 0, showPage: async url => { opened.push(url) } })
+  t.after(async () => { await server.close(); rmSync(home, { recursive: true, force: true }) })
+  const at = `http://127.0.0.1:${server.port}`, ask = (origin?: string) => fetch(`${at}/ui/open`, { method: 'POST', headers: { 'content-type': 'application/json', ...(origin && { origin }) }, body: '{"marshal":true}' })
+  for (const origin of [undefined, 'https://evil.example', 'http://127.0.0.1:1']) assert.equal((await ask(origin)).status, 403)
+  assert.equal(opened.length, 0)
+  const answer = await ask(at)
+  assert.deepEqual([answer.status, await answer.json()], [200, { ok: true }])
+  assert.equal((await ask(at)).status, 429, 'one press is one page')
+  assert.equal(opened.length, 1)
 })

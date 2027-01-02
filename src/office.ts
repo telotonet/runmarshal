@@ -34,6 +34,8 @@ import { removeSecret, saveSecret } from './vault.ts'
 import type { Secret } from './vault.ts'
 import { tr } from '../web/language.ts'
 
+export interface Brief { runs: Run[], letters: (string | undefined)[], unclear: number, locked: number, sessions: number } // letters: the run of each that waits for a yes
+
 export interface OfficeView {
   words: Word[]
   ai: { chosen?: string, now?: string, name?: string, all: { ai: string, name: string, now: string }[] }
@@ -85,6 +87,14 @@ export class Office {
   sessions = (): ReturnType<typeof observed> => {
     if (!this.seen || Date.now() - this.seen.at > 3000) this.seen = { at: Date.now(), rows: observed(this.store.knownSessions()) }
     return this.seen.rows
+  }
+
+  /** For the hub, which shows it on the phone. What may leave this Mac is decided there. */
+  brief(): Brief {
+    return {
+      runs: this.flows.runs(), letters: this.outbox.waiting().map(({ run }) => run), unclear: this.store.docs<Unclear>('unclear').length,
+      locked: Object.values(this.passes.all()).filter(({ locked }) => locked).length, sessions: this.sessions().sessions.filter(({ state, parent }) => state === 'busy' && !parent).length,
+    }
   }
 
   /** All the page needs at once. */

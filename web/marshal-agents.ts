@@ -109,14 +109,23 @@ export function crewPanel(host: Host, id: string): Child[] | undefined {
 }
 
 let found: FoundProjects | undefined, looking = false
-export function projectPanel(host: Host): Child[] {
+/** The folders with code on this Mac that have no crew yet, the last used first. */
+export function folders(host: Host): FoundProjects['items'] | undefined {
   if (!found && !looking) { looking = true; void host.api('/api/projects').then(answer => { found = answer }, () => { found = { items: [], places: [] } }).then(() => { looking = false; host.draw() }) }
-  const path = typed('project-path'), take = (to: string, name: string) => { write('project-path', to); write('project-name', name); host.draw() }, used = new Set(host.graph.crews.map(({ project }) => project))
+  const used = new Set(host.graph.crews.map(({ project }) => project))
+  return found?.items.filter(({ name }) => !used.has(name))
+}
+/** The form of a new project with its folder already chosen. */
+export function takeFolder(host: Host, path: string, name: string): void { write('project-path', path); write('project-name', name); host.open({ kind: 'project' }) }
+
+export function projectPanel(host: Host): Child[] {
+  const free = folders(host)
+  const path = typed('project-path'), take = (to: string, name: string) => { write('project-path', to); write('project-name', name); host.draw() }
   return [
     el('header', '', el('h2', '', tr('Новый проект')), el('p', '', tr('У папки появится своя команда: ведущий, исполнители и проверяющий.'))),
     el('div', 'acts', quiet(tr('Выбрать папку…'), () => host.attempt(async () => { const { place } = await host.api('/api/pick', 'POST', {}); if (place) take(place.path, place.name) }))),
     path ? el('div', '', el('p', 'path', path), field(tr('Имя команды'), input('project-name')), field(tr('О чём проект'), input('project-duty', '', { hint: tr('не обязательно') })),
       el('div', 'acts', main(tr('Создать команду'), () => host.attempt(async () => { const duty = typed('project-duty').trim(); const { id } = await host.api('/api/crews', 'POST', { project: path, name: typed('project-name'), ...(duty && { duty }) }); forget('project-'); host.open({ kind: 'crew', id }) }, tr('Команда готова'))), button(tr('Другая папка'), '', () => { forget('project-'); host.draw() })))
-      : el('section', 'part', el('h3', '', tr('Недавние папки')), ...(found?.items ?? []).filter(({ name }) => !used.has(name)).slice(0, 12).map(({ path, name, where, at }) => strip({ state: 'next', sign: '', title: name, note: where, at: at ? ago(at) : undefined, open: () => take(path, name) })), !found && el('p', 'none', tr('Ищу проекты…')), found?.items.length === 0 && el('p', 'none', tr('Ничего не нашлось, выберите папку сами.'))),
+      : el('section', 'part', el('h3', '', tr('Недавние папки')), ...(free ?? []).slice(0, 12).map(({ path, name, where, at }) => strip({ state: 'next', sign: '', title: name, note: where, at: at ? ago(at) : undefined, open: () => take(path, name) })), !free && el('p', 'none', tr('Ищу проекты…')), free?.length === 0 && el('p', 'none', tr('Ничего не нашлось, выберите папку сами.'))),
   ]
 }

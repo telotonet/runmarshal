@@ -68,7 +68,7 @@ function queueField(form: Form, role: string, mine: string[] | undefined, common
     node.disabled = why !== undefined
     return node
   })
-  return el('div', 'field', el('p', 'label', tr('Очередь')), el('p', 'small', chosen ? tr('Сейчас baton подбирает сам, а эта очередь на случай, когда подходящих нет. Измените её, и работать будут только они, по порядку.') : about), el('ol', 'queue', ...rows),
+  return el('div', 'field', el('p', 'label', tr('Очередь')), el('p', 'small', chosen ? tr('Сейчас RunMarshal подбирает сам, а эта очередь на случай, когда подходящих нет. Измените её, и работать будут только они, по порядку.') : about), el('ol', 'queue', ...rows),
     spare.length > 0 && form.fold(`${role}-more`, tr('Добавить в очередь'), () => [el('div', 'choice', ...picks)]),
     crew !== undefined && !form.data.crew?.closed && form.fold(`${role}-single`, tr('Добавить отдельную модель'), () => [singles(form, queue, id => order([...queue, id]))]),
     last)

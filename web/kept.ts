@@ -26,6 +26,8 @@ function keeper(storage: () => Storage, prefix = '') {
 }
 
 export const tab = keeper(() => sessionStorage)
+/** The owner has come in once, and every next tab of this browser opens by itself. */
+export const door = keeper(() => localStorage)
 export let kept = keeper(() => localStorage), keptHere = tab
 
 // Drafts, positions and preferences for other machines stay in this tab, under their own names.

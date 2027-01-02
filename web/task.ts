@@ -88,7 +88,7 @@ export function composer(host: Host, crews: () => GraphCrew[], sent: () => void)
   first.onchange = () => {
     draft.first = first.value || undefined
     keep()
-    hint.textContent = first.value ? tr('Для этой задачи. Если модель недоступна, baton сможет её заменить.') : ''
+    hint.textContent = first.value ? tr('Для этой задачи. Если модель недоступна, RunMarshal сможет её заменить.') : ''
   }
   const picker = el('label', 'task-first', tr('Исполнитель'), first, hint)
   picker.hidden = true

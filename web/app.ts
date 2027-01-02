@@ -12,7 +12,7 @@ import { mountMission } from './mission.ts'
 import { mountWorkspace } from './workspace.ts'
 import { mountCharts } from './charts.ts'
 import { mountCommand } from './command.ts'
-import { arrival, current, local, requestPage, ticket, visit } from './peers.ts'
+import { arrival, current, enter, local, reopen, requestPage, ticket, visit } from './peers.ts'
 import { mountCourse } from './course.ts'
 import { criteria } from './criteria.ts'
 import { act, button, el, focusOn, plural, sure, type Child } from './parts.ts'
@@ -114,8 +114,6 @@ export function timeline(journal: JournalEntry[], legs: Pick<Leg, 'agent' | 'sta
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 
 const OVER: string[] = ['done', 'failed', 'stopped']
-const TOKEN = 'baton-page'
-const OPEN_AGAIN = tr('Скажите своему агенту: «покажи граф»')
 const BUSY: NodeState[] = ['working', 'checking', 'waiting', 'you']
 const PHRASE = tr('Запусти батон на этом проекте')
 const PHONE = 720, BESIDE = 1040
@@ -169,8 +167,7 @@ async function login(): Promise<void> {
   const code = location.hash.slice(1)
   if (!code) return
   history.replaceState(null, '', location.pathname + (new URLSearchParams(location.search).has('desk') ? '?desk=1' : ''))
-  const response = await fetch('/ui/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) })
-  if (response.ok) keptHere.set(TOKEN, (await response.json()).token)
+  await enter(code)
 }
 
 function start(): void {
@@ -1349,8 +1346,9 @@ function start(): void {
     $('link').hidden = true
     $('headline').textContent = tr('Граф закрыт')
     $('sub').textContent = ''
-    cover(tr('Откройте граф заново'), OPEN_AGAIN)
-    if (current !== local) $('cover').append(button(tr('Вернуться на этот компьютер'), 'main', () => visit(local)))
+    cover(tr('Нужно войти заново'), tr('Вход в этом браузере закончился. Нажмите кнопку, и страница откроется уже со входом.'))
+    if (current === local) $('cover').append(button(tr('Войти'), 'main', async () => toast(await reopen())))
+    else $('cover').append(button(tr('Вернуться на этот компьютер'), 'main', () => visit(local)))
   }
 
   // Tells the graph what is covered, so that no circle rests under the words, the card or the panel.

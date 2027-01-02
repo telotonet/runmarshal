@@ -112,6 +112,9 @@ export async function showFolder(path: string, program = '/usr/bin/open'): Promi
   await run(program, extname(path) ? ['-R', path] : ['-a', 'Finder', path], { timeout: GIT_MS })
 }
 
+/** Opens a page in the browser of the owner. */
+export const openPage = async (url: string): Promise<void> => { await run('/usr/bin/open', [url], { timeout: GIT_MS }) }
+
 // ---------- git clone ----------
 
 export const CLONE_GB = { usual: 2, min: 1, max: 50 }

@@ -1,12 +1,12 @@
 import { tr } from './language.ts'
 import type { Graph } from '../src/types.ts'
-import { tab, useMachine } from './kept.ts'
+import { door, tab, useMachine } from './kept.ts'
 
 export interface Machine { id: string, name: string, port: number }
 const LIST = 'baton-machines', CURRENT = 'baton-current', GO = 'baton-visit'
 export const local: Machine = { id: 'local', name: tr('Этот компьютер'), port: Number(globalThis.location?.port) }
 const key = (machine: Machine) => machine.id === local.id ? 'baton-page' : 'baton-page:' + machine.id
-export const ticket = (machine: Machine) => tab.get(key(machine))
+export const ticket = (machine: Machine) => (machine.id === local.id ? door : tab).get(key(machine))
 const validPort = (port: number) => Number.isInteger(port) && port >= 1024 && port <= 65535
 
 function saved(): Machine[] {
@@ -20,6 +20,20 @@ export const machines = [local, ...saved()]
 export const current = (!globalThis.location?.hash && machines.find(m => m.id === tab.get(CURRENT))) || local
 if (current !== local) useMachine(current.id)
 else tab.drop(CURRENT)
+
+/** Comes in by the one-time code of the link. */
+export async function enter(code: string): Promise<void> {
+  const response = await fetch('/ui/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) })
+  if (response.ok) door.set(key(local), (await response.json()).token)
+}
+
+/** Without a pass the page cannot let itself in, so the service opens a new one in the browser of the owner. */
+export async function reopen(): Promise<string> {
+  try {
+    const response = await fetch('/ui/open', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ marshal: location.pathname.endsWith('/marshal') }) })
+    return response.ok ? tr('Открыл в вашем браузере.') : (await response.json()).error.message
+  } catch { return tr('RunMarshal сейчас не запущен.') }
+}
 
 export function visit(machine: Machine, target = ''): void {
   tab.set(CURRENT, machine.id)

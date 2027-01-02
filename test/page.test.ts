@@ -1068,7 +1068,7 @@ check('Jira is connected with one button, the key is not typed, and a source is 
   await page.until(`document.getElementById('source-kind-1')`)
   await pressId(page, 'source-kind-1')
   await page.until(`document.getElementById('jira-found-0')`)
-  assert.match(await inPanel(page), /jira\.example\.com в настройках opencode[^]*Это ваш полный ключ\. baton умеет им только читать/)
+  assert.match(await inPanel(page), /jira\.example\.com в настройках opencode[^]*Это ваш полный ключ\. RunMarshal умеет им только читать/)
   await pressId(page, 'jira-found-0')
   await page.until(`document.querySelector('#jira-project option[value=DEMO]')`)
   assert.deepEqual(await saved(), [{ method: 'POST', path: '/api/trackers', body: { found: 'jira' } }])

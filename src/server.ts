@@ -37,7 +37,7 @@ import { Logins } from './logins.ts'
 import { pastDeeds } from './memory.ts'
 import { expandHome, paths } from './paths.ts'
 import { permitOf, setPermit } from './permit.ts'
-import { askFolder, Clones, newFolder, ownFolder, placeOf, shortPath, showFolder } from './places.ts'
+import { askFolder, Clones, newFolder, ownFolder, placeOf, shortPath, openPage, showFolder } from './places.ts'
 import { agentAllowed, alsoOf, describe, linkedBans, livingLinks, modelAllowed, plainName, policyOf, resolveSelectors } from './policy.ts'
 import type { Policy } from './policy.ts'
 import { keepRatings, readRatings } from './ratings.ts'
@@ -192,6 +192,7 @@ const givenToken = (req: IncomingMessage): string =>
   (/^Bearer\s+(.+)$/i.exec(req.headers.authorization ?? '')?.[1] ?? String(req.headers['x-api-key'] ?? '')).trim()
 
 const LOCAL_HOST = /^(127\.0\.0\.1|localhost)(:\d+)?$/i
+const SHOW_MS = 3000
 const LOCAL_ORIGIN = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i
 
 const linkedTo = (store: Store, crew?: string): string[] => crew === undefined ? [] : store.linkedTo(crew).map(link => link.from)
@@ -1571,10 +1572,11 @@ async function api(deps: Deps, req: IncomingMessage, res: ServerResponse, url: U
   ok({ ok: true, task: page ? (store.getTask(id!) ?? store.keptTask(id!)) : sealed(store.getTask(id!)!) })
 }
 
-export async function startServer(deps: Deps, { port = getConfig().port }: { port?: number } = {}): Promise<Server> {
+export async function startServer(deps: Deps, { port = getConfig().port, showPage = openPage }: { port?: number, showPage?: (url: string) => Promise<void> } = {}): Promise<Server> {
   const token = ensureToken()
   const open: Streams = new Map()
   const pages = new PageAccess(token)
+  let shownAt = 0
   const clones = new Clones()
   const routes: Record<string, Protocol> = {
     '/v1/chat/completions': deps.protocols.chat,
@@ -1615,6 +1617,15 @@ export async function startServer(deps: Deps, { port = getConfig().port }: { por
       const given = pages.login((await readJson(req, LOGIN_LIMIT)).code)
       if (!given) throw new HttpError(401, 'Ссылка уже не действует. Попросите агента открыть страницу ещё раз')
       return sendJson(res, 200, { token: given })
+    }
+    // The way back in for a page without a pass. Whoever asks gets nothing: the link goes only to the browser of the owner.
+    if (req.method === 'POST' && pathname === '/ui/open') {
+      if (origin !== `http://${req.headers.host}`) throw new HttpError(403, 'Войти можно только со страницы RunMarshal')
+      const { marshal } = await readJson(req, LOGIN_LIMIT)
+      if (Date.now() - shownAt < SHOW_MS) throw new HttpError(429, 'Уже открываю, посмотрите в браузере')
+      shownAt = Date.now()
+      await showPage(`http://127.0.0.1:${req.socket.localPort}/ui${pageOf({ marshal })}#${pages.issue()}`).catch(() => { throw new HttpError(500, 'Браузер не открылся') })
+      return sendJson(res, 200, { ok: true })
     }
     const given = typeof peer === 'string' ? peer : givenToken(req)
     const page = pages.knows(given)
@@ -1676,7 +1687,7 @@ function writeManaged({ crews }: Config): void {
   renameSync(`${file}.new`, file)
 }
 
-export async function start({ port }: { port?: number } = {}): Promise<Server> {
+export async function start({ port, showPage }: { port?: number, showPage?: (url: string) => Promise<void> } = {}): Promise<Server> {
   const [{ Engine }, chat, responses, messages, { callUpstream }, { Runner }] = await Promise.all([
     import('./gateway/engine.ts'), import('./gateway/chat.ts'), import('./gateway/responses.ts'),
     import('./gateway/messages.ts'), import('./gateway/upstream.ts'), import('./runner.ts'),
@@ -1705,7 +1716,7 @@ export async function start({ port }: { port?: number } = {}): Promise<Server> {
   const deps: Deps = { store, health, live, runner, logins, ratings, sources, callUpstream, engine: new Engine(store, health), protocols: { chat, responses, messages } }
   deps.addCrew = body => saveCrew(deps, body, true)
   const office = deps.office = new Office(store, runner, () => deps)
-  const server = await startServer(deps, { port })
+  const server = await startServer(deps, { port, showPage })
   for (const { id } of store.docs<{ id: string }>('secret')) resolveSecret(`vault:${id}`)
   resolveSecret(`file:${paths().token}`)
   const orphans = reapOrphans()
@@ -1719,7 +1730,7 @@ export async function start({ port }: { port?: number } = {}): Promise<Server> {
   logins.start()
   office.start()
   const stopMonitor = monitor(store,runner)
-  const hub = startHub({ store, health, runner })
+  const hub = startHub({ store, health, runner, office })
   return {
     port: server.port,
     async close() {

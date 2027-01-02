@@ -9,6 +9,8 @@ import { redact, resolveSecret } from './secrets.ts'
 import type { Store } from './store.ts'
 import type { Config, Graph, GraphMember, Task, TaskState } from './types.ts'
 import { workTask } from './work.ts'
+import type { Run } from './flow.ts'
+import type { Brief } from './office.ts'
 
 const LIMIT_BYTES = 48 * 1024
 const ACTIVE: TaskState[] = ['queued', 'running', 'waiting']
@@ -173,7 +175,33 @@ export function hubGraph(config: Config, store: Store, whole: Graph) {
   }
 }
 
-function build(config: Config, store: Store, health: Health, host: string) {
+/** What the Marshal leads and asks about. Of a work project only the number and the state go, and of letters, the chat and keys only how many there are. */
+export function hubMarshal(config: Config, store: Store, { runs, letters, unclear, locked, sessions }: Brief, shown: (string | undefined)[] = []) {
+  const open = runs.filter(({ state }) => state !== 'done' && state !== 'stopped').reverse()
+  const secret = ({ crew, task, ticket: { tracker } }: Run) => crewHidden(config, store, crew) || untold(policyOf(config, { crew, tracker, linked: linked(store, crew) })) || (task !== undefined && isHidden(config, store, task))
+  const rows = open.map(run => {
+    const step = run.steps[run.at], hidden = secret(run)
+    return {
+      run, title: hidden ? workTask(run.task ?? run.id) : cut([run.ticket.key, run.ticket.title].filter(Boolean).join(' '), 120), task: run.task,
+      ...(!hidden && { step: cut(step?.title, 60), n: run.at + 1, of: run.steps.length }),
+      state: run.state === 'you' || run.state === 'asks' ? 'you' : run.state === 'going' || (run.state === 'waits' && step?.type === 'work') ? 'now' : 'wait',
+    }
+  })
+  const many = (title: string, count: number) => count ? [{ title: `${title}: ${count}`, note: '' }] : []
+  const asking = rows.filter(({ state }) => state === 'you')
+  return {
+    // What the graph already says is not said twice.
+    asks: [
+      ...asking.filter(({ task }) => task === undefined || !shown.includes(task)).slice(0, 12).map(({ run, title, step }) => ({ title, note: run.state === 'asks' ? 'Взять в работу?' : step ?? '' })),
+      ...many('Письма ждут вашего «да»', letters.filter(id => !asking.some(({ run }) => run.id === id)).length), ...many('Непонятно, о какой работе сообщения', unclear), ...many('Нужны новые ключи', locked),
+    ],
+    works: rows.filter(({ run }) => run.state !== 'asks').slice(0, 12).map(({ run: _, ...row }) => row),
+    sessions,
+  }
+}
+
+function build(config: Config, store: Store, health: Health, host: string, brief?: Brief) {
+  const graph = hubGraph(config, store, buildGraph(config, store, health))
   return {
     v: 1,
     at: Date.now() / 1000,
@@ -189,7 +217,8 @@ function build(config: Config, store: Store, health: Health, host: string) {
     usage: hubUsage(config, store),
     events: store.events(40).filter(({ kind, task }) => kind !== 'permit' && !(task && isHidden(config, store, task)))
       .map(({ at, kind, text, task }) => ({ at: seconds(at), kind, text: cut(text, 240), task })),
-    graph: hubGraph(config, store, buildGraph(config, store, health)),
+    graph,
+    ...(brief && { marshal: hubMarshal(config, store, brief, graph.attention.map(({ task }) => task)) }),
   }
 }
 
@@ -239,11 +268,12 @@ export interface HubOptions {
   store: Store
   health: Health
   runner: HubRunner
+  office?: { brief(): Brief }
   config?: () => Config
   delays?: { busy: number, idle: number, max: number }
 }
 
-export function startHub({ store, health, runner, config = getConfig, delays = { busy: 5000, idle: 20_000, max: 120_000 } }: HubOptions): { close(): void } {
+export function startHub({ store, health, runner, office, config = getConfig, delays = { busy: 5000, idle: 20_000, max: 120_000 } }: HubOptions): { close(): void } {
   const stopper = new AbortController()
   const acks = new Set<number>()
   // A command the hub repeats before it sees the ack must not run twice.
@@ -267,7 +297,7 @@ export function startHub({ store, health, runner, config = getConfig, delays = {
     const token = resolveSecret(hub.token)
     if (!token) throw new Error('hub token is not available')
     const sent = [...acks]
-    const body = trim({ ...build(config(), store, health, shortHost()), acks: sent })
+    const body = trim({ ...build(config(), store, health, shortHost(), office?.brief()), acks: sent })
     const response = await fetch(`${hub.url.replace(/\/+$/, '')}/agents/push`, {
       method: 'POST',
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },

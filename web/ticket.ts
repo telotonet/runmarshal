@@ -52,7 +52,7 @@ export function ticketCard({ api, attempt, drafts }: Host, id: string, waiting: 
       ticket?.gone && !answering && el('section', 'changed', el('p', '', tr`${ticket.gone}. Скорее всего, брать его уже не нужно. Решать вам.`)),
       ticket?.changed && !answering && el('section', 'changed', el('p', '', tr('В Jira этот тикет с тех пор изменили. Команда будет работать по тексту, который ниже.')), el('div', 'actions', again)),
       written && (answering ? el('details', '', el('summary', '', found ? tr('Что нашлось') : tr('Что написано в тикете')), ...written.filter(Boolean) as Node[])
-        : el('section', '', el('h3', '', found ? tr('Что нашлось') : tr('Что написано в тикете')), ...written, el('p', 'small', found ? tr`Нашёл ИИ по вашей просьбе: ${moment(createdAt, Date.now())}. Проверьте, прежде чем брать.` : tr`Так было, когда baton его нашёл: ${moment(createdAt, Date.now())}. Писали другие люди.`))),
+        : el('section', '', el('h3', '', found ? tr('Что нашлось') : tr('Что написано в тикете')), ...written, el('p', 'small', found ? tr`Нашёл ИИ по вашей просьбе: ${moment(createdAt, Date.now())}. Проверьте, прежде чем брать.` : tr`Так было, когда RunMarshal его нашёл: ${moment(createdAt, Date.now())}. Писали другие люди.`))),
       el('section', '', ticket?.bare && !answering && el('p', '', tr('В тикете не написано, что сделать. Допишите это сами.')),
         el('div', 'say', label, field), el('div', 'actions', go, no),
         !answering && el('p', 'small', found ? tr('Пока вы не нажали «Взять», команда этого не начнёт.') : tr('Пока вы не нажали «Взять», тикет не читает ни один ИИ. В Jira ничего не пишу.'))),

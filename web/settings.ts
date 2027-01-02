@@ -184,7 +184,7 @@ function ceiling({ host }: Form, all: number): HTMLElement {
   const node = button(tr('Изменить'), 'back', () => host.common('maxParallel'))
   node.id = 'set-parallel-all'
   node.ariaLabel = tr('Изменить, сколько агентов работают сразу во всех командах')
-  return el('p', 'small ceiling', tr`Всего у baton сейчас не больше ${all}`, node)
+  return el('p', 'small ceiling', tr`Всего у RunMarshal сейчас не больше ${all}`, node)
 }
 
 /** A number that is saved by itself. `none`: zero is no limit, and tenths are allowed. */

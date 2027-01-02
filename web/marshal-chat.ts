@@ -5,6 +5,7 @@ import type { Child } from './parts.ts'
 import { asks, flowName, runName } from './marshal-you.ts'
 import { ago, area, choose, clock, connect, day, forget, main, quiet, rich, strip, typed, wands, write } from './marshal-parts.ts'
 import type { Host, Mark } from './marshal-parts.ts'
+import { folders, takeFolder } from './marshal-agents.ts'
 import type { Run } from '../src/flow.ts'
 import type { Deed, Word } from '../src/marshal.ts'
 import type { GraphCrew } from '../src/types.ts'
@@ -164,7 +165,8 @@ function welcome(host: Host): HTMLElement {
   const tries = first ? [] : [tr('Что сейчас происходит?'), office.flows.length ? tr('Возьми в работу тикет ') : tr('Настрой процесс: тикет из Jira до прода'), office.runs.length > 0 ? tr('Что сделано со вчера? Напиши коротко, для дейлика') : tr('Что решили в чате за последние дни?')]
   return el('div', 'welcome', el('h1', '', first ? tr('Начнём с проекта') : wait ? tr`Ждёт вас: ${wait}` : work ? tr`В работе: ${work}` : tr('Всё спокойно')),
     el('p', '', first ? tr('Добавьте папку с кодом, и у неё появится команда агентов. Дальше пишите сюда: я разберусь, раздам работу и расскажу, что вышло.') : tr('Пишите мне как коллеге: отдам задачу нужной команде, загляну в любую сессию Claude Code, Codex или OpenCode, свяжу их между собой.')),
-    el('div', 'tries', first && button(tr('Добавить проект'), 'main', () => host.open({ kind: 'project' })), ...tries.map(text => button(text, '', () => { const box = document.getElementById(SAY) as HTMLTextAreaElement; write(SAY, text); box.value = text; box.focus() }))))
+    el('div', 'tries', first && button(tr('Добавить проект'), 'main', () => host.open({ kind: 'project' })), ...tries.map(text => button(text, '', () => { const box = document.getElementById(SAY) as HTMLTextAreaElement; write(SAY, text); box.value = text; box.focus() }))),
+    first && el('div', 'near', ...(folders(host) ?? []).slice(0, 5).map(({ path, name, where, at }) => strip({ state: 'next', sign: '', title: name, note: where, at: at ? ago(at) : undefined, open: () => takeFolder(host, path, name) }))))
 }
 
 export function homeView(host: Host): Child[] {
