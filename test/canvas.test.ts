@@ -530,7 +530,17 @@ async function alive(page: Page, graph: Graph, shown: object | null = ALL, calm 
 }
 const texts = (page: Page) => page.run<[string, number, number][]>('wrote')
 const written = async (page: Page) => (await texts(page)).map(([text]) => text)
-const picture = async (page: Page) => (await page.say('Page.captureScreenshot', { format: 'png' })).data as string
+const shot = async (page: Page) => (await page.say('Page.captureScreenshot', { format: 'png' })).data as string
+// On a busy Mac the last movement ends late: two the same in a row are a picture that stands. What moves all the time never is.
+async function picture(page: Page): Promise<string> {
+  let last = await shot(page)
+  for (let more = 0; more < 5; more++) {
+    const now = await shot(page)
+    if (now === last) break
+    last = now
+  }
+  return last
+}
 const next = (page: Page, change: string) => page.run(`canvas.graph = structuredClone(canvas.graph); (graph => { const shop = graph.crews[0]; ${change} })(canvas.graph); canvas.view.update(canvas.graph)`)
 const CART = 'shop/builder:shop2'
 
