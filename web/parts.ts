@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { english } from './language.ts'
+import { english, tr } from './language.ts'
 import type { NodeState } from '../src/types.ts'
 
 export type Child = Node | string | false | undefined | null
@@ -33,6 +33,12 @@ export function act(text: string, name: string, run: () => Promise<unknown>): HT
     self.disabled = false
     if (held && document.activeElement === document.body) focusOn(self.isConnected ? self : document.getElementById(self.id))
   })
+}
+
+/** Writes the text to the clipboard; for two seconds the button says it worked, a failure stays silent. */
+export function copy(text: string): HTMLButtonElement {
+  const node = button(tr('Скопировать'), 'text', () => { void navigator.clipboard.writeText(text).then(() => { node.textContent = tr('Скопировано'); setTimeout(() => { node.textContent = tr('Скопировать') }, 2000) }, () => {}) })
+  return node
 }
 
 /** A button that has nothing more to do gives the focus to its neighbour: from the keyboard the way must not begin anew. */

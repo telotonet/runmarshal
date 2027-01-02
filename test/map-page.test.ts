@@ -288,16 +288,23 @@ test('the question of a session is answered from the list of what waits, and may
 test('where nothing can be written into a session from here, the page says how to answer instead of a button that fails', { skip: !hasChrome, timeout: 60_000 }, async () => {
   const page = await open('mute')
   await page.run(`{ const real = fetch; window.fetch = async (url, init) => { const answer = await real(url, init); if (!String(url).includes('/api/office')) return answer; const office = await answer.json()
-    office.mute = { 'Claude Code': 'missing', Codex: 'out' }; for (const row of office.sessions) { delete row.asks; if (row.id === 'Claude Code:s5') Object.assign(row, { state: 'idle', asks: 'Запушить?' }) }
-    return new Response(JSON.stringify(office), { headers: { 'content-type': 'application/json' } }) } }; location.hash = 'you'; 0`)
+    office.mute = { 'Claude Code': 'missing', Codex: 'out' }; for (const row of office.sessions) { delete row.asks; if (row.id === 'Claude Code:s5') Object.assign(row, { state: 'idle', asks: 'Запушить?' }); if (row.id === 'Claude Code:agent-h3') Object.assign(row, { asks: 'Куда положить отчёт?', updated: Date.now() - 400 * 3600_000 }) }
+    return new Response(JSON.stringify(office), { headers: { 'content-type': 'application/json' } }) } }; navigator.clipboard.writeText = () => Promise.resolve(); location.hash = 'you'; 0`)
   const row = `[...document.querySelectorAll('#main.you article')].find(node => node.textContent.includes('Запушить?'))`
   const other = `[...document.querySelectorAll('#main.you article')].find(node => node.textContent.includes('Можно удалить копии'))`
+  const next = `[...document.querySelectorAll('#main.you article')].find(node => node.textContent.includes('Куда положить отчёт?'))`
   await page.until(other)
   await page.run(`[...${other}.querySelectorAll('button')].find(node => node.textContent === 'Убрать').click(); 0`) // the page asks for everything anew
-  await page.until(`${row}?.querySelector('.mute')`)
-  assert.deepEqual(await page.run(`[...${row}.querySelectorAll('button')].map(node => node.textContent)`), ['Открыть сессию', 'Убрать'])
+  await page.until(`${row}?.querySelector('.mute') && ${next}?.querySelector('.mute')`)
+  // The fold of how to answer stands only in the first card of the program, here the one heard of last.
+  assert.ok(await page.run(`!!${row}.querySelector('.mute details')`))
+  assert.ok(!await page.run(`!!${next}.querySelector('.mute details')`))
+  assert.ok(await page.run(`${next}.querySelector('.mute p').textContent.includes('Ответьте в самом приложении')`))
+  assert.deepEqual(await page.run(`[...${row}.querySelectorAll('button')].map(node => node.textContent)`), ['Скопировать', 'Скопировать', 'Открыть сессию', 'Убрать'])
   assert.ok(!await page.run(`!!${row}.querySelector('textarea')`))
-  assert.deepEqual(await page.run(`[...${row}.querySelectorAll('.mute code')].map(node => node.textContent)`), ['npm install -g @anthropic-ai/claude-code', 'claude auth login'])
+  assert.deepEqual(await page.run(`[...${row}.querySelectorAll('.mute code')].map(node => node.firstChild.textContent)`), ['npm install -g @anthropic-ai/claude-code', 'claude auth login'])
+  await page.run(`${row}.querySelector('.mute details').open = true; [...${row}.querySelectorAll('button')].find(node => node.textContent === 'Скопировать').click(); 0`)
+  await page.until(`[...${row}.querySelectorAll('button')].some(node => node.textContent === 'Скопировано')`)
   await page.run(`[...${row}.querySelectorAll('button')].find(node => node.textContent === 'Открыть сессию').click(); 0`)
   await page.until(`document.querySelector('#drawer .mute')`)
   assert.ok(!await page.run(`!!document.querySelector('#drawer textarea')`))

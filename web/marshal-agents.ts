@@ -1,5 +1,5 @@
 import { tr } from './language.ts'
-import { button, el, plural, sure } from './parts.ts'
+import { button, copy, el, plural, sure } from './parts.ts'
 import type { Child } from './parts.ts'
 import { askMarshal, isBusy } from './marshal-chat.ts'
 import { ago, area, clock, day, empty, field, forget, head, input, main, quiet, rich, strip, tick, typed, write } from './marshal-parts.ts'
@@ -90,13 +90,15 @@ export function agentsView(host: Host): Child[] {
 // ---------- panels ----------
 
 const COMMANDS: Record<string, [install: string, login: string]> = { 'Claude Code': ['npm install -g @anthropic-ai/claude-code', 'claude auth login'], Codex: ['npm install -g @openai/codex', 'codex login'] }
-/** Instead of a field for the answer, when nothing can be written into the sessions of this program from here. */
-export function muteNote({ office }: Host, { source = '' }: Outside): HTMLElement | undefined {
+/** Instead of a field for the answer, when nothing can be written into the sessions of this program from here. The fold of how to answer stands only in the first card of the program. */
+export function muteNote({ office }: Host, { source = '' }: Outside, help = true): HTMLElement | undefined {
   const why = office.mute?.[source], commands = COMMANDS[source]
   if (!why || !commands) return
-  return el('div', 'mute', el('p', '', tr`Ответьте в самом приложении: отсюда в ${source} пока не написать.`),
-    foldAs(`mute-${source}`, tr('Как отвечать отсюда'), false, el('p', '', why === 'missing' ? tr('Выполните в терминале по очереди. Страница сама заметит через минуту.') : tr('Выполните в терминале. Страница сама заметит через минуту.')),
-      ...commands.slice(why === 'missing' ? 0 : 1).map(command => el('code', '', command))))
+  const note = el('div', 'mute', el('p', '', tr`Ответьте в самом приложении: отсюда в ${source} пока не написать.`))
+  if (!help) return note
+  note.append(foldAs(`mute-${source}`, tr('Как отвечать отсюда'), false, el('p', '', why === 'missing' ? tr('Выполните в терминале по очереди. Страница сама заметит через минуту.') : tr('Выполните в терминале. Страница сама заметит через минуту.')),
+    ...commands.slice(why === 'missing' ? 0 : 1).map(command => el('code', '', command, copy(command)))))
+  return note
 }
 
 const foldAs = (key: string, ...rest: Parameters<typeof fold>) => { const node = fold(...rest); node.dataset.fold = key; return node }

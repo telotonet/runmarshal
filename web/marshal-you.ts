@@ -126,9 +126,11 @@ export function asks(host: Host): Ask[] {
         crew && action !== 'accept' && button(tr('Команда'), 'text', () => host.open({ kind: 'crew', id: crew }))),
     ] })
   }
-  for (const row of office.sessions) if (row.asks && !row.hidden && !office.letters.some(({ to, state }) => to === row.id && (state === 'waits' || state === 'going')) && !helpersOf(office.sessions, row.id).some(({ state }) => state === 'busy')) {
+  // The cards stand by time, so the first card of a program is its session heard of last: only that one tells how to answer.
+  const waiting = office.sessions.filter(row => row.asks && !row.hidden && !office.letters.some(({ to, state }) => to === row.id && (state === 'waits' || state === 'going')) && !helpersOf(office.sessions, row.id).some(({ state }) => state === 'busy')).sort((a, b) => b.updated - a.updated)
+  for (const row of waiting) {
     const id = `session-${row.id}`, answer = (text: string) => host.attempt(async () => { await host.api(path('outside', row.id), 'POST', { text }); forget(id) }, tr('Передал'))
-    found.push({ id, title: sessionName(row), about: row.asks, at: row.updated, body: () => { const silent = muteNote(host, row); return [silent ?? field(tr('Ваш ответ'), area(id, '', { rows: 2 })), el('div', 'acts',
+    found.push({ id, title: sessionName(row), about: row.asks, at: row.updated, body: () => { const silent = muteNote(host, row, waiting.find(({ source }) => source === row.source) === row); return [silent ?? field(tr('Ваш ответ'), area(id, '', { rows: 2 })), el('div', 'acts',
       !silent && main(tr('Ответить'), () => answer(typed(id))), !silent && yesOrNo(row.asks!) && quiet(tr('Да'), () => answer(tr('Да'))),
       button(tr('Открыть сессию'), 'text', () => host.open({ kind: 'session', id: row.id })),
       button(tr('Убрать'), 'text', () => void host.attempt(() => host.api('/api/hidden', 'POST', { ids: [row.id], on: true }))))] } })

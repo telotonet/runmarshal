@@ -1,5 +1,4 @@
-import { tr } from './language.ts'
-import { button, el } from './parts.ts'
+import { copy, el } from './parts.ts'
 import type { Child } from './parts.ts'
 
 // Markdown as AIs write it. Nothing goes in as HTML: every piece becomes text in a node of its own.
@@ -39,8 +38,7 @@ function table(lines: string[]): HTMLElement {
 }
 
 function code(text: string, language: string): HTMLElement {
-  const copy = button(tr('Скопировать'), 'text', () => { void navigator.clipboard.writeText(text).then(() => { copy.textContent = tr('Скопировано'); setTimeout(() => { copy.textContent = tr('Скопировать') }, 2000) }, () => {}) })
-  return el('figure', 'block', el('figcaption', '', el('small', '', language), copy), el('pre', '', text))
+  return el('figure', 'block', el('figcaption', '', el('small', '', language), copy(text)), el('pre', '', text))
 }
 
 function items(lines: string[]): HTMLElement {
