@@ -27,6 +27,12 @@ test("The marshal's page is English everywhere", { skip: !hasChrome }, async t =
     await page.until(`document.querySelector('#main.${view}')`)
     assert.doesNotMatch(await page.run<string>('document.body.innerText'), /[а-яё]/i, view)
   }
+  await page.run(`location.hash = 'marshal'`)
+  await page.until(`document.querySelector('.word .acts button')`)
+  await page.run(`document.querySelector('.word .acts button').click()`)
+  await page.until(`document.querySelector('#drawer .signs')`)
+  await page.run(`for (const fold of document.querySelectorAll('#drawer details')) fold.open = true`)
+  assert.doesNotMatch(await page.run<string>('document.getElementById("drawer").innerText'), /[а-яё]/i, 'finished work')
   await page.run(`location.hash = 'flows'`)
   await page.until('document.querySelectorAll(".node").length > 5')
   for (const press of ['document.querySelectorAll(".node")[5]', 'document.querySelectorAll(".lane")[1]']) {

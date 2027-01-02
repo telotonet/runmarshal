@@ -2738,6 +2738,15 @@ const labels: Record<string, string> = {
   "Та же команда продолжит с этого места": "The same team will go on from here",
   "Доделать": "Send back",
   "Вернуть файлы, какими были?": "Put the files back as they were?",
+  "Кнопка оплаты пряталась под клавиатурой. Теперь она **всегда видна**, проверено на трёх размерах экрана.": "The pay button was hiding under the keyboard. Now it is **always in sight**, checked on three screen sizes.",
+  "С телефона можно оплатить заказ": "An order can be paid from a phone",
+  "прошёл оплату на экране 375 точек": "went through a payment on a 375-point screen",
+  "На компьютере ничего не поменялось": "Nothing has changed on a computer",
+  "сравнил снимки до и после": "compared pictures before and after",
+  "План готов, шагов: 1": "The plan is ready, steps: 1",
+  "Кнопка оплаты": "The pay button",
+  "Кнопка больше не прячется": "The button no longer hides",
+  "всё прошло": "everything passed",
 }
 
 function translate(text: string): string {
