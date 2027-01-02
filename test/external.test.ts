@@ -181,7 +181,9 @@ test('a helper of Claude Code has the name its parent gave it, and its words can
   const line=(type:string,content:unknown,stop_reason?:string)=>JSON.stringify({type,isSidechain:true,sessionId:'root',cwd:dir,timestamp:'2027-01-01T10:00:00Z',message:{content,stop_reason}})
   writeFileSync(join(sub,'agent-7f.jsonl'),[line('user','Найди тесты'),line('assistant',[{type:'text',text:'Нашёл три'}],'end_turn')].join('\n')+'\n')
   writeFileSync(join(sub,'agent-7f.meta.json'),JSON.stringify({agentType:'Explore',description:'Поиск тестов',toolUseId:'x'}))
-  const [helper]=observed(new Set()).sessions
+  writeFileSync(join(sub,'agent-8a.jsonl'),line('assistant',[{type:'tool_use',name:'SubagentHandback',input:{}}],'tool_use')+'\n')
+  const rows=observed(new Set()).sessions, helper=rows.find(({id})=>id.endsWith('7f'))
+  assert.equal(rows.find(({id})=>id.endsWith('8a'))!.state,'idle','it has handed its work back')
   assert.deepEqual([helper!.id,helper!.parent,helper!.title,helper!.agent,helper!.state],['Claude Code:agent-7f','Claude Code:root','Поиск тестов','Explore','idle'])
   assert.deepEqual(read(helper!.id).map(({kind,text})=>[kind,text]),[['user','Найди тесты'],['text','Нашёл три']])
   assert.equal(locate(helper!.id),undefined)

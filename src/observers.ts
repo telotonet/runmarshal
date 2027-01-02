@@ -94,6 +94,8 @@ function transcripts(root: string, codex: boolean, now: number): Snapshot {
         const tool = lines.flatMap(l => Array.isArray(l.message?.content) ? l.message.content : []).find(p => p?.type === 'tool_use')
         row.tool = clean(tool?.name)
         row.state = event.isApiErrorMessage ? 'failed' : event.message?.stop_reason === 'end_turn' ? 'idle'
+          // A helper may end by a call that hands its work back, and says nothing after it.
+          : parent && tool?.name === 'SubagentHandback' ? 'idle'
           : event.message?.stop_reason === 'tool_use' || event.type === 'user' ? fresh(updated, now) : 'unknown'
       }
       sessions.push(row)
