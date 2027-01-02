@@ -14,6 +14,12 @@ test('English labels preserve project and session content', () => {
   assert.equal(tr`Работает ${name}`, 'Working Работает')
 })
 
+test('agents are asked to write to the owner in the language of his page', async () => {
+  const { voices } = await import('../src/crew.ts'), told = voices({ steps: 5, parallel: 2 })
+  assert.match(told.review!.rules, /простым английским/)
+  assert.doesNotMatch(JSON.stringify(told), /русск/)
+})
+
 test("The marshal's page is English everywhere", { skip: !hasChrome }, async t => {
   const { server } = serve(0)
   t.after(() => { server.closeAllConnections(); server.close() })

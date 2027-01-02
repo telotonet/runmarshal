@@ -1,5 +1,7 @@
 /// <reference lib="dom" />
 export const english = typeof document === 'undefined' ? process.env.RUNMARSHAL_LANG !== 'ru' : document.documentElement.lang !== 'ru'
+/** How the agents are asked to write to the owner: what they say stands on his page. */
+export const TONGUE = english ? { in: 'по-английски', plain: 'простым английским' } : { in: 'по-русски', plain: 'простым русским' }
 
 const labels: Record<string, string> = {
   "Работает": "Working",

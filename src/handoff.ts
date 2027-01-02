@@ -1,6 +1,7 @@
 import { own, serviceOf } from './config.ts'
 import type { GitSummary } from './git.ts'
 import type { AgentConfig, FailKind, Failure, JournalEntry, Leg, Task } from './types.ts'
+import { TONGUE } from '../web/language.ts'
 
 export type Verdict = 'done' | 'continue' | 'blocked'
 
@@ -247,7 +248,7 @@ const FULL_RULES = `Как работать:
 
 const ENDING = `Если не закончил, сначала напиши, что пробовал и почему не вышло.
 Предпоследняя строка ответа для владельца:
-ИТОГ: <одна фраза простым русским, что теперь работает, без имён файлов, кода и разметки>
+ИТОГ: <одна фраза ${TONGUE.plain}, что теперь работает, без имён файлов, кода и разметки>
 Последней строкой напиши ровно одно из трёх:
 BATON: DONE (задача полностью готова)
 BATON: CONTINUE (ещё есть работа)
