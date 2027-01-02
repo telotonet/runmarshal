@@ -1,18 +1,18 @@
 import { tr } from './language.ts'
-import { mountGraph } from './graph.ts'
+import { mountGraph, tokensLine } from './graph.ts'
 import type { GraphView, MenuTarget, Placed } from './graph.ts'
-import { button, el, plural } from './parts.ts'
+import { button, el, plural, sure } from './parts.ts'
 import type { Child } from './parts.ts'
 import { isBusy, missed, sendWord } from './marshal-chat.ts'
-import { sessionName } from './marshal-agents.ts'
-import { area, empty, field, fill, forget, input, main, quiet, tick, typed } from './marshal-parts.ts'
+import { passField, passing, sessionName } from './marshal-agents.ts'
+import { ago, area, empty, field, fill, forget, input, main, quiet, rich, typed } from './marshal-parts.ts'
 import type { Host, Panel } from './marshal-parts.ts'
 import { closeMenu, openMenu } from './menu.ts'
 import type { Item } from './menu.ts'
 import { actionOf } from './outside.ts'
 import { door } from './kept.ts'
 import type { Outside } from '../src/external.ts'
-import type { Pair } from '../src/reach.ts'
+import type { Letter, Pair } from '../src/reach.ts'
 import type { Graph, GraphCrew, GraphMember, NodeState } from '../src/types.ts'
 
 // The map: every agent of this Mac at once. A session with its helpers is drawn as a crew is: who leads, and who works for him.
@@ -113,11 +113,12 @@ function mount(host: Host): HTMLElement {
       if (a !== undefined || b !== undefined) return host.tell(tr('Связать можно две сессии или две команды'), true)
       void host.attempt(() => host.api('/api/links', 'POST', { from, to }), tr('Связал. Теперь они в курсе дел друг друга'))
     },
-    onUnlink(ids) { void host.attempt(async () => { for (const id of ids.filter(id => !id.endsWith(':back'))) await host.api(id.startsWith('pair:') ? `/api/pairs/${id.slice(5)}` : `/api/links/${encodeURIComponent(id)}`, 'DELETE') }, tr('Связи больше нет')) },
+    onUnlink: ids => unlink(host, ids),
   })
   return stage
 }
 
+const unlink = (host: Host, ids: string[]) => void host.attempt(async () => { for (const id of ids.filter(id => !id.endsWith(':back'))) await host.api(id.startsWith('pair:') ? `/api/pairs/${id.slice(5)}` : `/api/links/${encodeURIComponent(id)}`, 'DELETE') }, tr('Связи больше нет'))
 const hide = (host: Host, ids: string[], on = true) => host.attempt(() => host.api('/api/hidden', 'POST', { ids, on }), on ? tr('Скрыл. Вернуть можно в «Агентах»') : tr('Вернул'))
 
 function rearrange(): void {
@@ -130,7 +131,10 @@ function rearrange(): void {
 function menu(host: Host, { kind, ids }: MenuTarget, at: { x: number, y: number }): void {
   const crews = [...new Set(ids.map(crewIn))], sessions = crews.flatMap(id => sessionOf(id) ?? []), [first] = crews, ended = finished(host)
   const open = (id: string) => { const session = sessionOf(id); host.open(session === undefined ? { kind: 'crew', id } : { kind: 'session', id: session }) }
-  if (kind === 'link') return
+  if (kind === 'link') {
+    const pair = host.office.pairs.find(({ id }) => ids.includes(`pair:${id}`))
+    return pair ? host.open({ kind: 'tie', id: pair.a, to: pair.b }) : openMenu(tr('Связь'), [[{ text: tr('Убрать связь'), ask: tr('Точно разорвать?'), run: () => unlink(host, ids) }]], at)
+  }
   const groups: Item[][] = ['empty', 'area', 'service'].includes(kind) || !first ? [
     [{ text: tr('Показать всех'), run: () => view?.fit() }, { text: tr('Расставить заново'), hint: tr('Забудет места, которые вы выбрали'), run: rearrange }],
     [{ text: tr('Скрыть закончившие'), ...(ended.length ? {} : { off: tr('Никто ещё не закончил') }), run: () => void hide(host, ended) }, { text: tr('Внешний вид'), run: () => host.go('look') }],
@@ -219,13 +223,39 @@ export function tiePanel(host: Host, { id, to }: Panel): Child[] | undefined {
   const [a, b] = [id, to].map(key => host.office.sessions.find(row => row.id === key))
   if (!a || !b) return
   const known = host.office.pairs.find(pair => [pair.a, pair.b].includes(a.id) && [pair.a, pair.b].includes(b.id))
-  return [el('header', '', el('small', '', tr('Связать сессии')), el('h2', '', `${sessionName(a)} ⇄ ${sessionName(b)}`), el('p', '', known ? tr('Они уже связаны.') : tr('Каждая узнает, что делает другая. Обе сейчас прочитают короткую справку, это займёт у каждой один ход.'))),
-    !known && field(tr('Зачем им знать друг о друге'), input('tie-why', '', { hint: tr('Например: первая меняет API, вторая на нём строит витрину') })),
-    !known && tick('tie-live', tr('Передавать новости и дальше'), true, undefined, tr('Когда одна закончит ход, другая узнает, что изменилось. Не больше 12 раз в сутки')),
-    !known && el('div', 'acts', main(tr('Связать'), () => host.attempt(async () => {
-      await host.api('/api/pairs', 'POST', { a: a.id, b: b.id, note: typed('tie-why'), live: typed('tie-live', 'true') === 'true' })
+  if (known) return toldPanel(host, known, id => sessionName(id === a.id ? a : b))
+  return [el('header', '', el('small', '', tr('Связать сессии')), el('h2', '', `${sessionName(a)} ⇄ ${sessionName(b)}`), el('p', '', tr('Каждая узнает, что делает другая. Обе сейчас прочитают короткую справку, это займёт у каждой один ход.'))),
+    field(tr('Зачем им знать друг о друге'), input('tie-why', '', { hint: tr('Например: первая меняет API, вторая на нём строит витрину') })),
+    passField(host),
+    el('div', 'acts', main(tr('Связать'), () => host.attempt(async () => {
+      await host.api('/api/pairs', 'POST', { a: a.id, b: b.id, note: typed('tie-why'), ...passing(typed('tie-pass')) })
       forget('tie-')
       unpick(host)
       host.open()
     }, tr('Связал. Линия между ними появилась на карте'))))]
+}
+
+/** What two tied sessions have told each other, what came of it and what it has cost. */
+function toldPanel(host: Host, pair: Pair, name: (id: string) => string): Child[] {
+  const letters = host.office.letters.filter(letter => letter.pair === pair.id), read = letters.reduce((sum, letter) => sum + (letter.read ?? 0), 0)
+  const list = el('div', 'script told', ...letters.map(letter => toldView(host, letter, name(letter.to === pair.a ? pair.b : pair.a), name(letter.to))))
+  Object.assign(list.dataset, { scroll: 'told', end: '' })
+  return [
+    el('header', '', el('small', '', tr('Связь')), el('h2', '', `${name(pair.a)} ⇄ ${name(pair.b)}`), pair.note && el('p', '', pair.note),
+      read > 0 && el('small', '', tr`На передачи прочитано токенов: ${tokensLine({ tokens: read })}`)),
+    pair.error && el('p', 'wrong', pair.error),
+    letters.length ? list : el('p', 'none', tr('Пока ничего не передавали.')),
+    passField(host, pair),
+    el('div', 'acts', sure(tr('Разорвать'), tr('Точно разорвать?'), () => host.attempt(async () => { await host.api(`/api/pairs/${pair.id}`, 'DELETE'); host.open() }, tr('Связи больше нет')))),
+  ]
+}
+
+function toldView(host: Host, { id, said, state, at, doneAt, answer, error, read }: Letter, from: string, to: string): HTMLElement {
+  // What the answer says to the other side stands below as a word of its own.
+  const back = answer?.replace(/^[*_\s]*СОСЕДУ[*_]*\s*:[\s\S]*$/im, '').trim()
+  return el('article', 'letter', el('small', '', `${from} → ${to} · ${ago(at)}`), said ? rich(said) : el('p', 'none', tr`Справка о том, чем занята «${from}»`),
+    state === 'waits' ? el('div', 'acts', el('small', 'need', tr`Ждёт, пока «${to}» закончит ход`), button(tr('Не передавать'), 'text', () => void host.attempt(() => host.api(`/api/letters/${id}`, 'DELETE'))))
+      : state === 'going' ? el('small', '', tr('Читает и отвечает…'))
+      : state === 'failed' ? el('small', 'wrong', tr`Не дошло: ${error ?? ''}`)
+      : back && el('div', 'back', el('small', '', [tr`Ответ «${to}»`, ago(doneAt ?? at), read && tr`${tokensLine({ tokens: read })} токенов`].filter(Boolean).join(' · ')), rich(back)))
 }

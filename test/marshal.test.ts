@@ -27,11 +27,11 @@ afterEach(async () => { for (const part of open.splice(0)) await part.close() })
 const deed = (...deeds: object[]) => `Делаю.\n\`\`\`marshal\n${JSON.stringify(deeds)}\n\`\`\``
 
 /** A session of Claude Code that the owner has started himself. */
-function session(id: string, dir: string, asked: string, said: string, at = Date.now() - 3600_000) {
+function session(id: string, dir: string, asked: string, said?: string, at = Date.now() - 3600_000) {
   const base = join(process.env.HOME!, '.claude/projects', dir.replace(/[^a-zA-Z0-9]/g, '-'))
   mkdirSync(base, { recursive: true })
   const row = (type: string, content: unknown, n: number) => JSON.stringify({ type, sessionId: id, cwd: dir, timestamp: new Date(at + n).toISOString(), uuid: `${id}-${n}`, message: { role: type, content, ...(type === 'assistant' && { stop_reason: 'end_turn' }) } })
-  writeFileSync(join(base, `${id}.jsonl`), `${row('user', asked, 1)}\n${row('assistant', [{ type: 'text', text: said }], 2)}\n`)
+  writeFileSync(join(base, `${id}.jsonl`), `${row('user', asked, 1)}\n${said === undefined ? '' : `${row('assistant', [{ type: 'text', text: said }], 2)}\n`}`)
   utimesSync(join(base, `${id}.jsonl`), at / 1000, at / 1000)
   return `Claude Code:${id}`
 }
@@ -226,14 +226,37 @@ test('two sessions are tied: each learns of the other, and news goes over withou
   assert.ok(m.heard.every(({ readonly, resume }) => readonly && resume), 'news is no reason to change files')
   assert.equal(letters().length, 3, 'the one asked back, and the answer stays where it is')
   assert.ok(letters().every(({ text }) => text.startsWith(MARK)))
-  // The owner works on in the first one.
-  session('cccc3333', one, 'верни рубли', 'Вернул рубли', Date.now() + 5000)
+  assert.deepEqual(m.reach.letters().map(({ said }) => said), [undefined, undefined, 'а поле currency осталось?'], 'the page shows the words alone')
+  // The owner works on in the first one. By itself the end of a turn wakes nobody: the other would read its whole story again for it.
+  session('cccc3333', one, 'поправь отступы', 'Поправил', Date.now() + 5000)
+  for (let i = 0; i < 20; i++) { m.reach.tick(); await sleep(5) }
+  assert.equal(letters().length, 3)
+  m.reach.setLive(pair.id, true, true)
+  session('cccc3333', one, 'верни рубли', 'Вернул рубли', Date.now() + 9000)
   await wait(() => letters().length === 4 && letters()[3].state === 'done')
   assert.match(letters()[3].text, /верни рубли[\s\S]*Вернул рубли/)
   assert.equal(letters()[3].to, b)
   assert.throws(() => m.reach.link(b, a), /уже связаны/)
   m.reach.unlink(pair.id)
   assert.equal(m.store.docs<Pair>('pair').length, 0)
+})
+
+test('what an agent has addressed to the other session goes over, and all that has gathered is read in one turn', async () => {
+  const one = folder(), two = folder(), a = session('ab123333', one, 'а', 'б'), b = session('ab124444', two, 'в', 'г')
+  const m = marshal(['Понял.', 'Понял.', 'Учту оба.'])
+  const wait = async (test: () => boolean) => { for (let i = 0; i < 400 && !test(); i++) { m.reach.tick(); await sleep(5) } assert.ok(test()) }
+  m.reach.link(a, b)
+  await wait(() => m.reach.letters().length === 2 && m.reach.letters().every(({ state }) => state === 'done'))
+  session('ab124444', two, 'работай', undefined, Date.now() + 2000) // the second one is at work
+  for (const [index, words] of ['цена в копейках', 'поле зовётся price'].entries()) {
+    session('ab123333', one, 'дальше', `Готово.\nСОСЕДУ: ${words}`, Date.now() + 5000 * (index + 1))
+    await wait(() => m.reach.letters(b).length === 2 + index)
+  }
+  assert.equal(m.heard.length, 2, 'nobody is interrupted')
+  session('ab124444', two, 'работай', 'Сделал', Date.now() + 20_000)
+  await wait(() => m.reach.letters(b).at(-1)!.state === 'done')
+  assert.equal(m.heard.length, 3)
+  assert.equal(m.reach.letters(b).at(-1)!.said, 'цена в копейках\n\nполе зовётся price')
 })
 
 test('the words of the owner reach a session, and he sees when they do not', async () => {

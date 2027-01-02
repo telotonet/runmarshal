@@ -151,7 +151,7 @@ curl -H "$H" -X POST $B/api/ui -d '{}'          # {url}: ссылка на ст�
 | `POST marshal {text}`, `DELETE marshal`, `PATCH marshal {ai}` | написать, начать заново, выбрать ИИ |
 | `POST marshal/ID/press {index, yes}`, `POST marshal/ID/stop` | решить о предложенном деле, остановить ответ |
 | `GET outside/ID`, `POST outside/ID {text}` | прочитать сессию, написать в неё |
-| `POST pairs {a, b, note, live}`, `PATCH`, `DELETE pairs/ID` | связь двух сессий |
+| `POST pairs {a, b, note, live, every}`, `PATCH pairs/ID {live, every}`, `DELETE pairs/ID` | связь двух сессий; `every`: передавать итог каждого хода |
 | `POST flows`, `DELETE flows/ID`, `POST flows/ID/begin {ticket или text}`, `POST flows/ID/look` | процессы |
 | `POST runs/ID {word, text}` | `take`, `next`, `retry`, `stop`, `say`, `fix` |
 | `POST out/ID {yes, text}`, `POST unclear/ID` | письмо на «да», сообщение без работы |

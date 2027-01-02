@@ -73,6 +73,19 @@ test('on the map the owner looks into a helper, ties two sessions with the mouse
   await page.until(`document.querySelector('#drawer').hidden`)
   await still()
 
+  // A press on a line tells what has gone over.
+  const [one, two] = [await at(page, lead('Claude Code:s1')), await at(page, lead('Codex:s2'))], middle = { x: (one.x + two.x) / 2, y: (one.y + two.y) / 2 }
+  await page.press(middle.x, middle.y)
+  await page.release(middle.x, middle.y)
+  await shows('Новый формат ответа API ⇄ Витрина на новом API')
+  for (const words of ['поле называется price_minor', 'Учту: цена теперь в копейках', '110 тыс.', 'Ждёт, пока «Новый формат ответа API» закончит ход']) await shows(words)
+  await press('Не передавать', '#drawer')
+  await page.until(`!document.querySelector('#drawer').innerText.includes('Ждёт, пока')`)
+  await page.run(`const list = document.querySelector('#drawer select'); list.value = 'none'; list.dispatchEvent(new Event('change')); 0`)
+  await press('×', '#drawer')
+  await page.until(`document.querySelector('#drawer').hidden`)
+  await still()
+
   const from = await at(page, lead('OpenCode:s3')), to = await at(page, lead('Codex:s2'))
   await page.press(from.x, from.y)
   for (const part of [0.2, 0.6, 1]) await page.moveTo(from.x + (to.x - from.x) * part, from.y + (to.y - from.y) * part)

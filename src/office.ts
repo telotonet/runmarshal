@@ -171,8 +171,8 @@ export class Office {
         return done
       }
       case 'DELETE letters/:id': return this.reach.drop(key), done
-      case 'POST pairs': { const { a, b, note, live } = await body(); return this.reach.link(String(a), String(b), { note, live: live !== false }) }
-      case 'PATCH pairs/:id': return this.reach.setLive(key, (await body()).live === true), done
+      case 'POST pairs': { const { a, b, note, live, every } = await body(); return this.reach.link(String(a), String(b), { note, live: live !== false, every: every === true }) }
+      case 'PATCH pairs/:id': { const { live, every } = await body(); return this.reach.setLive(key, live === true, every === true), done }
       case 'DELETE pairs/:id': return this.reach.unlink(key), done
 
       case 'POST flows': return this.flows.save(await body())

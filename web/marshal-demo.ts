@@ -63,7 +63,11 @@ export function officeDemo(graph: () => Graph, tell: (kind: string, id: string, 
       { id: 'Claude Code:s5', parent: null, source: 'Claude Code', project: 'notes', title: tr('Поиск по заметкам'), model: 'sonnet', agent: '', state: 'failed', updated: at(190) },
     ], limited: false,
     pairs: [{ id: 'p1', a: 'Claude Code:s1', b: 'Codex:s2', note: tr('Первая меняет API, вторая на нём строит витрину'), live: true, seen: {}, sent: [], at: at(8) }],
-    letters: [{ id: 'l1', to: 'Codex:s2', text: '', by: 'pair', pair: 'p1', state: 'done', at: at(7), doneAt: at(7), answer: tr('Учту: цена теперь в копейках, поправлю карточку товара.') }],
+    letters: [
+      { id: 'l0', to: 'Claude Code:s1', text: '', by: 'pair', pair: 'p1', state: 'done', at: at(8), doneAt: at(8), read: 48_000, answer: tr('Понял: витрина читает цену из ответа API, предупрежу, когда он поменяется.') },
+      { id: 'l1', to: 'Codex:s2', text: '', said: tr('Цена в ответе API теперь в копейках, поле называется **price_minor**.'), by: 'pair', pair: 'p1', state: 'done', at: at(7), doneAt: at(7), read: 62_000, answer: tr('Учту: цена теперь в копейках, поправлю карточку товара.') },
+      { id: 'l2', to: 'Claude Code:s1', text: '', said: tr('Витрине нужна ещё валюта: вы оставите поле currency?'), by: 'pair', pair: 'p1', state: 'waits', at: at(3) },
+    ],
     secrets: [{ id: 'k1', name: tr('Бот в Telegram'), env: 'TELEGRAM_TOKEN', login: '@shop_bot', crews: [one], at: at(8000) }, { id: 'k2', name: tr('Тестовый стенд'), env: 'STAGE_PASSWORD', login: 'qa', note: tr('до 1 марта'), crews: [], at: at(40000) }],
     services: [{ id: 'gl', type: 'gitlab', name: 'GitLab', url: 'https://gitlab.example.com', me: 'aleksei', at: at(9000) }, { id: 'rc', type: 'rocketchat', name: 'Rocket.Chat', url: 'https://chat.example.com', me: 'aleksei', at: at(9000) }],
     trackers: [{ id: 'jira', name: 'Jira', host: 'jira.example.com' }], kinds: SERVICES, passes: { gl: { until: now + 200 * 24 * HOUR } },
@@ -97,8 +101,8 @@ export function officeDemo(graph: () => Graph, tell: (kind: string, id: string, 
     if (kind === 'letters') return drop(data.letters), { ok: true }
     if (kind === 'hidden') { for (const row of data.sessions) if (body.ids.includes(row.id) || body.ids.includes(row.parent)) { if (body.on === false) delete row.hidden; else row.hidden = true } return { ok: true } }
     if (kind === 'pairs') {
-      if (method === 'POST') data.pairs.push({ id: `p${Date.now()}`, a: body.a, b: body.b, note: body.note, live: body.live, seen: {}, sent: [], at: Date.now() })
-      if (method === 'PATCH') find(data.pairs)!.live = body.live
+      if (method === 'POST') data.pairs.push({ id: `p${Date.now()}`, a: body.a, b: body.b, note: body.note, live: body.live, every: body.every, seen: {}, sent: [], at: Date.now() })
+      if (method === 'PATCH') Object.assign(find(data.pairs)!, { live: body.live, every: body.every })
       if (method === 'DELETE') drop(data.pairs)
       return { ok: true }
     }
