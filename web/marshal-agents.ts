@@ -162,6 +162,15 @@ export function sessionPanel(host: Host, id: string): Child[] | undefined {
   ]
 }
 
+const proofs = new Set<string>()
+/** How a condition was checked. Of one that is met a line is enough until it is pressed, or what has changed and the buttons are far below. */
+function proof(host: Host, met: boolean, key: string, how: string): HTMLElement {
+  if (!met) return el('p', '', how)
+  const node = button(how, 'proof', () => { if (!proofs.delete(key)) proofs.add(key); host.draw() })
+  node.ariaExpanded = String(proofs.has(key))
+  return node
+}
+
 interface Told { title: string, state: string, note?: string, answer?: string, at: number, criteria: Criterion[], files?: FileDiff[], stops: Stop[], crew?: string, undone?: true, undoable?: true }
 let result: { id: string, at: number, told?: Told, error?: string } | undefined
 const opened = new Set<string>(), openedFiles = new Set<string>()
@@ -212,7 +221,7 @@ export function workPanel(host: Host, id: string): Child[] {
   const crew = host.graph.crews.find(crew => crew.id === told.crew)
   return [
     el('header', '', crew && button(crew.name, 'text', () => host.open({ kind: 'crew', id: crew.id })), el('h2', '', title), el('p', state === 'failed' ? 'wrong' : '', note), el('small', '', ago(told.at))),
-    criteria.length > 0 && el('ul', 'signs', ...criteria.map(({ text, met, how }) => el('li', met === 'yes' ? 'done' : met === 'no' ? 'bad' : 'next', el('b', '', text), how && el('p', '', how)))),
+    criteria.length > 0 && el('ul', 'signs', ...criteria.map(({ text, met, how }) => el('li', met === 'yes' ? 'done' : met === 'no' ? 'bad' : 'next', el('b', '', text), how && proof(host, met === 'yes', `${id} ${text}`, how)))),
     files && el('section', 'part files', el('h3', '', tr('Что изменилось')), fileList(files, opened, id, openedFiles)),
     stops.length > 0 && el('section', 'part', el('h3', '', tr('Кто что делал')), way(host, id, stops)),
     answer && foldAs(`answer-${id}`, tr('Весь ответ команды'), false, rich(answer)),

@@ -373,6 +373,11 @@ test('a task that is over opens: what came out, what has changed and who did wha
   await page.until(`document.querySelector('#drawer .signs')`)
   const text = await page.run<string>(`document.querySelector('#drawer').innerText`)
   for (const part of ['Готово, тесты прошли', 'С телефона можно оплатить заказ', 'прошёл оплату на экране 375 точек', 'Что изменилось', 'Кто что делал', 'Исполнитель · 9 мин']) assert.ok(text.includes(part), part)
+  // How a met condition was checked is one line until it is pressed.
+  const proof = `document.querySelector('#drawer .signs .proof')`
+  assert.deepEqual(await page.run(`[getComputedStyle(${proof}).whiteSpace, ${proof}.ariaExpanded]`), ['nowrap', 'false'])
+  await page.run(`${proof}.click()`)
+  await page.until(`${proof}.ariaExpanded === 'true' && getComputedStyle(${proof}).whiteSpace === 'normal'`)
   await page.run(`[...document.querySelectorAll('#drawer summary')].find(node => node.textContent.includes('Весь ответ команды')).click()`)
   await page.until(`document.querySelector('#drawer .rich b')?.textContent === 'всегда видна'`)
   // More to do, or not that at all: both right here.
