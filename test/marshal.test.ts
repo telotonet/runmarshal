@@ -65,6 +65,18 @@ test('the marshal hands work out, tells what came of it, and remembers the talk'
   assert.match(m.heard[2].prompt, /Починить корзину/)
 })
 
+test('what the owner says while the marshal still answers waits and is taken all at once', async () => {
+  const m = marshal(['Первое готово.', 'И это тоже.'])
+  m.lead.say('первое')
+  assert.equal(m.lead.say('второе').waits, true)
+  m.lead.say('третье')
+  await m.lead.settled()
+  assert.deepEqual(m.lead.words().map(({ by, text, waits }) => [by, text, waits]), [['owner', 'первое', undefined], ['owner', 'второе', undefined], ['owner', 'третье', undefined], ['marshal', 'Первое готово.', undefined], ['marshal', 'И это тоже.', undefined]].sort((a, b) => order.indexOf(a[1] as string) - order.indexOf(b[1] as string)))
+  assert.equal(m.heard.length, 2)
+  assert.match(m.heard[1].prompt, /Владелец пишет:\nвторое\n\nтретье$/)
+})
+const order = ['первое', 'Первое готово.', 'второе', 'третье', 'И это тоже.']
+
 test('the marshal tells by himself how the work he has handed out came out', async () => {
   const m = marshal([deed({ do: 'task', crew: 'shop', text: 'Починить корзину' }), 'Отдал.', 'Да.'], {}, folder(), false)
   await m.ask('почини корзину')

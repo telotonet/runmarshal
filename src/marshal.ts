@@ -27,7 +27,7 @@ import { tr } from '../web/language.ts'
 // Any AI will do: it answers with words and, when something has to be done, with a list of deeds, and the service does them.
 
 export interface Deed { do: string, args: Record<string, any>, state: 'done' | 'failed' | 'offered' | 'refused', said?: string, open?: string }
-export interface Word { id: string, at: number, by: 'owner' | 'marshal', text: string, deeds?: Deed[], error?: string, ai?: string, thinking?: true, from?: string, crew?: string, tracker?: string } // from: the AI who said it; crew, tracker: whose news it is
+export interface Word { id: string, at: number, by: 'owner' | 'marshal', text: string, deeds?: Deed[], error?: string, ai?: string, thinking?: true, waits?: true, from?: string, crew?: string, tracker?: string } // waits: said while he was still answering; from: the AI who said it; crew, tracker: whose news it is
 interface Promised { id: string, told?: string }
 interface Memory { session?: string, ai?: string, turns: number }
 
@@ -61,7 +61,7 @@ const DEEDS: Record<string, { args: string, about: string, looks?: true }> = {
 export class Marshal {
   private store: Store
   private runner: Runner
-  private parts: { flows: Flows, reach: Reach, chat: Chat, outbox: Outbox, check: (flow: string) => Promise<Check[]> }
+  private parts: { flows: Flows, reach: Reach, chat: Chat, outbox: Outbox, check: (flow: string) => Promise<Check[]>, locked?: () => string[] }
   private deps: () => Deps
   private look: () => Snapshot
   private ask: typeof think
@@ -77,7 +77,7 @@ export class Marshal {
     this.look = look
     this.ask = ask
     store.on('task', this.news)
-    for (const word of this.words()) if (word.thinking) this.put({ ...word, thinking: undefined, error: tr('Служба перезапускалась. Спросите ещё раз') })
+    for (const { waits, ...word } of this.words()) if (word.thinking || waits) this.put({ ...word, thinking: undefined, ...(word.thinking && { error: tr('Служба перезапускалась. Спросите ещё раз') }) })
   }
 
   async close(): Promise<void> { this.closed = true; this.store.off('task', this.news); this.abort?.abort(); await this.work?.catch(() => {}) }
@@ -127,20 +127,33 @@ export class Marshal {
     const words = clean(text)
     if (!words) throw new Error(tr('Пустое сообщение'))
     if (words.length > 16000) throw new Error(tr('Слишком длинно, можно до 16 000 знаков'))
-    if (this.work) throw new Error(tr('Маршал ещё отвечает. Подождите или остановите его'))
     const ai = this.ai()
     if (!ai) throw new Error(tr('Отвечать некому: подключите Claude, Codex или OpenCode в настройках'))
     const now = Date.now()
-    this.put({ id: `${now}-${randomBytes(3).toString('hex')}`, at: now, by: 'owner', text: words })
+    const word = this.put({ id: `${now}-${randomBytes(3).toString('hex')}`, at: now, by: 'owner', text: words, ...(this.work && { waits: true }) })
+    return this.work ? word : this.begin([word], ai)
+  }
+
+  /** One answer to all that he has been told. */
+  private begin(said: Word[], ai: string): Word {
+    const now = Math.max(Date.now(), said.at(-1)!.at)
     const answer = this.put({ id: `${now + 1}-${randomBytes(3).toString('hex')}`, at: now + 1, by: 'marshal', text: '', ai: aiOf(getConfig(), ai)?.config.name ?? ai, from: ai, thinking: true })
     const abort = this.abort = new AbortController()
-    this.work = this.answer(answer, words, ai, abort.signal).finally(() => { this.work = undefined })
+    this.work = this.answer(answer, said.map(({ text }) => text).join('\n\n'), ai, abort.signal, said).finally(() => { this.work = undefined; this.goOn() })
     return answer
   }
 
-  settled(): Promise<unknown> { return this.work ?? Promise.resolve() }
+  // What was said while he was answering is taken all at once.
+  private goOn(): void {
+    const waiting = this.words().filter(({ waits }) => waits), ai = this.ai()
+    if (!waiting.length || this.closed) return
+    const said = waiting.map(({ waits: _, ...word }) => this.put(word))
+    if (ai) this.begin(said, ai)
+  }
 
-  private async answer(word: Word, text: string, ai: string, signal: AbortSignal): Promise<void> {
+  async settled(): Promise<void> { while (this.work) await this.work }
+
+  private async answer(word: Word, text: string, ai: string, signal: AbortSignal, said: Word[]): Promise<void> {
     const deeds: Deed[] = []
     let drawn = 0
     const show = (said: string) => {
@@ -150,7 +163,7 @@ export class Marshal {
     }
     try {
       const memory = this.store.doc<Memory>('settings', 'marshal-session'), goesOn = memory?.session && memory.ai === ai && memory.turns < FRESH
-      const whole = () => [this.rules(), this.view(ai), this.before(word, ai), `Владелец пишет:\n${text}`].filter(Boolean).join('\n\n')
+      const whole = () => [this.rules(), this.view(ai), this.before(said[0], ai), `Владелец пишет:\n${text}`].filter(Boolean).join('\n\n')
       let prompt = goesOn ? [this.view(ai), `Владелец пишет:\n${text}`].join('\n\n') : whole()
       let story = '' // what has been done and said in this answer, for an AI that keeps no session
       let thought: Thought = { text: '', session: goesOn ? memory.session : undefined }
@@ -366,7 +379,7 @@ ${Object.entries(DEEDS).map(([name, { args, about }]) => `- ${name} ${args}: ${a
     const [last] = chat.digests()
     if (last?.text && chat.settings().ai === ai) lines.push(`Есть сводка рабочего чата за ${last.id}, прочитать: chat`)
     const trackers = Object.keys(config.trackers ?? {}), others = services(this.store).map(({ type, name }) => `${name} (${type})`)
-    if (trackers.length || others.length) lines.push(`Подключено: ${[...trackers.map(id => `Jira (${id})`), ...others].join(', ')}`)
+    if (trackers.length || others.length) lines.push(`Подключено: ${[...trackers.map(id => `Jira (${id})`), ...others].join(', ')}${this.parts.locked?.().map(name => `. ${name} не принимает ключ, владелец должен вставить новый в «Ключах и сервисах»`).join('') ?? ''}`)
     const secrets = this.store.docs<Secret>('secret')
     if (secrets.length) lines.push(`Ключи в сейфе (только имена): ${secrets.map(({ name }) => name).join(', ')}`)
     return lines.join('\n\n')
@@ -374,7 +387,7 @@ ${Object.entries(DEEDS).map(([name, { args, about }]) => `- ${name} ${args}: ${a
 
   // Only what this very AI has said: another one may have been allowed to see more. Of a crew's news only the first line, the rest was written by others.
   private before(word: Word, ai: string): string {
-    const said = this.words().filter(({ id, by, text, from, crew, tracker }) => id < word.id && text && (by === 'owner' || (crew ? this.mayHear(ai, own(getConfig().crews, crew)?.project ?? '/', crew, tracker) : from === ai))).slice(-13, -1)
+    const said = this.words().filter(({ id, by, text, from, crew, tracker }) => id < word.id && text && (by === 'owner' || (crew ? this.mayHear(ai, own(getConfig().crews, crew)?.project ?? '/', crew, tracker) : from === ai))).slice(-12)
     return said.length ? `До этого вы говорили:\n${said.map(({ by, text, crew, tracker }) => `${by === 'owner' ? 'Владелец' : crew ? `Команда ${crew}` : 'Ты'}: ${crew ? tracker ? 'новость о задаче из тикета' : text.split('\n')[0] : text.slice(0, 800)}`).join('\n')}` : ''
   }
 }

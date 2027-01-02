@@ -49,7 +49,7 @@ function deedLine(host: Host, word: Word, deed: Deed, index: number): HTMLElemen
 }
 
 function wordView(host: Host, word: Word): HTMLElement {
-  if (word.by === 'owner') return el('div', 'word owner', el('p', '', word.text))
+  if (word.by === 'owner') return el('div', 'word owner', el('p', '', word.text), word.waits && el('small', 'by', tr('отвечу, как закончу')))
   return el('div', 'word', word.thinking && !word.text && !word.deeds?.length ? el('p', 'thinking', tr('Смотрю, что происходит…')) : false,
     word.text && rich(word.text), ...(word.deeds ?? []).map((deed, index) => deedLine(host, word, deed, index)),
     word.error && el('p', 'wrong', word.error), !word.thinking && el('small', 'by', `${word.ai ?? ''} · ${clock(word.at)}`))
@@ -69,11 +69,11 @@ function composer(host: Host): HTMLElement {
   const box = area(SAY, '', { hint: tr('Что сделать или что узнать?'), rows: 1 })
   box.ariaLabel = tr('Сообщение Маршалу')
   box.addEventListener('input', () => grow(box))
-  box.onkeydown = event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); if (!busy) sendWord(host, box.value) } }
+  box.onkeydown = event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); sendWord(host, box.value) } }
   const who = choose('marshal-ai', [['', ai.name ? tr`Сам выберет: ${ai.name}` : tr('Некому отвечать')], ...ai.all.map(({ ai, name, now }): [string, string] => [ai, now ? `${name} (${now})` : name])], ai.chosen ?? '', chosen => void host.attempt(() => host.api('/api/marshal', 'PATCH', { ai: chosen })))
   who.ariaLabel = tr('Кто отвечает за Маршала')
   return el('div', 'composer', box, el('div', 'acts', who, el('span', 'room'), words.length > 0 && !busy && button(tr('Начать заново'), 'text', () => void host.attempt(() => host.api('/api/marshal', 'DELETE'))),
-    busy ? quiet(tr('Остановить'), () => host.attempt(() => host.api('/api/marshal/now/stop', 'POST'))) : button(tr('Отправить'), 'main', () => sendWord(host, box.value))))
+    busy && quiet(tr('Остановить'), () => host.attempt(() => host.api('/api/marshal/now/stop', 'POST'))), button(tr('Отправить'), 'main', () => sendWord(host, box.value))))
 }
 
 // ---------- what goes on now ----------

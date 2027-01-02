@@ -22,6 +22,7 @@ export interface Host {
 
 const locale = english ? 'en-GB' : 'ru'
 export const clock = (at: number): string => new Date(at).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
+export const date = (at: number): string => new Date(at).toLocaleDateString(locale, { day: 'numeric', month: 'long', ...(new Date(at).getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) })
 export function day(at: number): string {
   const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86400_000)
   return days === 0 ? clock(at) : days === 1 ? tr`завтра ${clock(at)}` : days === -1 ? tr`вчера ${clock(at)}` : `${new Date(at).toLocaleDateString(locale, { day: 'numeric', month: 'short' })} ${clock(at)}`

@@ -50,8 +50,22 @@ export function answers(host: Host, run: Run): Child[] {
   return [el('div', 'acts', main(tr('Идти дальше'), () => decide(host, run, 'next')), step.type !== 'confirm' && quiet(tr('Повторить'), () => decide(host, run, 'retry')))]
 }
 
+/** A new key in the place of the old one. Nothing that uses the service has to be set up again. */
+export function newKey(host: Host, id: string, done?: () => void): Child[] {
+  const box = `pass-${id}`
+  return [field(tr('Новый ключ'), input(box, '', { type: 'password' })), el('div', 'acts', main(tr('Проверить и сохранить'), () => host.attempt(async () => {
+    await host.api(path('services', id) + '/key', 'POST', { token: typed(box) })
+    forget(box)
+    done?.()
+  }, tr('Ключ подходит. Работа пошла дальше'))), done && button(tr('Отмена'), '', () => { forget(box); done(); host.draw() }))]
+}
+
 export function asks(host: Host): Ask[] {
   const { office, graph } = host, found: Ask[] = []
+  for (const [id, { locked }] of Object.entries(office.passes)) {
+    const name = office.services.find(service => service.id === id)?.name ?? office.trackers.find(tracker => tracker.id === id)?.name
+    if (locked && name) found.push({ id: `pass-of-${id}`, title: tr`${name}: нужен новый ключ`, about: locked, at: 0, body: () => newKey(host, id) })
+  }
   for (const run of office.runs) {
     const out = office.out.find(({ run: of }) => of === run.id)
     if (run.state === 'asks') found.push({

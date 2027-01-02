@@ -7,6 +7,8 @@ import { start } from '../src/server.ts'
 import type { Server } from '../src/server.ts'
 import type { OfficeView } from '../src/office.ts'
 import { missed } from '../web/marshal-chat.ts'
+import { hits } from '../web/marshal-find.ts'
+import type { Host } from '../web/marshal-parts.ts'
 import { company } from './company.ts'
 import type { Company } from './company.ts'
 
@@ -95,6 +97,14 @@ test('services are connected with a key that goes to the safe and is never shown
   const flow = await call('POST', '/api/flows', { template: 'prod', crew: 'site', tracker: office.body.trackers[0].id, gitlab: office.body.services[0].id })
   assert.equal(flow.status, 200, JSON.stringify(flow.body))
   assert.match(JSON.stringify((await call('DELETE', `/api/services/${office.body.services[0].id}`)).body), /использует процесс/)
+  // A key runs out while the flow needs the service: a new one goes in its place.
+  const [{ id: gitlab }] = office.body.services
+  assert.match(JSON.stringify((await call('POST', `/api/services/${gitlab}/key`, { token: 'wrong' })).body), /не принял ключ/)
+  assert.equal((await call('GET', '/api/office')).body.secrets.length, 3, 'a key that does not fit is not kept')
+  assert.equal((await call('POST', `/api/services/${gitlab}/key`, { token: 'newer-key-of-gitlab-0123' })).status, 200)
+  const renewed = (await call('GET', '/api/office')).body
+  assert.deepEqual([renewed.secrets.length, renewed.passes[gitlab]], [3, { until: Date.parse('2030-03-12') }])
+  assert.ok(co.keys.includes('newer-key-of-gitlab-0123'))
   await call('DELETE', `/api/flows/${flow.body.id}`)
   for (const { id } of [...office.body.services, ...office.body.trackers]) assert.equal((await call('DELETE', `/api/services/${id}`)).status, 200)
   const empty = (await call('GET', '/api/office')).body
@@ -120,6 +130,17 @@ test('a Service Desk takes the address and the key of the Jira, and tells what m
   await call('DELETE', `/api/services/${desk.id}`)
   assert.equal((await call('GET', '/api/office')).body.secrets.length, 0)
   await call('DELETE', `/api/flows/${flow.id}`)
+})
+
+test('one field finds works, teams, sessions and pages, and what is nowhere becomes a question', () => {
+  const office = { crews: [{ id: 'shop', name: 'Лавка', folder: 'shop' }], flows: [{ id: 'f', name: 'До прода' }], sessions: [{ id: 'Codex:1', parent: null, source: 'Codex', project: 'api', title: 'Оплата картой' }, { id: 'Codex:2', parent: 'Codex:1', title: 'Оплата: помощник' }],
+    runs: [{ id: 'r', flow: 'f', state: 'queued', at: 0, steps: [], by: {}, ticket: { key: 'PAY-1', title: 'Оплата дважды' } }] } as unknown as OfficeView
+  const find = (text: string) => hits({ office } as Host, text, [['flows', 'Процессы'], ['keys', 'Ключи']]).map(({ kind, title }) => [kind, title])
+  assert.deepEqual(find('оплат'), [['Сессия', 'Оплата картой'], ['Работа', 'PAY-1 Оплата дважды'], ['Спросить Маршала', 'оплат']])
+  assert.deepEqual(find('pay-1')[0], ['Работа', 'PAY-1 Оплата дважды'])
+  assert.deepEqual(find('codex api'), [['Сессия', 'Оплата картой'], ['Спросить Маршала', 'codex api']])
+  assert.deepEqual(find('как дела?'), [['Спросить Маршала', 'как дела?']])
+  assert.deepEqual(find(''), [['Работа', 'PAY-1 Оплата дважды'], ['Раздел', 'Процессы'], ['Раздел', 'Ключи']])
 })
 
 test('what went on while the owner was away: what has ended or broken, newest first', () => {

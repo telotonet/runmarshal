@@ -66,4 +66,16 @@ test('the owner talks to the marshal, keeps a key, connects Jira and sets up a f
   await page.until(`document.querySelectorAll('.node').length === 11`)
   await page.run(`document.querySelectorAll('.node')[3].click()`)
   await shows('шаг 4 из 11', '#drawer')
+
+  // One field leads anywhere, by the keys alone.
+  const key = (name: string, more = '') => page.run(`(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: '${name}', code: '${name === 'k' ? 'KeyK' : name}', bubbles: true, cancelable: true, ${more} }))`)
+  await key('k', 'metaKey: true')
+  await type('#find input', 'навыки')
+  await shows('Навыки', '#find [aria-selected=true]')
+  await key('Enter')
+  await page.until(`location.hash === '#skills' && !document.querySelector('#find').open`)
+  await key('k', 'metaKey: true')
+  await type('#find input', 'как дела?')
+  await key('Enter')
+  await shows('как дела?', '.words')
 })

@@ -2,8 +2,9 @@ import { tr } from './language.ts'
 import { button, el, sure } from './parts.ts'
 import type { Child } from './parts.ts'
 import { soon } from './marshal-chat.ts'
-import { area, choose, clock, connect, day, empty, field, forget, head, input, main, quiet, rich, strip, tick, typed, write } from './marshal-parts.ts'
+import { area, choose, clock, connect, date, day, empty, field, forget, head, input, main, quiet, rich, strip, tick, typed, write } from './marshal-parts.ts'
 import type { Host } from './marshal-parts.ts'
+import { newKey } from './marshal-you.ts'
 import type { Item } from '../src/registry.ts'
 import type { Desk, ServiceType } from '../src/services.ts'
 import type { CrewSkills } from '../src/types.ts'
@@ -102,8 +103,13 @@ export function keysView(host: Host): Child[] {
   return [head(tr('Ключи и сервисы'), tr('Ключи лежат в зашифрованном сейфе на этом Маке. Обратно на страницу и в ответы агентов они не попадают.')),
     el('section', 'part', el('h2', '', tr('Сервисы')), el('div', 'cards', ...types.map(type => {
       const rows = type === 'jira' ? office.trackers.map(({ id, host }) => ({ id, url: host, me: '', error: undefined })) : office.services.filter(service => service.type === type)
-      return el('article', `card${rows.length ? ' on' : ''}${adding === type ? ' open' : ''}`, el('h3', '', name(type)), el('p', '', ABOUT[type][0]),
-        ...rows.map(({ id, url, me, error }) => el('div', 'line', el('span', '', url.replace(/^https?:\/\//, ''), me && el('small', '', ` ${me}`), error && el('small', 'wrong', error)), gone(id))),
+      return el('article', `card${rows.length ? ' on' : ''}${adding === type || rows.some(({ id }) => typed('renew') === id) ? ' open' : ''}`, el('h3', '', name(type)), el('p', '', ABOUT[type][0]),
+        ...rows.map(({ id, url, me, error }) => {
+          const { locked = error, until } = office.passes[id] ?? {}, fresh = typed('renew') === id
+          return el('div', 'service', el('span', '', url.replace(/^https?:\/\//, ''), me && el('small', '', ` ${me}`)), locked && el('small', 'wrong', locked),
+            until && el('small', until - Date.now() < 14 * 86400_000 ? 'wrong' : '', tr`ключ до ${date(until)}`),
+            fresh ? el('div', 'form', ...newKey(host, id, () => forget('renew'))) : el('div', 'acts', button(tr('Новый ключ'), 'text', () => { write('renew', id); host.draw() }), gone(id)))
+        }),
         ...(type === 'desk' ? office.services.filter(service => service.type === 'desk').map(service => deskChoice(host, service)) : []),
         adding === type ? form(type) : button(rows.length ? tr('Ещё один') : tr('Подключить'), rows.length ? 'text' : '', () => { forget('service-'); write('service-type', type); host.draw() }))
     }))),

@@ -66,6 +66,25 @@ const merged = (co: Company, iid = 1) => Object.assign(co.merges[iid - 1], { sta
 const probe = (co: Company) => [{ kind: 'http', url: `${co.url}/health` }]
 const withProbes = (flows: Flows, flow: Flow, probes: unknown[]) => flows.save({ id: flow.id, steps: flow.steps.map(step => step.type === 'watch' ? { ...step, probes } : step) })
 
+test('a run that stood because of a key goes on when a new one is put in', async () => {
+  const w = await office(), { co } = w, { flows } = w.at
+  co.tickets = { 'APP-1': { summary: 'Починить', status: 'To Do' } }
+  const flow = flows.save({ template: 'merge', crew: 'app', tracker: 'jira' }), { id } = await flows.begin(flow.id, { ticket: 'APP-1' })
+  await w.on(id, 'Открыть MR', 'you')
+  await w.yes(id)
+  await w.on(id, 'Пройти ревью', 'waits')
+  co.refused = ['company-key-0123456789']
+  await w.later(6 * 60_000)
+  assert.match((await w.on(id, 'Пройти ревью', 'you')).log.at(-1)!.text, /не принял ключ/)
+  co.refused = []
+  flows.unlocked()
+  await w.on(id, 'Пройти ревью', 'waits')
+  merged(co)
+  await w.later(6 * 60_000)
+  await w.until(id, ({ state }) => state === 'done', 'done')
+  flows.unlocked()
+})
+
 test('a ticket goes all the way to production: merge request, review, dev, prod, comments, closed', async () => {
   const w = await office({ judge: words => words.includes('переименуй') }), { co } = w
   co.tickets = { 'APP-1': { summary: 'Починить оплату', description: 'Падает на нуле, см. APP-2', status: 'To Do', links: ['APP-2'] }, 'APP-2': { summary: 'Новый биллинг', status: 'In Progress' } }

@@ -15,6 +15,8 @@ import { observed } from './observers.ts'
 import { Outbox } from './outbox.ts'
 import type { Out } from './outbox.ts'
 import { policyOf } from './policy.ts'
+import { keepKey, Passes } from './passes.ts'
+import type { Pass } from './passes.ts'
 import { examine, hints, lacks } from './ready.ts'
 import type { Check } from './ready.ts'
 import { Reach, read } from './reach.ts'
@@ -39,7 +41,7 @@ export interface OfficeView {
    templates: typeof TEMPLATES, steps: typeof STEP_TITLES
   out: Out[], unclear: Unclear[]
   sessions: Outside[], limited: boolean, pairs: Pair[], letters: Letter[]
-  secrets: Secret[], services: Omit<Service, 'token'>[], trackers: { id: string, name: string, host: string }[], kinds: typeof SERVICES
+  secrets: Secret[], services: Omit<Service, 'token'>[], trackers: { id: string, name: string, host: string }[], kinds: typeof SERVICES, passes: Record<string, Pass>
   digest: DigestSettings, digests: Digest[], jobs: Job[]
   ended: { id: string, title: string, crew?: string, state: string, note?: string, at: number }[] // tasks that are over, without those of the flows
   crews: { id: string, name: string, folder?: string, work?: true, closed?: string }[]
@@ -54,6 +56,7 @@ export class Office {
   readonly chat: Chat
   readonly marshal: Marshal
   readonly caller: Caller
+  readonly passes: Passes
   private store: Store
   private runner: Runner
   private seen?: { at: number, rows: ReturnType<typeof observed> }
@@ -62,7 +65,8 @@ export class Office {
     this.store = store
     const ask: typeof think = (ai, prompt, options) => think(ai, prompt, { ...options, ...(drivers && { drivers }) })
     this.outbox = new Outbox(store)
-    this.caller = new Caller(store, this.outbox)
+    this.passes = new Passes(store, () => this.flows.unlocked())
+    this.caller = new Caller(store, this.outbox, this.passes)
     this.flows = new Flows(store, runner, this.outbox, { judge: async (crew, prompt, policies) => {
       const { project } = getConfig().crews[crew], ai = runner.ais({ project, crew }).who.find(({ role }) => role === 'lead')?.ai
       if (!ai) throw new Error(tr('некому прочитать'))
@@ -71,11 +75,11 @@ export class Office {
     this.reach = new Reach(store, { look: this.sessions, ...(drivers && { drivers }) })
     this.chat = new Chat(store, this.flows, (ai, prompt, policies) => ask(ai, prompt, { policies }))
     this.runner = runner
-    this.marshal = new Marshal(store, runner, { flows: this.flows, reach: this.reach, chat: this.chat, outbox: this.outbox, check: id => this.check(id) }, { deps, look: this.sessions, ask })
+    this.marshal = new Marshal(store, runner, { flows: this.flows, reach: this.reach, chat: this.chat, outbox: this.outbox, check: id => this.check(id), locked: () => [...this.passes.known()].filter(([id]) => this.passes.all()[id]?.locked).map(([, { title }]) => title) }, { deps, look: this.sessions, ask })
   }
 
-  start(): void { this.flows.start(); this.reach.start(); this.chat.start(); this.caller.start() }
-  async close(): Promise<void> { await Promise.all([this.marshal.close(), this.reach.close(), this.chat.close(), this.flows.close(), this.caller.close()]); await this.outbox.close() }
+  start(): void { this.flows.start(); this.reach.start(); this.chat.start(); this.caller.start(); this.passes.start() }
+  async close(): Promise<void> { await Promise.all([this.marshal.close(), this.reach.close(), this.chat.close(), this.flows.close(), this.caller.close(), this.passes.close()]); await this.outbox.close() }
 
   // Several readers ask within a second, and each look goes over many files.
   sessions = (): ReturnType<typeof observed> => {
@@ -93,7 +97,7 @@ export class Office {
       flows: this.flows.flows(), lacks: Object.fromEntries(this.flows.flows().map(flow => [flow.id, lacks(flow, all, trackers)])), runs: runs.slice(-200), templates: TEMPLATES, steps: STEP_TITLES,
       out: this.outbox.waiting(), unclear: this.store.docs<Unclear>('unclear').slice(-50),
       sessions, limited: limited === true, pairs, letters: this.reach.letters(),
-      secrets: this.store.docs<Secret>('secret'), services: all.map(({ token: _, ...service }) => service), trackers: trackerViews(config).trackers, kinds: SERVICES,
+      secrets: this.store.docs<Secret>('secret'), services: all.map(({ token: _, ...service }) => service), trackers: trackerViews(config).trackers, kinds: SERVICES, passes: this.passes.all(),
       digest: this.chat.settings(), digests: this.chat.digests(), jobs: await jobs(),
       ended: this.store.listTasks({ top: true, limit: 60 }).filter(({ id, state }) => ['done', 'failed', 'stopped'].includes(state) && !ofRuns.has(id))
         .map(({ id, title, crew, state, note, updatedAt }) => ({ id, title, crew, state, note: note?.slice(0, 300), at: updatedAt })),
@@ -135,6 +139,7 @@ export class Office {
       case 'POST secrets': return saveSecret(this.store, Object.keys(getConfig().crews), await body())
       case 'DELETE secrets/:id': return this.dropSecret(key), done
       case 'POST services': return this.connect(await body())
+      case 'POST services/:id/key': return await this.passes.renew(key, (await body()).token), done
       case 'GET services/:id/desks': return { desks: await desks(serviceOf(this.store, 'desk', key)) }
       case 'PATCH services/:id': {
         const { desk, request } = await body()
@@ -170,9 +175,8 @@ export class Office {
     const title = type === 'jira' ? 'Jira' : SERVICES[type].title, url = type === 'telegram' ? SERVICES.telegram.url! : same ? checkUrl(same.url) : checkUrl(text('url'))
     if (type === 'rocketchat' && !text('user')) throw new Error(tr('Нужен User ID: он показан рядом с токеном, когда вы его создаёте'))
     if (type === 'telegram' && !/^-?\d+$/.test(text('chat'))) throw new Error(tr('Нужен номер чата, куда писать: его скажет бот @userinfobot'))
-    const host = new URL(url).host, used = new Set(this.store.docs<Secret>('secret').map(({ env }) => env)), base = `${type}_TOKEN`.toUpperCase()
-    const env = [base, ...Array.from({ length: 50 }, (_, index) => `${base}_${index + 2}`)].find(name => !used.has(name))!
-    const secret = !same && (text('token') || type !== 'loki') ? saveSecret(this.store, [], { name: `${title} · ${host}`, env, value: body.token, note: tr('Для подключения сервиса') }) : undefined
+    const host = new URL(url).host
+    const secret = !same && (text('token') || type !== 'loki') ? keepKey(this.store, type, title, host, body.token) : undefined
     const token = same?.token ?? (secret ? `vault:${secret.id}` : 'env:RUNMARSHAL_NO_TOKEN')
     try {
       if (type === 'jira') {
@@ -199,6 +203,7 @@ export class Office {
     if (tracker) removeTracker(id)
     else if (service) this.store.dropDoc('service', id)
     else throw new Error(tr('Этот сервис и так не подключён'))
+    this.passes.forget(id)
     const secret = /^vault:(.+)$/.exec((tracker ?? service)!.token)?.[1]
     if (secret && !this.uses(secret) && this.store.doc('secret', secret)) removeSecret(this.store, secret)
   }
@@ -211,5 +216,5 @@ export const OFFICE_ROUTES = [
   'GET office', 'POST marshal', 'DELETE marshal', 'PATCH marshal', 'POST marshal/:id/stop', 'POST marshal/:id/press',
   'GET outside/:id', 'POST outside/:id', 'DELETE letters/:id', 'POST pairs', 'PATCH pairs/:id', 'DELETE pairs/:id',
   'POST flows', 'DELETE flows/:id', 'POST flows/:id/begin', 'POST flows/:id/look', 'POST flows/:id/check', 'GET flows/:id/hints', 'POST runs/:id', 'POST out/:id', 'POST unclear/:id', 'PATCH digest', 'POST digest',
-  'POST secrets', 'DELETE secrets/:id', 'POST services', 'GET services/:id/desks', 'PATCH services/:id', 'DELETE services/:id',
+  'POST secrets', 'DELETE secrets/:id', 'POST services', 'POST services/:id/key', 'GET services/:id/desks', 'PATCH services/:id', 'DELETE services/:id',
 ]

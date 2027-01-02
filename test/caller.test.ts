@@ -24,7 +24,7 @@ test('the owner is called once about what has waited for a few minutes, and a wo
   loadConfig()
   const store = new Store(join(home, 'db')), outbox = new Outbox(store)
   let now = 1_000_000
-  const caller = new Caller(store, outbox, () => now), put = (id: string, title: string, crew: string) => store.putDoc('out', id, { id, title, text: '', crew, post: { kind: 'chat', to: '@a' }, state: 'asks', at: now })
+  const caller = new Caller(store, outbox, undefined, () => now), put = (id: string, title: string, crew: string) => store.putDoc('out', id, { id, title, text: '', crew, post: { kind: 'chat', to: '@a' }, state: 'asks', at: now })
   try {
     put('a', 'Сообщение @a', 'own')
     await caller.tick()

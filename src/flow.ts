@@ -56,7 +56,7 @@ export interface Flow {
   lookedAt?: number
 }
 
-export interface StepState { since?: number, ended?: number, note?: string, out?: string, asked?: boolean, confirmed?: boolean, looks?: number, bad?: string[], row?: number, blind?: number, lookedAt?: number, upTo?: number }
+export interface StepState { since?: number, ended?: number, note?: string, out?: string, asked?: boolean, confirmed?: boolean, looks?: number, bad?: string[], row?: number, blind?: number, locked?: true, lookedAt?: number, upTo?: number }
 export interface Run {
   id: string
   flow: string
@@ -257,7 +257,7 @@ export class Flows {
         run.state = 'going'
         run.fails = 0
         // What has failed is made anew, for things may have changed since.
-        if (state) { if (this.withdraw(state)) state.out = undefined; state.row = 0; state.blind = 0; state.bad = undefined }
+        if (state) { if (this.withdraw(state)) state.out = undefined; state.row = 0; state.blind = 0; state.bad = undefined; state.locked = undefined }
         this.log(run, tr('Пробуем ещё раз'))
         // The crew has not heard yet what people have asked for.
         if (run.redo && step?.type === 'review') this.go(run, 'work')
@@ -309,6 +309,12 @@ export class Flows {
       if (flow.auto && now - (flow.lookedAt ?? 0) > 5 * MINUTE) void this.look(flow.id)
     }
     for (const run of runs) if ((run.state === 'going' || run.state === 'waits') && (run.wakeAt ?? 0) <= now && !this.moving.has(run.id)) this.wake(run.id)
+  }
+
+  /** A new key has been put in: what stood because of the old one goes on. */
+  unlocked(): void {
+    for (const { id, state, steps, at, by } of this.runs()) if (state === 'you' && by[steps[at]?.id]?.locked) void this.decide(id, { word: 'retry' }).catch(() => {})
+    for (const { id, auto, error } of this.flows()) if (auto && error) void this.look(id)
   }
 
   /** New tickets of the flow. */
@@ -405,6 +411,7 @@ export class Flows {
       } catch (error) {
         const why = redact((error as Error).message), late = error instanceof ServiceError && error.late
         run.fails = (run.fails ?? 0) + 1
+        if (error instanceof ServiceError && error.status === 401) state.locked = true
         result = late ? { wait: Math.min(MINUTE * 2 ** Math.min(run.fails, 5), 30 * MINUTE), note: tr`${why}. Попробую ещё` } : { you: why }
       }
       const now = this.store.doc<Run>('run', id)

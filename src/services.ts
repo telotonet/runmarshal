@@ -44,7 +44,7 @@ const MOST = 4 * 1024 * 1024
 
 export function keyOf(ref: string, name: string): string {
   const key = resolveSecret(ref)
-  if (!key) throw new ServiceError(tr`${name}: ключ не найден в сейфе. Вставьте его заново`)
+  if (!key) throw new ServiceError(tr`${name}: ключ не найден в сейфе. Вставьте его заново`, { status: 401 })
   if (!/^[\x21-\x7e]+$/.test(key)) throw new ServiceError(tr`${name}: ключ записан с лишними знаками. Вставьте его заново`)
   return key
 }

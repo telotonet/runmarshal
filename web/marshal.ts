@@ -6,6 +6,7 @@ import { kept, tab } from './kept.ts'
 import { local, requestPage } from './peers.ts'
 import { agentsView, crewPanel, projectPanel, sessionPanel } from './marshal-agents.ts'
 import { homeView, isBusy } from './marshal-chat.ts'
+import { openFind } from './marshal-find.ts'
 import { checkPanel, flowPanel, flowsView, runPanel, stepPanel } from './marshal-flows.ts'
 import { empty, fill } from './marshal-parts.ts'
 import type { Host, Panel } from './marshal-parts.ts'
@@ -73,6 +74,13 @@ const host = {
   },
 } as Host
 
+const find = () => { if (ready) openFind(host, Object.entries(VIEWS).map(([id, [title]]) => [id, title])) }
+function search(): HTMLElement {
+  const node = button(/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K', 'keys', find)
+  node.ariaLabel = node.title = tr('Найти что угодно')
+  return node
+}
+
 function rail(): Child[] {
   const wait = asks(host).length, { runs } = host.office, busy = host.office.sessions.filter(({ state, parent }) => state === 'busy' && !parent).length + host.graph.crews.filter(isBusy).length
   const counts: Record<string, number> = { you: wait, flows: runs.filter(({ state }) => state !== 'done' && state !== 'stopped').length, agents: busy }
@@ -83,7 +91,7 @@ function rail(): Child[] {
     return node
   }
   return [
-    el('div', 'brand', el('b', '', 'RunMarshal'), !online && el('small', '', tr('нет связи'))),
+    el('div', 'brand', el('b', '', 'RunMarshal'), online ? search() : el('small', '', tr('нет связи'))),
     el('div', 'items', ...Object.entries(VIEWS).map(([id, [title]]) => item(id, title))),
     el('div', 'crews', el('div', 'crews-head', el('small', '', tr('Проекты')), button('＋', 'icon', () => host.open({ kind: 'project' }))), ...host.graph.crews.map(crew => {
       const node = button('', `crew ${crew.state === 'you' ? 'you' : crew.state === 'failed' ? 'bad' : isBusy(crew) ? 'now' : 'next'}`, () => host.open({ kind: 'crew', id: crew.id }))
@@ -189,6 +197,7 @@ if (code && !(code in VIEWS)) {
   if (response.ok) tab.set('baton-page', (await response.json()).token)
 }
 addEventListener('hashchange', route)
+addEventListener('keydown', event => { if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.code === 'KeyK') { event.preventDefault(); find() } })
 addEventListener('keydown', event => { if (event.key === 'Escape' && host.panel && !(event.target as HTMLElement).closest('select')) host.open() })
 setInterval(draw, 30_000)
 here()

@@ -21,6 +21,7 @@ export interface Company {
   envs: string[]           // environments of GitLab
   level: number            // what the owner is in the project: 30 is a developer
   people: string[]         // logins and rooms of the chat
+  refused: string[]        // keys that are not taken any more
   forbidden: string[]      // rights the owner does not have in Jira
   keys: string[]
   say(room: string, who: string, text: string): void
@@ -32,7 +33,7 @@ const STATUSES = ['To Do', 'In Progress', 'Done']
 export async function company(): Promise<Company> {
   let last = 0
   const co: Company = {
-    url: '', merges: [], deployed: [], rooms: [], messages: {}, tickets: {}, comments: [], links: [], posted: [], logs: [], health: 200, down: false, keys: [], envs: ['dev', 'production'], level: 30, people: ['ivan'], forbidden: [],
+    url: '', merges: [], deployed: [], rooms: [], messages: {}, tickets: {}, comments: [], links: [], posted: [], logs: [], health: 200, down: false, keys: [], envs: ['dev', 'production'], level: 30, people: ['ivan'], refused: [], forbidden: [],
     say(room, who, text) {
       const ts = new Date().toISOString(), found = co.rooms.find(({ _id }) => _id === room)
       if (found) found.lm = ts
@@ -56,7 +57,7 @@ export async function company(): Promise<Company> {
   const answer = (method: string, path: string, query: URLSearchParams, body: any): [number, unknown] | undefined => {
     const gl = /^\/api\/v4\/(.*)$/.exec(path)?.[1]
     if (gl !== undefined) {
-      if (gl === 'personal_access_tokens/self') return [200, { scopes: ['api'] }]
+      if (gl === 'personal_access_tokens/self') return [200, { scopes: ['api'], expires_at: '2030-03-12' }]
       if (gl === 'user') return [200, { username: 'me' }]
       if (gl === 'projects/group%2Fapp') return [200, { default_branch: 'main', permissions: { project_access: { access_level: co.level }, group_access: null } }]
       const rest = /^projects\/group%2Fapp\/(.*)$/.exec(gl)?.[1] ?? ''
@@ -113,7 +114,7 @@ export async function company(): Promise<Company> {
     if (key) co.keys.push(String(key))
     const send = (status: number, body: unknown) => res.writeHead(status, { 'content-type': 'application/json' }).end(typeof body === 'string' ? body : JSON.stringify(body))
     if (co.down) return send(503, {})
-    if (key === 'wrong') return send(401, {})
+    if (key === 'wrong' || co.refused.includes(String(key))) return send(401, {})
     send(...answer(req.method!, url.pathname, url.searchParams, text ? JSON.parse(text) : undefined) ?? [404, { message: '404 Not Found' }])
   })
   await new Promise<void>(done => server.listen(0, '127.0.0.1', done))

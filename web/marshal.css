@@ -77,6 +77,19 @@ input[type=checkbox] { width: 16px; height: 16px; margin: 2px 0 0; accent-color:
 .low { margin-top: auto; display: grid; }
 .low button { border: 0; background: none; text-align: left; color: var(--ink-3); font-size: 13px; }
 
+.brand .keys { border: 1px solid var(--line); background: none; color: var(--ink-3); padding: 1px 7px; font-size: 12px; border-radius: 5px; }
+.brand .keys:hover { color: var(--ink); background: var(--strip); }
+
+/* ---------- quick search ---------- */
+#find { border: 1px solid var(--line); border-radius: 12px; background: var(--strip); color: var(--ink); padding: 0; width: min(620px, calc(100vw - 32px)); margin-top: 14vh; box-shadow: 0 24px 64px #0005; overflow: hidden; }
+#find::backdrop { background: #0c131266; }
+#find input { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; padding: 16px 20px; font-size: 17px; outline: none; }
+.hits { padding: 6px; max-height: 56vh; overflow-y: auto; }
+.hit { display: grid; grid-template-columns: 132px minmax(0, auto) minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 8px 14px; border-radius: 6px; cursor: pointer; }
+.hit b { font-weight: 560; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hit span { color: var(--ink-3); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hit[aria-selected=true] { background: var(--go-soft); }
+
 /* ---------- pages ---------- */
 #main { min-width: 0; overflow-y: auto; background: var(--field); padding: 32px 40px 64px; display: flex; flex-direction: column; gap: 28px; }
 .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; }
@@ -265,7 +278,7 @@ input[type=checkbox] { width: 16px; height: 16px; margin: 2px 0 0; accent-color:
 .ruler i.cron, .ruler i.launchd { height: 14px; background: var(--ink-3); }
 .two { display: grid; grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr); gap: 40px; align-items: start; }
 .fact { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); }
-.fact button, .key > button, .card .line button { border: 0; background: none; color: var(--ink-3); padding: 2px 0; font-size: 13px; }
+.fact button, .key > button { border: 0; background: none; color: var(--ink-3); padding: 2px 0; font-size: 13px; }
 .digest { display: grid; gap: 10px; padding: 16px 0; }
 .digest .rich { font-size: 14px; }
 .todo { border-left: 4px solid var(--signal); padding-left: 14px; }
@@ -276,8 +289,12 @@ input[type=checkbox] { width: 16px; height: 16px; margin: 2px 0 0; accent-color:
 .cards .card.open { grid-column: span 2; }
 .cards .card.on { border-left: 4px solid var(--go); }
 .card > button { justify-self: start; }
-.card .line { justify-content: space-between; }
-.card .line span { overflow: hidden; text-overflow: ellipsis; }
+.service { display: grid; gap: 2px; }
+.service > span { overflow: hidden; text-overflow: ellipsis; }
+.service .acts { gap: 16px; }
+.service .acts button:not(.main) { border: 0; background: none; color: var(--ink-3); padding: 2px 0; font-size: 13px; text-decoration: none; }
+.service .acts button:not(.main):hover { color: var(--ink); }
+.service .form { margin-top: 8px; }
 .form { display: grid; gap: 12px; }
 .card.add { max-width: 760px; }
 .card.add[open] { gap: 16px; }
@@ -360,6 +377,8 @@ details > .form, details > ul { margin-top: 12px; }
   .two { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 860px) {
+  .hit { grid-template-columns: 96px minmax(0, 1fr); }
+  .hit span { display: none; }
   body, body.drawn { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   #rail { padding: 8px 12px; overflow-x: auto; overflow-y: hidden; }
   .brand, .crews, .low { display: none; }

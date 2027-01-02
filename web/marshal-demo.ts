@@ -56,7 +56,7 @@ export function officeDemo(graph: () => Graph, tell: (kind: string, id: string, 
     letters: [{ id: 'l1', to: 'Codex:s2', text: '', by: 'pair', pair: 'p1', state: 'done', at: at(7), doneAt: at(7), answer: tr('Учту: цена теперь в копейках, поправлю карточку товара.') }],
     secrets: [{ id: 'k1', name: tr('Бот в Telegram'), env: 'TELEGRAM_TOKEN', login: '@shop_bot', crews: [one], at: at(8000) }, { id: 'k2', name: tr('Тестовый стенд'), env: 'STAGE_PASSWORD', login: 'qa', note: tr('до 1 марта'), crews: [], at: at(40000) }],
     services: [{ id: 'gl', type: 'gitlab', name: 'GitLab', url: 'https://gitlab.example.com', me: 'aleksei', at: at(9000) }, { id: 'rc', type: 'rocketchat', name: 'Rocket.Chat', url: 'https://chat.example.com', me: 'aleksei', at: at(9000) }],
-    trackers: [{ id: 'jira', name: 'Jira', host: 'jira.example.com' }], kinds: SERVICES,
+    trackers: [{ id: 'jira', name: 'Jira', host: 'jira.example.com' }], kinds: SERVICES, passes: { gl: { until: now + 200 * 24 * HOUR } },
     digest: { on: true, at: '18:30', ai: 'agent:opus', skip: [] },
     digests: [{ id: 'd1', at: at(700), messages: 84, text: tr('Договорились перенести релиз на вторник: ждём проверку безопасников. Анна подтвердила, что ноль в сумме значит отмену платежа. С понедельника стенд переезжает на новый адрес.'), facts: [], todo: [tr('Ответить Анне про возвраты'), tr('Согласовать окно релиза с Иваном')] }],
     ended: [{ id: 't1', title: tr('Поиск по заметкам на странице'), crew: one, state: 'done', note: tr('Ищет по словам и по дате, проверено на телефоне.'), at: at(70) }, { id: 't2', title: tr('Обновить зависимости'), crew: two, state: 'failed', note: tr('Тесты падают на новой версии, вернули как было.'), at: at(150) }],
@@ -114,6 +114,6 @@ export function officeDemo(graph: () => Graph, tell: (kind: string, id: string, 
       else { const old = data.secrets.find(({ id }) => id === body.id); if (old) Object.assign(old, { crews: body.crews ?? old.crews }); else if (body.name) data.secrets.push({ id: `k${Date.now()}`, name: body.name, env: body.env || 'KEY', login: body.login, note: body.note, crews: [], at: Date.now() }) }
       return { ok: true }
     }
-    if (kind === 'services') { if (action === 'desks') return { desks: [{ desk: '1', request: '10', name: 'IT: Access' }] }; if (method === 'PATCH') return Object.assign(find(data.services)!, body); if (method === 'DELETE') drop(data.services); else data.services.push({ id: `s${Date.now()}`, type: body.type, name: body.type, url: body.url, at: Date.now() }); return { ok: true, message: tr('Подключено') } }
+    if (kind === 'services') { if (action === 'desks') return { desks: [{ desk: '1', request: '10', name: 'IT: Access' }] }; if (action === 'key') return { ok: true }; if (method === 'PATCH') return Object.assign(find(data.services)!, body); if (method === 'DELETE') drop(data.services); else data.services.push({ id: `s${Date.now()}`, type: body.type, name: body.type, url: body.url, at: Date.now() }); return { ok: true, message: tr('Подключено') } }
   }
 }

@@ -2589,6 +2589,18 @@ const labels: Record<string, string> = {
   "Оставьте поля пустыми, если Service Desk живёт в вашей Jira: адрес и ключ возьмутся оттуда.": "Leave the fields empty if Service Desk lives in your Jira: the address and the key are taken from there.",
   "Выберите вид обращения у Service Desk в «Ключах и сервисах»": "Choose the request type of Service Desk in Keys and services",
   "У Service Desk не выбран вид обращения": "Service Desk has no request type chosen",
+  "отвечу, как закончу": "I will answer when I am done",
+  "Сессия": "Session",
+  "настроить": "set up",
+  "Раздел": "Page",
+  "Спросить Маршала": "Ask the Marshal",
+  "Тикет, команда, сессия или вопрос": "A ticket, a team, a session or a question",
+  "ключ до": "key until",
+  "Новый ключ": "New key",
+  "Проверить и сохранить": "Check and save",
+  "Ключ подходит. Работа пошла дальше": "The key fits. The work goes on",
+  ": нужен новый ключ": ": a new key is needed",
+  "Найти что угодно": "Find anything",
 }
 
 function translate(text: string): string {
