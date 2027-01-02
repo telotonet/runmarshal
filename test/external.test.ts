@@ -150,3 +150,23 @@ test('sessions at work stand on the map: helpers in their parent, beside the cre
   assert.equal(withSessions(graph,[rows[3]!]),graph)
   assert.equal(graph.spare.ais.some(({outside})=>outside),false)
 })
+
+test('a working session does not vanish behind a picture, and a long turn of Codex is still a turn',async t=>{
+  const {mkdirSync,writeFileSync,utimesSync}=await import('node:fs')
+  const {observed}=await import('../src/observers.ts')
+  const dir=mkdtempSync(join(tmpdir(),'observe-')), env={...process.env}
+  for(const key of ['XDG_DATA_HOME','CODEX_HOME','CLAUDE_CONFIG_DIR','BATON_HOME']) process.env[key]=dir
+  t.after(()=>{process.env=env;rmSync(dir,{recursive:true,force:true})})
+  const claude=join(dir,'projects','demo'), codex=join(dir,'sessions','2026','01','02')
+  for(const d of [claude,codex]) mkdirSync(d,{recursive:true})
+  const text=(...rows:object[])=>rows.map(row=>JSON.stringify(row)).join('\n')+'\n', big='x'.repeat(600_000)
+  const call={type:'assistant',sessionId:'pic',cwd:'/tmp/demo',message:{model:'opus',stop_reason:'tool_use',content:[{type:'tool_use',name:'Read'}]}}
+  const picture={type:'user',sessionId:'pic',cwd:'/tmp/demo',message:{content:[{type:'tool_result',content:big}]}}
+  writeFileSync(join(claude,'pic.jsonl'),text(call,picture))
+  writeFileSync(join(claude,'old.jsonl'),text({...call,sessionId:'old'},{...picture,sessionId:'old'}))
+  const past=new Date(Date.now()-3600_000); utimesSync(join(claude,'old.jsonl'),past,past)
+  writeFileSync(join(codex,'rollout-long.jsonl'),text({type:'session_meta',payload:{id:'long',cwd:'/tmp/test'}},{type:'event_msg',payload:{type:'task_started'}},{type:'response_item',payload:{type:'message',content:big}}))
+  const rows=observed(new Set()).sessions
+  assert.deepEqual(rows.map(({id,state})=>[id,state]).sort(),[['Claude Code:pic','busy'],['Codex:long','busy']])
+  assert.equal(rows.find(({id})=>id.endsWith('pic'))!.tool,'Read')
+})

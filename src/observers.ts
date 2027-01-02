@@ -16,14 +16,21 @@ function names(root: string, folders: boolean) {
 }
 
 // Bound each read, ignore partial JSON and never open a pipe or a linked transcript.
-function tail(file: string) {
+const TAIL = 65536
+const turns = (codex: boolean) => (l: any) => codex ? l.type === 'event_msg' && ['task_started','task_complete','turn_aborted'].includes(l.payload?.type) : ['user','assistant'].includes(l.type)
+
+// One picture takes more than the usual tail, and then nothing in it tells of the state: a live session is read further back.
+function tail(file: string, tells: (line: any) => boolean, live: boolean) {
   const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
   try {
     const stat = fstatSync(fd)
     if (!stat.isFile()) return []
-    const chunk = Buffer.alloc(Math.min(65536, stat.size))
-    const n = readSync(fd, chunk, 0, chunk.length, stat.size - chunk.length)
-    return chunk.toString('utf8', 0, n).split('\n').reverse().map(parse).filter(Boolean)
+    for (let size = TAIL; ; size *= 8) {
+      const chunk = Buffer.alloc(Math.min(size, stat.size))
+      const n = readSync(fd, chunk, 0, chunk.length, stat.size - chunk.length)
+      const lines = chunk.toString('utf8', 0, n).split('\n').reverse().map(parse).filter(Boolean)
+      if (!live || size >= stat.size || size >= TAIL * 64 || lines.some(tells)) return lines
+    }
   } finally { closeSync(fd) }
 }
 
@@ -59,7 +66,7 @@ function transcripts(root: string, codex: boolean, now: number): Snapshot {
   const sessions: Outside[] = []
   for (const { path, parent, updated } of files.sort((a,b) => b.updated - a.updated).slice(0, LIMIT)) {
     try {
-      const lines = tail(path)
+      const tells = turns(codex), lines = tail(path, tells, fresh(updated, now) === 'busy')
       if (!lines.length) continue
       const row: Outside = { id: basename(path, '.jsonl'), parent, project: '', title: '', model: '', agent: '', state: 'unknown', updated }
       if (codex) {
@@ -71,10 +78,10 @@ function transcripts(root: string, codex: boolean, now: number): Snapshot {
         row.project = clean(basename(String(meta.cwd ?? '')))
         row.model = clean(lines.find(l => l.type === 'turn_context')?.payload?.model)
         row.tool = clean(lines.find(l => l.type === 'response_item' && l.payload?.type === 'function_call')?.payload.name)
-        const event = lines.find(l => l.type === 'event_msg' && ['task_started','task_complete','turn_aborted'].includes(l.payload?.type))
+        const event = lines.find(tells)
         if (event) row.state = event.payload.type === 'task_started' ? fresh(updated, now) : 'idle'
       } else {
-        const event = lines.find(l => ['user','assistant'].includes(l.type))
+        const event = lines.find(tells)
         if (!event) continue
         if (!parent && event.sessionId) row.id = String(event.sessionId)
         row.folderId = folderKey(event.cwd)
