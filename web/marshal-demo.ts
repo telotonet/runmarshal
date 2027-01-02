@@ -92,7 +92,8 @@ export function officeDemo(graph: () => Graph, tell: (kind: string, id: string, 
       }
       return { ok: true }
     }
-    if (kind === 'outside') return method === 'POST' ? { ok: true } : { entries: [{ at: at(30), kind: 'user', text: tr('Перенеси базу на новый сервер, старую пока не трогай') }, { at: at(28), kind: 'tool', text: 'bash: pg_dump --format=custom shop' }, { at: at(24), kind: 'text', text: tr('База перенесена, **214 таблиц** сошлись по числу строк.\n\n- два индекса не создались: на диске осталось 3 ГБ\n- старая база не тронута\n\nМожно удалить копии за декабрь?') }], letters: [] }
+    if (kind === 'outside') return method === 'POST' ? { ok: true } : String(id).endsWith(':s1') ? { entries: [{ at: at(14), kind: 'user', text: tr('Переведи цены в ответе API на копейки, витрина уже ждёт') }, { at: at(13), kind: 'tool', text: 'Read: src/price.ts' }, { at: at(11), kind: 'tool', text: 'Edit: src/price.ts' }, { at: at(3), kind: 'text', text: tr('`/price` отдаёт **копейки**, старое поле пока оставил.\n\n- 41 тест проходит\n- три помощника смотрят промокоды, округление и индекс\n\nСоберу их находки и поправлю, что найдут.') }], letters: [] }
+      : { entries: [{ at: at(30), kind: 'user', text: tr('Перенеси базу на новый сервер, старую пока не трогай') }, { at: at(28), kind: 'tool', text: 'bash: pg_dump --format=custom shop' }, { at: at(24), kind: 'text', text: tr('База перенесена, **214 таблиц** сошлись по числу строк.\n\n- два индекса не создались: на диске осталось 3 ГБ\n- старая база не тронута\n\nМожно удалить копии за декабрь?') }], letters: [] }
     if (kind === 'letters') return drop(data.letters), { ok: true }
     if (kind === 'hidden') { for (const row of data.sessions) if (body.ids.includes(row.id) || body.ids.includes(row.parent)) { if (body.on === false) delete row.hidden; else row.hidden = true } return { ok: true } }
     if (kind === 'pairs') {

@@ -2802,6 +2802,8 @@ const labels: Record<string, string> = {
   "Менялся файл, который запускает проверка:": "The file that runs the check changed:",
   "Открыть сессию": "Open the session",
   "Можно удалить копии за декабрь?": "Can I delete the December copies?",
+  "Переведи цены в ответе API на копейки, витрина уже ждёт": "Switch the prices in the API response to cents, the storefront is waiting",
+  "`/price` отдаёт **копейки**, старое поле пока оставил.\n\n- 41 тест проходит\n- три помощника смотрят промокоды, округление и индекс\n\nСоберу их находки и поправлю, что найдут.": "`/price` returns **cents**, the old field stays for now.\n\n- 41 tests pass\n- three helpers look at promo codes, rounding and the index\n\nI'll gather what they find and fix it.",
 }
 
 function translate(text: string): string {

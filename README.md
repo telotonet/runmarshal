@@ -31,7 +31,7 @@ The sessions you already have are on the map. The installer starts a local backg
 
 ### Every agent on one map
 
-Sessions you started in a terminal, in an app or through RunMarshal stand next to each other with their subagents. Open one to read what it has done and write to it. Drag one onto another and they share what they learn. Move them around, hide one-off sessions: the map remembers.
+Sessions you started in a terminal, in an app or through RunMarshal stand next to each other with their subagents. Open one to read what it has done and write to it. One that stopped with a question to you turns orange and waits under "Waiting for you", where you answer it on the spot. Drag one onto another and they share what they learn. Move them around, hide one-off sessions: the map remembers.
 
 ![A Claude Code session opened from the map, with its subagents and its talk](docs/screenshots/session.png)
 
