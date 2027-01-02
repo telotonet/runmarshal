@@ -2,6 +2,7 @@
 import { getConfig } from '../src/config.ts'
 import { api } from '../src/client.ts'
 import { start } from '../src/server.ts'
+import { anyone, enlist } from '../src/setup/workers.ts'
 
 async function link() {
   const {url} = await api<{url:string}>('POST','ui',{})
@@ -13,6 +14,8 @@ async function link() {
 if (process.argv.includes('--link')) {
   console.log(await link())
 } else {
+  // Without this the page would show everybody and have nobody to answer.
+  if (!Object.keys(getConfig().agents).length) enlist(await anyone())
   const server = await start()
   try {
     console.log('RunMarshal · Local workspace\nOpen this private link within two minutes.')

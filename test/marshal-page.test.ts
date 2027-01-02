@@ -59,7 +59,7 @@ test('the owner talks to the marshal, keeps a key, connects Jira and sets up a f
   await shows('Отключить')
 
   await page.run(`location.hash = 'flows'`)
-  await press('Новый процесс')
+  await page.until(`(() => { const row = [...document.querySelectorAll('.firsts button')].find(node => node.textContent.includes('от задачи до прода')); row?.click(); return !!row })()`)
   await press('Создать', '#drawer')
   // What will not work is told right away, with the way to mend it.
   await shows('GitLab не подключён', '#drawer .checks')
@@ -95,6 +95,7 @@ test('the owner talks to the marshal, keeps a key, connects Jira and sets up a f
 test('a page opens again without a link, and one without a pass has a button that lets the owner in', { skip: !hasChrome }, async t => {
   const home = process.env.HOME = process.env.BATON_HOME = realpathSync(mkdtempSync(join(tmpdir(), 'baton-door-')))
   mkdirSync(join(home, 'code/shop/.git'), { recursive: true })
+  writeFileSync(join(home, 'config.json'), JSON.stringify({ agents: { sh: { type: 'command', command: ['true'] } }, teams: { default: ['sh'] } }))
   const opened: string[] = []
   const server = await start({ port: 0, showPage: async url => { opened.push(url) } }), chrome = await openChrome()
   t.after(async () => { await chrome.close(); await server.close(); rmSync(home, { recursive: true, force: true }) })

@@ -17,6 +17,7 @@ import { readText } from './files.ts'
 import { importOpencode, opencodeConfigPath } from './import.ts'
 import * as launchd from './launchd.ts'
 import { setupOpencode } from './opencode.ts'
+import { answer, enlist, signedIn, TITLES } from './workers.ts'
 
 // Installs baton from a clone that an agent has just made. The clone may lie anywhere and disappear,
 // so the service runs from a copy of its own, and there is one such copy on a Mac.
@@ -171,23 +172,10 @@ export async function install(): Promise<void> {
   say(`Папка ${HERE} больше не нужна, если ты скачал её только для установки.`)
 }
 
-const TITLES = { claude: 'Claude Code', codex: 'Codex', opencode: 'opencode' }
-
-const answers = (command: string, ...args: string[]) =>
-  spawnSync(command, args, { encoding: 'utf8', timeout: 20_000, env: childEnv({ type: 'command' }, { dir: homedir() }) })
-
-// Whoever is signed in may work at once. A list of models proves nothing, so the programs themselves are asked.
-function workers(): Record<string, object> {
+async function workers(): Promise<Record<string, object>> {
   const { chains, defaultChain } = getConfig()
-  let claude = false
-  try {
-    claude = JSON.parse(answers('claude', 'auth', 'status').stdout).loggedIn === true
-  } catch {}
-  return {
-    ...(claude && { claude: { type: 'claude', name: TITLES.claude } }),
-    ...(answers('codex', 'login', 'status').status === 0 && { codex: { type: 'codex', name: TITLES.codex } }),
-    ...(chains[defaultChain]?.length && answers('opencode', '--version').status === 0 && { pool: { type: 'opencode', name: 'opencode, модели по ключам', model: `baton/${defaultChain}` } }),
-  }
+  const [found, opencode] = await Promise.all([signedIn(), chains[defaultChain]?.length ? answer('opencode', '--version') : undefined])
+  return { ...found, ...(opencode !== undefined && { pool: { type: 'opencode', name: 'opencode, модели по ключам', model: `baton/${defaultChain}` } }) }
 }
 
 // The settings of a baton that already works are the owner's, so only an empty one is filled.
@@ -199,12 +187,9 @@ async function fill(): Promise<string[]> {
     if (skipped.length) notes.push(`Не взяты из opencode: ${skipped.map(({ id, reason }) => `${id} (${reason})`).join('; ')}`)
   }
   if (Object.keys(getConfig().agents).length) return notes
-  const found = workers()
+  const found = await workers()
   if (found.pool) setupOpencode(opencodeConfigPath(), { config: getConfig(), port: getConfig().port, tokenFile: paths().token })
-  updateConfig(raw => {
-    raw.agents = found
-    ;(raw.teams ??= {})[raw.defaultTeam ?? 'default'] ??= Object.keys(found)
-  })
+  enlist(found)
   return notes
 }
 

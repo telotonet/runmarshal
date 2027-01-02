@@ -187,3 +187,29 @@ test('a finished work is looked at and accepted on the same page', { skip: !hasC
   await page.close()
   }
 })
+
+test('when there is nobody to answer, the marshal says how to get somebody and looks again', { skip: !hasChrome, timeout: 30_000 }, async () => {
+  const page = await chrome.open('about:blank', 1200, 800)
+  // The service of somebody who has just begun: no AI, no words, no tickets.
+  await page.say('Page.enable')
+  await page.say('Page.addScriptToEvaluateOnNewDocument', { source: `window.asked = []; const real = fetch; window.fetch = async (to, options) => {
+    if (String(to).endsWith('/api/workers')) { asked.push(options.method); return new Response(JSON.stringify({ agents: asked.length - 1 }), { headers: { 'content-type': 'application/json' } }) }
+    const answer = await real(to, options)
+    if (!String(to).includes('/api/office')) return answer
+    return new Response(JSON.stringify({ ...await answer.json(), words: [], flows: [], runs: [], ai: asked.length > 1 ? { now: 'agent:claude', name: 'Claude', all: [] } : { all: [] } }), { headers: { 'content-type': 'application/json' } })
+  }` })
+  await page.say('Page.navigate', { url: `http://127.0.0.1:${(demo.server.address() as AddressInfo).port}/ui?live=0#demo` })
+  await page.until(`document.querySelector('.item')`)
+  await page.run(`location.hash = 'marshal'`)
+  await page.until(`document.querySelector('.welcome')?.innerText.includes('claude auth login')`)
+  const look = `[...document.querySelectorAll('.welcome button')].find(node => node.textContent === 'Я вошёл, проверить')`
+  await page.run(`${look}.click()`)
+  await page.until(`document.body.innerText.includes('Пока никто не вошёл.')`)
+  await page.run(`${look}.click()`)
+  await page.until(`document.querySelector('.welcome') && !document.querySelector('.welcome').innerText.includes('claude auth login')`)
+  // What tickets need stands where tickets are, and not beside every talk.
+  assert.equal(await page.run(`document.body.innerText.includes('Чтобы тикеты шли сами')`), false)
+  await page.run(`location.hash = 'flows'`)
+  await page.until(`document.querySelector('.firsts')?.innerText.includes('Путь тикета: от задачи до прода')`)
+  await page.close()
+})

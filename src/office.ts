@@ -8,6 +8,7 @@ import type { Digest, DigestSettings, Unclear } from './digest.ts'
 import { veil, working } from './external.ts'
 import type { Hidden } from './external.ts'
 import type { Outside } from './external.ts'
+import { anyone, enlist } from './setup/workers.ts'
 import { Flows, STEP_TITLES, TEMPLATES } from './flow.ts'
 import type { Flow, Run } from './flow.ts'
 import { projects } from './jira.ts'
@@ -133,6 +134,7 @@ export class Office {
 
       case 'GET outside/:id': return { entries: read(key, 200), letters: this.reach.letters(key) }
       case 'POST outside/:id': return this.reach.say(key, String((await body()).text ?? ''))
+      case 'POST workers': { enlist(await anyone()); return { agents: Object.keys(getConfig().agents).length } }
       case 'POST hidden': {
         const { ids, on } = await body(), rows = this.sessions().sessions, now = Date.now()
         if (!Array.isArray(ids) || ids.length > 200 || ids.some(id => typeof id !== 'string')) throw new Error(tr('Что скрыть?'))
@@ -237,7 +239,7 @@ export class Office {
 const nameOf = (ai?: string) => ai && (aiOf(getConfig(), ai)?.config.name ?? ai)
 
 /** What only the page may ask for: an agent with the main token must not press the buttons of the owner. */
-export const OFFICE_ROUTES = ['POST hidden', 
+export const OFFICE_ROUTES = ['POST hidden', 'POST workers',
   'GET office', 'POST marshal', 'DELETE marshal', 'PATCH marshal', 'POST marshal/:id/stop', 'POST marshal/:id/press',
   'GET outside/:id', 'POST outside/:id', 'DELETE letters/:id', 'POST pairs', 'PATCH pairs/:id', 'DELETE pairs/:id',
   'POST flows', 'DELETE flows/:id', 'POST flows/:id/begin', 'POST flows/:id/look', 'POST flows/:id/check', 'GET flows/:id/hints', 'GET runs/:id/changes', 'POST runs/:id', 'POST out/:id', 'POST unclear/:id', 'PATCH digest', 'POST digest',

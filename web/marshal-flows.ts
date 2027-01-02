@@ -1,7 +1,7 @@
 import { tr } from './language.ts'
 import { button, el, sure } from './parts.ts'
 import type { Child } from './parts.ts'
-import { runMarks, runNote } from './marshal-chat.ts'
+import { firstSteps, runMarks, runNote } from './marshal-chat.ts'
 import { answers, changesOf, decide, flowName } from './marshal-you.ts'
 import { ago, area, choices, choose, connect, day, empty, field, forget, head, input, link, main, quiet, tick, ticked, typed, write } from './marshal-parts.ts'
 import type { Host } from './marshal-parts.ts'
@@ -76,9 +76,9 @@ function board(host: Host, flow: Flow): HTMLElement {
 
 export function flowsView(host: Host): Child[] {
   const { flows, crews } = host.office, add = () => button(tr('Новый процесс'), 'main', () => host.open({ kind: 'flow' }))
-  return [head(tr('Процессы'), tr('Путь работы от тикета до прода. Нажмите на шаг, чтобы поменять его, или на работу, чтобы посмотреть подробности.'), flows.length > 0 && add()),
+  return [head(tr('Тикеты до прода'), tr('Путь работы от тикета до прода. Нажмите на шаг, чтобы поменять его, или на работу, чтобы посмотреть подробности.'), flows.length > 0 && add()),
     flows.length ? el('div', 'flows', ...flows.map(flow => board(host, flow)))
-      : empty(tr('Процессов пока нет'), crews.length ? tr('Возьмите готовый: тикет из Jira, код, MR, ревью, выкатка, наблюдение и отчёт. Любой шаг можно выключить или добавить.') : tr('Сначала добавьте проект: работать в процессе будет его команда.'), crews.length ? add() : button(tr('Добавить проект'), 'main', () => host.open({ kind: 'project' })))]
+      : firstSteps(host)]
 }
 
 // ---------- panels ----------

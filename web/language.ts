@@ -2725,6 +2725,11 @@ const labels: Record<string, string> = {
   "Читаю…": "Reading…",
   "Смотрю, как сейчас считается сумма.": "Looking at how the total is counted now.",
   "Скидка теперь вычитается **до доставки**, тест добавил.": "The discount now comes off **before shipping**, test added.",
+  "Маршалу нужен ИИ": "The Marshal needs an AI",
+  "Он работает через вашу подписку. Войдите в любую из этих программ в терминале, потом вернитесь сюда.": "It works through your subscription. Sign in to either of these in the terminal, then come back here.",
+  "Я вошёл, проверить": "I have signed in, check",
+  "Пока никто не вошёл.": "Nobody has signed in yet.",
+  "Нашёл, можно писать": "Found, you can write now",
 }
 
 function translate(text: string): string {

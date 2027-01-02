@@ -13,7 +13,7 @@ import type { GraphCrew } from '../src/types.ts'
 
 // The first page: the talk with the marshal, and beside it what goes on right now.
 
-const SAY = 'marshal-say', SET_UP = 'baton-marshal-set-up'
+const SAY = 'marshal-say'
 const short = (text: unknown, most = 90) => { const line = String(text ?? '').replace(/\s+/g, ' '); return line.length > most ? `${line.slice(0, most - 1)}…` : line }
 
 function deedWords(host: Host, { do: name, args }: Deed): string {
@@ -136,16 +136,15 @@ function awaySide(host: Host): HTMLElement | false {
 }
 
 /** Until the first flow is there: what is left to do before tickets go by themselves. */
-function firstSteps(host: Host): HTMLElement | false {
-  const { crews, trackers, services, flows } = host.office
-  if (flows.length || kept.get(SET_UP)) return false
+export function firstSteps(host: Host): HTMLElement {
+  const { crews, trackers, services } = host.office
   const rows: [done: boolean, title: string, note: string, open: () => void][] = [
     [crews.length > 0, tr('Проект'), tr('Папка с кодом, у неё появится команда'), () => host.open({ kind: 'project' })],
     [trackers.length > 0, 'Jira', tr('Откуда приходят тикеты'), () => connect(host, 'jira')],
     [services.some(({ type }) => type === 'gitlab'), 'GitLab', tr('Куда уходят MR и откуда видно ревью'), () => connect(host, 'gitlab')],
     [false, tr('Процесс'), tr('Путь тикета: от задачи до прода'), () => { host.go('flows'); if (crews.length) host.open({ kind: 'flow' }) }],
   ]
-  return el('div', 'part firsts', el('header', '', el('h2', '', tr('Чтобы тикеты шли сами')), button(tr('Скрыть'), 'text', () => { kept.set(SET_UP, 'yes'); host.draw() })),
+  return el('div', 'part firsts', el('h2', '', tr('Чтобы тикеты шли сами')),
     ...rows.map(([done, title, note, open]) => strip({ state: done ? 'done' : 'next', sign: '', title, note: done ? tr('готово') : note, ...(!done && { open }) })))
 }
 
@@ -155,12 +154,20 @@ function nowSide(host: Host): HTMLElement {
   return el('section', 'side',
     wait.length > 0 && el('div', 'part', el('h2', 'you', tr('Ждут вас')), ...wait.slice(0, 4).map(({ id, title, about }) => strip({ state: 'you', sign: '', title, note: about, open: () => { host.go('you'); document.getElementById(id)?.scrollIntoView({ block: 'center' }) } })), wait.length > 4 && more(tr`Ещё ${wait.length - 4}`, 'you')),
     awaySide(host),
-    firstSteps(host),
     el('div', 'part', el('h2', '', tr('Сейчас в работе')), ...(work.length ? work : [el('p', 'none', tr('Никто не работает.'))])),
     next.length > 0 && el('div', 'part', el('h2', '', tr('Скоро начнётся')), ...next.map(({ at, title, note, open }) => strip({ state: 'next', sign: day(at), title, note, open })), more(tr('Всё расписание'), 'time')))
 }
 
+/** Nobody can answer: what to do about it, and a button for when it is done. */
+function nobody(host: Host): HTMLElement {
+  const look = () => host.attempt(async () => { const { agents } = await host.api('/api/workers', 'POST', {}); if (!agents) throw new Error(tr('Пока никто не вошёл.')) }, tr('Нашёл, можно писать'))
+  return el('div', 'welcome', el('h1', '', tr('Маршалу нужен ИИ')), el('p', '', tr('Он работает через вашу подписку. Войдите в любую из этих программ в терминале, потом вернитесь сюда.')),
+    el('ul', 'ways', ...[['Claude Code', 'claude auth login'], ['Codex', 'codex login']].map(([name, command]) => el('li', '', el('b', '', name!), el('code', '', command!)))),
+    el('div', 'tries', button(tr('Я вошёл, проверить'), 'main', look)))
+}
+
 function welcome(host: Host): HTMLElement {
+  if (!host.office.ai.now && !host.office.ai.all.length) return nobody(host)
   const { office } = host, wait = asks(host).length, work = working(host).length
   const first = !office.crews.length
   const tries = first ? [] : [tr('Что сейчас происходит?'), office.flows.length ? tr('Возьми в работу тикет ') : tr('Настрой процесс: тикет из Jira до прода'), office.runs.length > 0 ? tr('Что сделано со вчера? Напиши коротко, для дейлика') : tr('Что решили в чате за последние дни?')]

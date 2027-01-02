@@ -199,12 +199,16 @@ input[type=checkbox] { width: 16px; height: 16px; margin: 2px 0 0; accent-color:
 .welcome h1 { font-size: 32px; letter-spacing: -.02em; }
 .welcome p { color: var(--ink-2); font-size: calc(16px * var(--k)); max-width: 56ch; }
 .near { display: grid; gap: 6px; margin-top: 12px; max-width: 520px; }
+.ways { list-style: none; padding: 0; margin: 4px 0; display: grid; gap: 8px; max-width: 460px; }
+.ways li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; }
+.ways code { user-select: all; }
 .tries { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .side { background: var(--desk); overflow-y: auto; padding: 32px 20px; display: flex; flex-direction: column; gap: 28px; }
 .side h2 { font-size: calc(14px * var(--k)); }
 .side h2.you { color: var(--signal); }
 .side .strip.done { border-left-color: var(--go); }
-.side .away header, .side .firsts header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.firsts { max-width: 640px; }
+.side .away header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .side .strip { grid-template-columns: minmax(0, 1fr) auto; }
 .side .strip .sign { grid-column: 1; max-width: none; font-size: calc(13px * var(--k)); color: var(--ink-2); }
 .side .strip .what, .side .strip .sign:empty + .what { grid-column: 1 / -1; }
