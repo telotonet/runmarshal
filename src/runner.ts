@@ -15,7 +15,7 @@ import { changesOf } from './facts.ts'
 import { chartHint, chartRequested, publishChart } from './charts.ts'
 import { checkGoalCrews, crewFrom, GOAL_AGREEMENT_MAX, GOAL_CREWS_MAX, GOAL_CREWS_MIN, GOAL_FROM_LEAD, GOAL_HALTED, goalAgreementText, goalHandover, goalNext, goalResult, goalVoice, goalView, isApplied, isGoalLead, isGoalOver, isGoalRoot, isGoalStep, mayTake, readAgreement, readJoint } from './goal.ts'
 import type { GoalHandoverInput, GoalNext, GoalPart, GoalState } from './goal.ts'
-import { addWorktree, bring, carry, changedFiles, changedSince, checkCarry, cloneModules, commitBranch, commitNext, countedFrom, fileDiffs, filesNow, HalfWritten, inGit, isKey, lacking, mend, obstacle, onesided, removeBranch, removeWorktree, renew, resolveRef, restoreWorktree, snapshot, summary, takeBack, taken, unjoined, workRoot, worktreePath } from './git.ts'
+import { addWorktree, bring, carry, changedFiles, changedSince, checkCarry, cloneModules, commitBranch, commitNext, countedFrom, fileDiffs, filesName, filesNow, HalfWritten, inGit, isKey, lacking, mend, obstacle, onesided, removeBranch, removeWorktree, renew, resolveRef, restoreWorktree, snapshot, summary, takeBack, taken, unjoined, workRoot, worktreePath } from './git.ts'
 import type { GitSummary } from './git.ts'
 import { blockReason, buildPrompt, capital, clip, clipLine, isOurs, NOT_INSTALLED, reasonText, remedy, RESERVED, times, verdict, when } from './handoff.ts'
 import { busyWith } from './graph.ts'
@@ -124,6 +124,9 @@ interface Memory {
   crashes: Map<string, number>
   rest: Map<string, { until: number, failure: Failure }>
 }
+
+interface Green { files: string, check: string, at: number } // the last time the check of a folder has passed
+const FRESH = 12 * 60 * 60_000
 
 interface GitRange { git?: GitSummary, range: string }
 interface Member { id: string, config: AgentConfig, account: string, until?: number, why?: Pick<Failure, 'kind' | 'message' | 'resetAt'> }
@@ -1986,10 +1989,12 @@ export class Runner {
     this.show(step.id, { note: `идёт проверка${about.before ? ' перед началом работы' : ''}: ${clipLine(check, 80)}` })
     const { checkMinutes } = limitsOf(getConfig(), step.crew)
     run.checking = about.before ? undefined : true
+    const files = await filesName(step.dir)
     const { code, output } = await runCheck(check, step.dir, run.abort.signal, checkMinutes * MINUTE * this.scale)
     run.checking = undefined
     if (run.halt || run.abort.signal.aborted) return undefined
     const how = code === undefined ? `не уложилась в ${checkMinutes} мин` : `код ${code}`
+    if (code === 0 && files && await filesName(step.dir) === files) this.store.putDoc<Green>('green', step.dir, { files, check, at: this.now() })
     record({ ok: code === 0, output: code === 0 ? undefined : redact(`${how}\n${output}`).slice(-CHECK_NOTE) })
     return { ok: code === 0, why: `${how}\n${output}` }
   }
@@ -2254,6 +2259,12 @@ export class Runner {
     const builders = this.store.steps(step.parent!).filter(({ step }) => step === 'build')
     if (step.step !== 'build' || !check || checks?.some(({ before, ok }) => before && ok !== undefined)) return
     if (builders.some(({ id }) => this.store.legs(id).length)) return
+    // It has passed on these very files not long ago. A copy is new every time, so there it tells more.
+    const green = this.owner(step.id).copy ? undefined : this.store.doc<Green>('green', this.owner(step.id).dir)
+    if (green?.check === check && this.now() - green.at < FRESH && green.files === await filesName(this.owner(step.id).dir)) {
+      this.store.updateTask(step.parent!, { checks: [...checks ?? [], { at: this.now(), step: step.id, before: true, ok: true }] })
+      return
+    }
     const result = await this.runCheck(check, { ...step, dir: this.owner(step.id).dir }, run, { before: true })
     if (run.halt) return
     this.show(step.id, { note: undefined })

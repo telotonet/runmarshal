@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { getConfig, updateConfig } from '../src/config.ts'
@@ -276,6 +276,26 @@ test('a trifle: the lead gives one step and no review', async () => {
   assert.deepEqual(w.steps(id), ['plan', 'build'])
   assert.deepEqual([task.check, task.note], ['sleep 0.1; test -f a.txt', 'Сделал. Изменений в файлах не видно'])
   assert.ok(task.checks!.length && task.checks!.every(({ ms = 0 }) => ms >= 90 && ms < 60_000), 'how long it took')
+})
+
+test('a check that has just passed on the same files is not run again before the next task', async () => {
+  const dir = folder(), runs = `${dir}-runs`, check = `echo x >> '${runs}'`
+  let part = 0
+  const w = crew(dir, {
+    lead: () => answer({ ...ONE, review: false, check }),
+    builder: function* (request) { writeFileSync(join(request.dir, `new${++part}`), 'x'); yield say('Сделал\nBATON: DONE'); yield end },
+  })
+  w.runner.start()
+  const ran = async () => {
+    const before = existsSync(runs) ? readFileSync(runs, 'utf8').length / 2 : 0, { id } = w.runner.submit({ dir, prompt: 'x' }), task = await w.until(id, 'done')
+    assert.deepEqual(task.checks!.map(({ before, ok }) => [before, ok]), [[true, true], [undefined, true]])
+    return readFileSync(runs, 'utf8').length / 2 - before
+  }
+  assert.equal(await ran(), 2, 'before the work and after it')
+  assert.equal(await ran(), 1, 'nothing has changed since then')
+  writeFileSync(join(dir, 'by-hand'), 'x')
+  assert.equal(await ran(), 2, 'the owner has changed something')
+  rmSync(runs)
 })
 
 test('a check cannot push by accident either: its command may come from an agent', async () => {

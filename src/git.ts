@@ -112,6 +112,9 @@ export async function obstacle(dir: string): Promise<string | undefined> {
   return topLevel(dir).then(writeTree).then(() => undefined, lastLine)
 }
 
+/** One name for everything git sees in the folder: the same files, the same name. */
+export const filesName = (dir: string): Promise<string | undefined> => topLevel(dir).then(writeTree).catch(() => undefined)
+
 /** What git sees in the folder, without keeping anything of it: two of these tell which files have changed in between. */
 export async function filesNow(dir: string): Promise<Map<string, string>> {
   const root = await topLevel(dir)
