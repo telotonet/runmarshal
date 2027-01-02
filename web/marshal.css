@@ -491,3 +491,5 @@ input[type=checkbox]:checked:active::before { left: 11px; }
 .stage .composer .acts small { flex: 1; min-width: 0; }
 .stage .composer .acts .room { display: none; }
 @media (max-width: 860px) { .stage .composer .acts small { display: none; } .stage .composer .acts .room { display: block; flex: 1; } }
+/* The text may be made large, so a long name takes a second line rather than widen the page. */
+@media (max-width: 860px) { #main button, #drawer button { white-space: normal; max-width: 100%; overflow-wrap: anywhere; } }

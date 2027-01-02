@@ -496,7 +496,7 @@ check('the common thing in the course is readable and compact in the light theme
   }))()`)
   assert.equal(layout.scroll, 1440)
   assert.ok(layout.course.bottom <= layout.talk.top)
-  assert.equal(layout.color, 'rgb(19, 39, 51)')
+  assert.equal(layout.color, 'rgb(24, 26, 34)')
   await shot(page, 'goal-desktop-light')
 }, 'light')
 

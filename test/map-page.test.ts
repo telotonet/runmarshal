@@ -175,3 +175,15 @@ test('in every theme the words are readable', async () => {
   }
   assert.deepEqual(poor, [])
 })
+
+test('the largest text does not widen the page on a phone', { skip: !hasChrome, timeout: 30_000 }, async () => {
+  const page = await open('large', 390)
+  await page.run(`localStorage.setItem('look-size', '20'); dispatchEvent(new Event('look')); 0`)
+  for (const [view, word] of [['you', 'PAY-233'], ['keys', 'Кому доступен'], ['agents', 'Claude Code'], ['flows', 'PAY-190']]) {
+    await page.run(`location.hash = '${view}'; 0`)
+    await page.until(`document.querySelector('#main').textContent.includes('${word}')`)
+    assert.ok(await page.run(`document.querySelector('#main').scrollWidth <= innerWidth`), view)
+  }
+  await page.run(`localStorage.clear(); 0`)
+  await page.close()
+})
