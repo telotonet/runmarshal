@@ -140,8 +140,10 @@ async function load(): Promise<void> {
   ready = online = true
   draw()
   callOwner(host)
-  if (first) document.querySelector<HTMLElement>('[data-scroll="words"]')?.scrollTo(0, 1e9)
+  if (first) lastWord()
 }
+// A talk opens where it has stopped.
+const lastWord = () => document.querySelector<HTMLElement>('[data-scroll="words"]')?.scrollTo(0, 1e9)
 // Many things happen at once, and one look is enough for all of them.
 function later(ms = 400): void { timer ??= setTimeout(() => { timer = undefined; void load().catch(() => {}) }, ms) }
 
@@ -202,7 +204,7 @@ function route(): void {
   view = name in VIEWS ? name : 'map'
   if (view === 'crews' && host.panel?.kind === 'setup') host.panel = undefined
   if (SETUP.includes(view) && view !== 'flows') door.set('setup', view)
-  if (ready) { draw(); $('main').scrollTo(0, 0) }
+  if (ready) { draw(); $('main').scrollTo(0, 0); lastWord() }
 }
 
 // He was here when he last moved the mouse or pressed a key: an open page alone says nothing.

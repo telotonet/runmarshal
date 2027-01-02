@@ -275,3 +275,18 @@ test('a task that is over opens: what came out, what has changed and who did wha
   await page.until(`document.querySelector('#drawer .signs')?.innerText.includes('С телефона можно оплатить заказ')`)
   await page.close()
 })
+
+test('the talk with the marshal opens at its last word, on a phone too', { skip: !hasChrome, timeout: 30_000 }, async () => {
+  const page = await open('talk')
+  for (const [width, height] of [[1200, 420], [390, 640]]) {
+    await page.say('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 500 })
+    await page.run(`location.hash = 'map'`)
+    await page.until(`!document.querySelector('.words')`)
+    await page.run(`location.hash = 'marshal'`)
+    await page.until(`document.querySelector('.words')?.scrollHeight > document.querySelector('.words')?.clientHeight + 40`)
+    const [left, say] = await page.run<number[]>(`(() => { const words = document.querySelector('.words'); return [words.scrollHeight - words.scrollTop - words.clientHeight, innerHeight - document.querySelector('.say').getBoundingClientRect().bottom] })()`)
+    assert.ok(left < 2, `${width}: the last word is in sight`)
+    assert.ok(say >= 0, `${width}: and so is the field for an answer`)
+  }
+  await page.close()
+})
