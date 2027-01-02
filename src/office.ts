@@ -13,7 +13,7 @@ import { Flows, STEP_TITLES, TEMPLATES } from './flow.ts'
 import type { Flow, Run } from './flow.ts'
 import { projects } from './jira.ts'
 import { Marshal } from './marshal.ts'
-import type { Word } from './marshal.ts'
+import type { ReportSettings, Word } from './marshal.ts'
 import { observed } from './observers.ts'
 import { Outbox } from './outbox.ts'
 import type { Out } from './outbox.ts'
@@ -47,7 +47,7 @@ export interface OfficeView {
   out: Out[], unclear: Unclear[]
   sessions: Outside[], limited: boolean, pairs: Pair[], letters: Letter[]
   secrets: Secret[], services: Omit<Service, 'token'>[], trackers: { id: string, name: string, host: string }[], kinds: typeof SERVICES, passes: Record<string, Pass>
-  digest: DigestSettings, digests: Digest[], jobs: Job[]
+  digest: DigestSettings, digests: Digest[], jobs: Job[], report: ReportSettings
   ended: { id: string, title: string, crew?: string, state: string, note?: string, at: number }[] // tasks that are over, without those of the flows
   crews: { id: string, name: string, folder?: string, work?: true, closed?: string }[]
 }
@@ -83,7 +83,7 @@ export class Office {
     this.marshal = new Marshal(store, runner, { flows: this.flows, reach: this.reach, chat: this.chat, outbox: this.outbox, check: id => this.check(id), locked: () => [...this.passes.known()].filter(([id]) => this.passes.all()[id]?.locked).map(([, { title }]) => title) }, { deps, look: this.sessions, ask })
   }
 
-  start(): void { this.flows.start(); this.reach.start(); this.chat.start(); this.caller.start(); this.passes.start() }
+  start(): void { this.flows.start(); this.reach.start(); this.chat.start(); this.marshal.start(); this.caller.start(); this.passes.start() }
   async close(): Promise<void> { await Promise.all([this.marshal.close(), this.reach.close(), this.chat.close(), this.flows.close(), this.caller.close(), this.passes.close()]); await this.outbox.close() }
 
   // Several readers ask within a second, and each look goes over many files.
@@ -114,7 +114,7 @@ export class Office {
       out: this.outbox.waiting(), unclear: this.store.docs<Unclear>('unclear').slice(-50),
       sessions, limited: limited === true, pairs, letters: this.reach.letters(),
       secrets: this.store.docs<Secret>('secret'), services: all.map(({ token: _, ...service }) => service), trackers: trackerViews(config).trackers, kinds: SERVICES, passes: this.passes.all(),
-      digest: this.chat.settings(), digests: this.chat.digests(), jobs: await jobs(),
+      digest: this.chat.settings(), digests: this.chat.digests(), report: this.marshal.report(), jobs: await jobs(),
       ended: this.store.listTasks({ top: true, limit: 60 }).filter(({ id, state }) => ['done', 'failed', 'stopped'].includes(state) && !ofRuns.has(id))
         .map(({ id, title, crew, state, note, updatedAt }) => ({ id, title, crew, state, note: note?.slice(0, 300), at: updatedAt })),
       crews: Object.entries(config.crews).map(([id, { name, project }]) => { const { work } = policyOf(config, { crew: id }); return { id, name, folder: project.split('/').at(-1), ...(work && { work: true as const }), ...(work?.closed && { closed: work.closed }) } }),
@@ -160,6 +160,7 @@ export class Office {
 
       case 'POST out/:id': { const { yes, text, subject } = await body(); return yes === true ? this.outbox.send(key, { text, subject }) : this.outbox.refuse(key) }
       case 'POST unclear/:id': return this.chat.settle(key, (await body()).run), done
+      case 'PATCH report': return this.marshal.setReport(await body())
       case 'PATCH digest': return this.chat.set(await body())
       case 'POST digest': return this.chat.read()
 
@@ -242,6 +243,6 @@ const nameOf = (ai?: string) => ai && (aiOf(getConfig(), ai)?.config.name ?? ai)
 export const OFFICE_ROUTES = ['POST hidden', 'POST workers',
   'GET office', 'POST marshal', 'DELETE marshal', 'PATCH marshal', 'POST marshal/:id/stop', 'POST marshal/:id/press',
   'GET outside/:id', 'POST outside/:id', 'DELETE letters/:id', 'POST pairs', 'PATCH pairs/:id', 'DELETE pairs/:id',
-  'POST flows', 'DELETE flows/:id', 'POST flows/:id/begin', 'POST flows/:id/look', 'POST flows/:id/check', 'GET flows/:id/hints', 'GET runs/:id/changes', 'POST runs/:id', 'POST out/:id', 'POST unclear/:id', 'PATCH digest', 'POST digest',
+  'POST flows', 'DELETE flows/:id', 'POST flows/:id/begin', 'POST flows/:id/look', 'POST flows/:id/check', 'GET flows/:id/hints', 'GET runs/:id/changes', 'POST runs/:id', 'POST out/:id', 'POST unclear/:id', 'PATCH digest', 'PATCH report', 'POST digest',
   'POST secrets', 'DELETE secrets/:id', 'POST services', 'POST services/:id/key', 'GET services/:id/desks', 'PATCH services/:id', 'DELETE services/:id',
 ]

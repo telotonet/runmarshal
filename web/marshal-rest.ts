@@ -18,6 +18,7 @@ export function timeView(host: Host): Child[] {
   const ruler = el('div', 'ruler')
   for (let hour = 0; hour <= 24; hour += 3) { const mark = el('span', '', clock(new Date(now).setMinutes(0, 0, 0) + hour * 3600_000)); mark.style.left = `${hour / 24 * 100}%`; ruler.append(mark) }
   for (const { at, title, kind } of day24) { const dot = el('i', kind); dot.style.left = `${Math.max(0, (at - new Date(now).setMinutes(0, 0, 0)) / 864000)}%`; dot.title = `${clock(at)} ${title}`; ruler.append(dot) }
+  const { report } = host.office, set = (body: object) => host.attempt(() => host.api('/api/report', 'PATCH', body))
   const sources = host.graph.sources ?? [], order = async () => host.attempt(async () => {
     const { message, source, task } = await host.api('/api/orders', 'POST', { crew: typed('order-crew', crews[0]?.id), text: typed('order-text') })
     if (source || task) forget('order-text')
@@ -26,6 +27,9 @@ export function timeView(host: Host): Child[] {
   return [head(tr('Расписание'), tr('Всё, что запускается само: дела команд, cron и launchd этого Мака, проверки сервисов и сводка чата.')),
     crews.length > 0 && el('section', 'order', field(tr('Новое регулярное дело'), input('order-text', '', { hint: tr('По будням в 09:00 проверяй, что сборка зелёная') })), field(tr('Команда'), choose('order-crew', crews.map(({ id, name }) => [id, name]))), main(tr('Завести'), order)),
     rows.length > 0 && el('section', 'part', el('h2', '', tr('Ближайшие сутки')), ruler),
+    el('section', 'part', el('h2', '', tr('Отчёт Маршала')), el('div', 'card', tick('report-on', tr('Рассказывать каждый день'), report.on, on => void set({ on }), tr('Что сделали агенты, что застряло и что ждёт вас. Придёт в разговор с Маршалом')),
+      report.on && el('div', 'pair', field(tr('Во сколько'), (() => { const box = input('report-at', report.at, { type: 'time' }); box.onchange = () => void set({ at: box.value }); return box })()),
+        field(tr('О чём рассказать'), (() => { const box = input('report-text', report.text ?? '', { hint: tr('Например: только про магазин и бота') }); box.onchange = () => void set({ text: box.value }); return box })())))),
     el('section', 'part', el('h2', '', tr('Дела команд')), ...sources.map(source => {
       const on = source.state !== 'off', url = `/api/sources/${encodeURIComponent(source.id)}`
       return el('div', 'line', strip({ state: source.state === 'error' ? 'bad' : source.waits ? 'you' : on ? 'wait' : 'next', sign: on && source.nextAt ? day(source.nextAt) : tr('пауза'), title: source.name, note: [crews.find(({ id }) => id === source.crew)?.name, source.how, source.note].filter(Boolean).join(' · '), open: () => host.open({ kind: 'crew', id: source.crew }) }),

@@ -2749,6 +2749,14 @@ const labels: Record<string, string> = {
   "всё прошло": "everything passed",
   "Что сегодня сделали агенты?": "What did the agents do today?",
   "Кто застрял или ждёт меня?": "Who is stuck or waiting for me?",
+  "Начни со слова «Отчёт». Что сделали агенты со вчера, что застряло и что ждёт меня? Коротко, по проектам. Если ничего не было, скажи это одной фразой.": "Begin with the word \"Report\". What have the agents done since yesterday, what is stuck and what waits for me? Briefly, by project. If there was nothing, say so in one phrase.",
+  "буду рассказывать каждый день в": "will tell you every day at",
+  "больше не рассказываю сам": "no longer telling by myself",
+  "Отчёт Маршала": "The Marshal's report",
+  "Рассказывать каждый день": "Tell me every day",
+  "Что сделали агенты, что застряло и что ждёт вас. Придёт в разговор с Маршалом": "What the agents did, what is stuck and what waits for you. It comes into the talk with the Marshal",
+  "О чём рассказать": "What to tell about",
+  "Например: только про магазин и бота": "For example: only the shop and the bot",
 }
 
 function translate(text: string): string {

@@ -99,12 +99,14 @@ export function soon(host: Host): { at: number, title: string, note: string, kin
     ...office.jobs.filter(({ nextAt }) => nextAt).map(job => ({ at: job.nextAt!, title: job.name, note: `${job.from} · ${job.how}`, kind: job.from })),
     ...office.runs.filter(({ state, wakeAt }) => state === 'waits' && wakeAt).map(run => ({ at: run.wakeAt!, title: run.ticket.key ?? run.ticket.title, note: runNote(run), kind: 'run', open: () => host.open({ kind: 'run', id: run.id }) })),
   ]
-  if (office.digest.on) {
-    const [hours, minutes] = office.digest.at.split(':').map(Number), at = new Date()
+  const daily = (hour: string, title: string, view: string) => {
+    const [hours, minutes] = hour.split(':').map(Number), at = new Date()
     at.setHours(hours, minutes, 0, 0)
     if (at.getTime() < now) at.setDate(at.getDate() + 1)
-    rows.push({ at: at.getTime(), title: tr('Сводка рабочего чата'), note: tr('каждый день'), kind: 'digest', open: () => host.go('memory') })
+    rows.push({ at: at.getTime(), title, note: tr('каждый день'), kind: 'digest', open: () => host.go(view) })
   }
+  if (office.digest.on) daily(office.digest.at, tr('Сводка рабочего чата'), 'memory')
+  if (office.report.on) daily(office.report.at, tr('Отчёт Маршала'), 'time')
   return rows.filter(({ at }) => at > now - 60_000).sort((a, b) => a.at - b.at)
 }
 

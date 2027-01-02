@@ -288,6 +288,32 @@ test('he knows what has been done since yesterday, and a closed ticket is only n
   assert.match(told, /Claude Code:abab1212 \(.*Просили: найди сервер подешевле\. Ответ: Нашёл: .*4 евро/)
 })
 
+test('once a day he tells by himself what has been done, at the hour of the owner', async () => {
+  const m = marshal(['Отчёт. Всё спокойно.', deed({ do: 'report', on: true, at: '08:30', text: 'только про Лавку' }), 'Буду.', 'Отчёт о Лавке.']), at = (day: number, hour: number, minute = 0) => new Date(2027, 0, day, hour, minute)
+  const words = () => m.lead.words().map(({ by, text }) => [by, text])
+  m.lead.tick(at(4, 10))
+  assert.deepEqual(words(), [], 'he keeps silent until he is asked to')
+  assert.throws(() => m.lead.setReport({ at: '9 утра' }), /Время/)
+  m.lead.setReport({ on: true }, at(4, 12))
+  m.lead.tick(at(4, 12, 1))
+  m.lead.tick(at(5, 8, 59))
+  assert.deepEqual(words(), [], 'nine has passed today, and tomorrow it has not come yet')
+  m.lead.tick(at(5, 11))
+  m.lead.tick(at(5, 11, 1))
+  await m.lead.settled()
+  m.lead.tick(at(5, 12))
+  await m.lead.settled()
+  assert.deepEqual(words(), [['marshal', 'Отчёт. Всё спокойно.']], 'the Mac slept at nine: once, and later')
+  assert.match(m.heard[0].prompt, /что застряло и что ждёт меня/)
+  const word = await m.ask('рассказывай про Лавку в полдевятого')
+  assert.match(word.deeds![0].said!, /каждый день в 08:30/)
+  const { told: _, ...report } = m.lead.report()
+  assert.deepEqual(report, { on: true, at: '08:30', text: 'только про Лавку' })
+  m.lead.tick(at(30, 9))
+  await m.lead.settled()
+  assert.match(m.heard.at(-1)!.prompt, /только про Лавку$/)
+})
+
 test('a limit of the chat service does not leave rooms unread for ever', async () => {
   const m = marshal([]), asked = new Set<string>()
   let left = 0

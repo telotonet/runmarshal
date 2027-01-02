@@ -156,6 +156,7 @@ curl -H "$H" -X POST $B/api/ui -d '{}'          # {url}: ссылка на ст�
 | `POST runs/ID {word, text}` | `take`, `next`, `retry`, `stop`, `say`, `fix` |
 | `POST out/ID {yes, text}`, `POST unclear/ID` | письмо на «да», сообщение без работы |
 | `PATCH digest`, `POST digest` | чтение рабочего чата |
+| `PATCH report {on, at, text}` | ежедневный рассказ Маршала |
 | `POST secrets`, `DELETE secrets/ID`, `POST services`, `DELETE services/ID` | сейф и сервисы |
 
 В `/api/events` страница получает `doc {kind, id}`, когда что-то из этого поменялось, и `word` вместе с ответом Маршала, пока он пишет.

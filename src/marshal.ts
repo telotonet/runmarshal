@@ -28,6 +28,9 @@ import { tr } from '../web/language.ts'
 
 export interface Deed { do: string, args: Record<string, any>, state: 'done' | 'failed' | 'offered' | 'refused', said?: string, open?: string }
 export interface Word { id: string, at: number, by: 'owner' | 'marshal', text: string, deeds?: Deed[], error?: string, ai?: string, thinking?: true, waits?: true, from?: string, crew?: string, tracker?: string, task?: string } // waits: said while he was still answering; task: what has ended; from: the AI who said it; crew, tracker: whose news it is
+/** What he tells by himself once a day. `told`: the last day he did. */
+export interface ReportSettings { on: boolean, at: string, text?: string, told?: string }
+const REPORT = tr('Начни со слова «Отчёт». Что сделали агенты со вчера, что застряло и что ждёт меня? Коротко, по проектам. Если ничего не было, скажи это одной фразой.')
 interface Promised { id: string, told?: string }
 interface Memory { session?: string, ai?: string, turns: number }
 
@@ -49,6 +52,7 @@ const DEEDS: Record<string, { args: string, about: string, looks?: true }> = {
   order: { args: '{"crew": id, "text": "по будням в 09:00 проверяй сборку"}', about: 'завести, перенести или остановить регулярное дело команды' },
   session: { args: '{"id": id сессии}', about: 'прочитать, что происходит в сессии Claude Code, Codex или OpenCode', looks: true },
   write: { args: '{"id": id сессии, "text": слова}', about: 'написать в такую сессию' },
+  report: { args: '{"on": true, "at": "09:00", "text": о чём рассказать, если владелец просил особое}', about: 'самому рассказывать владельцу каждый день, что сделано; on: false перестать' },
   link: { args: '{"a": id, "b": id, "why": зачем}', about: 'связать две сессии, чтобы они узнавали новости друг друга' },
   flow: { args: '{"flow": id процесса, "ticket": "ABC-12"} или {"flow": id, "text": что сделать}', about: 'запустить работу по процессу' },
   flow_new: { args: `{"template": "${TEMPLATES.map(({ id }) => id).join('" | "')}", "crew": id, "name": имя, "tracker": id Jira, "project": ключ проекта, "auto": true}`, about: 'создать процесс, по которому тикеты идут сами' },
@@ -69,6 +73,7 @@ export class Marshal {
   private abort?: AbortController
   private work?: Promise<unknown>
   private closed = false
+  private timer?: NodeJS.Timeout
   private last: number
 
   constructor(store: Store, runner: Runner, parts: Marshal['parts'], { deps, look, ask = think }: { deps: () => Deps, look: () => Snapshot, ask?: typeof think }) {
@@ -83,7 +88,8 @@ export class Marshal {
     for (const { waits, ...word } of this.words()) if (word.thinking || waits) this.put({ ...word, thinking: undefined, ...(word.thinking && { error: tr('Служба перезапускалась. Спросите ещё раз') }) })
   }
 
-  async close(): Promise<void> { this.closed = true; this.store.off('task', this.news); this.abort?.abort(); await this.work?.catch(() => {}) }
+  start(): void { this.timer = setInterval(() => this.tick(), 60_000); this.timer.unref() }
+  async close(): Promise<void> { this.closed = true; clearInterval(this.timer); this.store.off('task', this.news); this.abort?.abort(); await this.work?.catch(() => {}) }
 
   words(): Word[] { return this.store.docs<Word>('word').slice(-KEEP) }
   // The order of words is the order of their ids, and two may come in one millisecond.
@@ -127,6 +133,24 @@ export class Marshal {
     title = title.replace(/[\s.…]+$/, end => end.includes('…') ? '…' : '')
     const what = state === 'done' ? tr`Готово: «${title}».` : asks ? tr`Нужен ваш ответ: «${title}».` : state === 'failed' ? tr`Не получилось: «${title}».` : tr`Остановлено: «${title}».`
     this.put({ ...this.next(), by: 'marshal', ai: crew && getConfig().crews[crew]?.name, text: [`**${what}**`, redact(note ?? '').slice(0, 1500)].filter(Boolean).join('\n\n'), ...(crew && { crew, task: id }), ...(tracker && { tracker }) })
+  }
+
+  report(): ReportSettings { return { on: false, at: '09:00', ...this.store.doc<ReportSettings>('settings', 'marshal-report') } }
+  setReport(body: Record<string, any>, now = new Date()): ReportSettings {
+    const next = { ...this.report() }
+    if (body.at !== undefined) { if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(body.at)) throw new Error(tr('Время: например 18:30')); next.at = body.at }
+    if (body.on !== undefined) next.on = body.on === true
+    if (body.text !== undefined) next.text = clean(body.text).slice(0, 2000) || undefined
+    // An hour that is already over today counts from tomorrow.
+    next.told = clockOf(now) >= next.at ? dayOf(now) : undefined
+    return this.store.putDoc('settings', 'marshal-report', next)
+  }
+  /** Once a day, and later the same day when the Mac slept at that hour. */
+  tick(now = new Date()): void {
+    const report = this.report(), ai = this.ai()
+    if (!report.on || !ai || this.work || this.closed || report.told === dayOf(now) || clockOf(now) < report.at) return
+    this.store.putDoc<ReportSettings>('settings', 'marshal-report', { ...report, told: dayOf(now) })
+    this.begin([{ ...this.next(), by: 'owner', text: report.text ?? REPORT }], ai)
   }
 
   halt(): void { this.abort?.abort() }
@@ -273,6 +297,7 @@ export class Marshal {
           return done(gist(key))
         }
         case 'write': { const letter = reach.say(this.sessionKey(text('id')), text('text'), 'marshal'); return done(tr('сообщение уйдёт, как только сессия освободится'), `session:${letter.to}`) }
+        case 'report': { const { on, at } = this.setReport({ on: args.on !== false, ...(args.at !== undefined && { at: text('at') }), ...(args.text !== undefined && { text: text('text') }) }); return done(on ? tr`буду рассказывать каждый день в ${at}` : tr('больше не рассказываю сам'), 'time') }
         case 'link': { const a = this.sessionKey(text('a')); reach.link(a, this.sessionKey(text('b')), { note: text('why') }); return done(tr('сессии связаны и узнают новости друг друга'), `session:${a}`) }
         case 'flow': { const run = await flows.begin(text('flow'), { ticket: text('ticket'), text: text('text') }); return done(tr`в работе: ${run.ticket.key ?? run.ticket.title}`, `run:${run.id}`) }
         case 'flow_new': { const flow = flows.save({ ...args, crew: this.crewId(text('crew')), id: undefined, steps: undefined, take: 'ask' }), missing = this.missing(flow); return done(tr`процесс «${flow.name}» создан (${flow.id})` + (missing && tr`. Не хватает: ${missing}`), `flow:${flow.id}`) }
@@ -425,6 +450,7 @@ ${Object.entries(DEEDS).map(([name, { args, about }]) => `- ${name} ${args}: ${a
   }
 }
 
+const clockOf = (at: Date) => at.toTimeString().slice(0, 5), dayOf = (at: Date) => at.toLocaleDateString('sv')
 const STATES: Record<Outside['state'], string> = { busy: 'работает', idle: 'закончила ход', failed: 'сбой', stale: 'давно молчит', unknown: 'неизвестно' }
 /** `own`: only the words of the service itself, without what colleagues, logs and crews have said. */
 const runWords = ({ state, steps, at, by }: Run, own = false): string => {
