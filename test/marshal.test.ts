@@ -388,3 +388,77 @@ test('the words of a ticket nobody has vouched for are only read on purpose, and
   await m.flows.decide('r1', { word: 'take' })
   assert.equal(m.flows.run('r1').found, undefined, 'the owner has read it and agreed')
 })
+
+const PHONE_OFF = /выключена/
+const until = async (done: () => boolean) => { for (let n = 0; n < 300 && !done(); n++) await sleep(20); assert.ok(done()) }
+test('the owner asks and hands out work from the phone, once for each message, and hears how it came out', async () => {
+  const m = marshal([deed({ do: 'task', crew: 'shop', title: 'Корзина', text: 'Починить корзину' }), 'Отдал Лавке.', 'Тут всё тихо.'])
+  const say = { id: 7, do: 'say', text: 'почини корзину' }
+  assert.throws(() => m.lead.hear(say), PHONE_OFF)
+  assert.equal(m.lead.words().length, 0)
+  m.lead.setPhone(true)
+  m.lead.hear(say)
+  assert.ok(m.lead.calling())
+  await m.lead.settled()
+  m.lead.hear(say)
+  await m.lead.settled()
+  assert.equal(m.store.listTasks({ top: true, crew: 'shop' }).length, 1)
+  m.store.updateTask(m.store.listTasks({ top: true })[0].id, { state: 'done', note: 'Считает верно' })
+  assert.match(m.lead.words().at(-1)!.text, /Считает верно/)
+  assert.ok(m.lead.words().every(({ phone }) => phone), 'the news of the task goes where it was asked for')
+  assert.equal(m.lead.calling(), false)
+  assert.match(m.heard[0].prompt, /с телефона, из Telegram/)
+  await m.ask('что нового?')
+  assert.match(m.heard.at(-1)!.prompt, /Ты Маршал[\s\S]*почини корзину[\s\S]*что нового\?$/, 'at the Mac he knows what was said on the phone')
+  assert.doesNotMatch(m.heard.at(-1)!.prompt, /с телефона, из Telegram/)
+  assert.throws(() => m.lead.hear({ id: 8, do: 'say', text: ' ' }), /Пустое/)
+})
+
+test('nothing of a work project gets to the phone, even when this AI may read it', async () => {
+  const project = folder(), other = folder()
+  const m = marshal(['Вижу.', deed({ do: 'task', crew: 'bank', text: 'x' }, { do: 'stop', task: 'w1' }, { do: 'say', task: 'w1', text: 'x' }, { do: 'result', task: 'w1' }, { do: 'past', days: 3 }, { do: 'find', query: 'биллинг' }, { do: 'session', id: 'cccc3333' }, { do: 'write', id: 'cccc3333', text: 'x' }, { do: 'chat' }), 'Не вижу такого.'],
+    { crews: { shop: { name: 'Лавка', project: other, steps: false }, bank: { name: 'Банк', project, steps: false } }, projects: { [project]: { work: true, allow: ['lead', 'builder', 'reviewer'] } } }, other)
+  session('cccc3333', project, 'тайный биллинг', 'ок')
+  m.store.createTask({ id: 'w1', title: 'Тайная задача', dir: project, project, crew: 'bank', prompt: 'x', team: 'default', state: 'waiting', createdAt: 1, updatedAt: Date.now() })
+  m.store.registry.write({ id: 'fact1', kind: 'note', name: 'биллинг на сервере Альфа', fields: {}, reason: 'x' }, 'owner')
+  await m.ask('что в банке?')
+  assert.match(m.heard[0].prompt, /Банк|Тайная/, 'at the Mac this AI sees it')
+  const before = m.heard.length
+  m.lead.setPhone(true)
+  m.lead.hear({ id: 1, do: 'say', text: 'а в работе что?' })
+  await m.lead.settled()
+  const heard = m.heard.slice(before).map(({ prompt }) => prompt).join('\n')
+  assert.match(heard, /Лавка/)
+  assert.doesNotMatch(heard, /Банк|bank:|Тайн|тайный|Альфа|что в банке/)
+  const words = m.lead.words().filter(({ phone }) => phone)
+  assert.doesNotMatch(JSON.stringify(words.map(({ text, deeds }) => [text, deeds?.map(({ said }) => said)])), /Банк|Тайн|Альфа/)
+  assert.equal(m.store.getTask('w1')!.state, 'waiting')
+  assert.deepEqual(words.at(-1)!.deeds!.map(({ do: name, state }) => [name, state]), [['task', 'failed'], ['stop', 'failed'], ['say', 'failed'], ['write', 'offered']], 'after others were read nothing is done by itself')
+})
+
+test('a word from the phone waits for its turn and is not answered together with one of the Mac', async () => {
+  const m = marshal(['Первый.', 'Второй.', 'Третий.'])
+  m.lead.setPhone(true)
+  m.lead.say('один')
+  m.lead.hear({ id: 1, do: 'say', text: 'с телефона' })
+  m.lead.say('два')
+  await m.lead.settled()
+  const answers = m.lead.words().filter(({ by }) => by === 'marshal')
+  assert.deepEqual(answers.map(({ text, phone }) => [text, phone]), [['Первый.', undefined], ['Второй.', true], ['Третий.', undefined]])
+  assert.match(m.heard[1].prompt, /с телефона$/)
+})
+
+test('only what was offered on the phone is agreed to from there', async () => {
+  const id = session('dddd4444', folder(), 'привет', 'ок'), offer = () => [deed({ do: 'session', id }), deed({ do: 'remember', text: 'релиз во вторник' }), 'Запомнить?']
+  const m = marshal([...offer(), ...offer()])
+  m.lead.setPhone(true)
+  const here = await m.ask('прочитай')
+  m.lead.hear({ id: 1, do: 'say', text: 'прочитай' })
+  await m.lead.settled()
+  const there = m.lead.words().at(-1)!, at = (id: string) => m.lead.words().find(word => word.id === id)!.deeds!.find(deed => deed.do === 'remember')!.state
+  assert.deepEqual([at(here.id), at(there.id)], ['offered', 'offered'])
+  assert.throws(() => m.lead.hear({ id: 2, do: 'yes', task: here.id, key: '0' }), /решено/)
+  m.lead.hear({ id: 3, do: 'yes', task: there.id, key: '0' })
+  await until(() => at(there.id) === 'done')
+  assert.equal(at(here.id), 'offered')
+})

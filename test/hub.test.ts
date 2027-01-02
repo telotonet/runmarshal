@@ -8,7 +8,8 @@ import { test } from 'node:test'
 import { Health } from '../src/health.ts'
 import { buildGraph } from '../src/graph.ts'
 import { folderKey } from '../src/external.ts'
-import { hubGraph, hubMarshal, hubPeople, snapshot, startHub } from '../src/hub.ts'
+import { hubGraph, hubMarshal, hubPeople, hubTalk, snapshot, startHub } from '../src/hub.ts'
+import type { Word } from '../src/marshal.ts'
 import { openStore } from '../src/store.ts'
 import type { Config, Graph, Task } from '../src/types.ts'
 
@@ -259,4 +260,48 @@ test('the hub hears who is at work and with whom, and nothing of a folder of a c
   const asking = hubPeople(own, [row('b', '/p/shop', { state: 'busy' }), row('q', '/p/shop', { asks: 'Удалить базу?', topic: 'Почини базу' }), row('z', '/p/shop', { asks: 'Ещё?', hidden: true })], now).people
   assert.deepEqual(asking.map(({ title, state }) => [title, state]), [['Дело q', 'asks'], ['Дело b', 'now'], ['Дело z', 'done']])
   assert.doesNotMatch(JSON.stringify(asking), /Удалить|Почини/)
+})
+
+test('the phone gets only its own part of the talk, within its room', () => {
+  const store = openStore(':memory:'), crews = { bank: { name: 'Банк', project: '/p/bank' }, shop: { name: 'Лавка', project: '/p/shop' } }
+  const own = { ...config, crews, projects: { '/p/bank': { work: true } } } as unknown as Config
+  const words: Word[] = [
+    { id: '1', at: 1000, by: 'owner', text: 'сказано на Маке' }, { id: '2', at: 2000, by: 'owner', text: 'с телефона', phone: 5 },
+    { id: '3', at: 3000, by: 'marshal', text: 'ключ sk-abcdefgh12345678', phone: true, deeds: [{ do: 'task', args: { crew: 'shop', text: 'Починить '.repeat(30) }, state: 'offered' }] },
+    { id: '4', at: 4000, by: 'marshal', text: 'Готово: банк', phone: true, crew: 'bank' }, { id: '5', at: 5000, by: 'marshal', text: '', phone: true, thinking: true },
+  ]
+  const talk = hubTalk(own, store, { on: true, words })
+  assert.deepEqual(talk.words.map(({ id, at, state }) => [id, at, state]), [['2', 2, 'said'], ['3', 3, 'said'], ['5', 5, 'thinks']])
+  const [deed] = talk.words[1]!.deeds
+  assert.match(deed!.title, /^Задача для «Лавка»: Починить/)
+  assert.ok(deed!.note.length > deed!.title.length, 'he sees whole what he agrees to')
+  assert.doesNotMatch(JSON.stringify(talk), /sk-abcdefgh|на Маке|банк/i)
+  assert.deepEqual(hubTalk(own, store, { on: false, words }).words, [])
+  const long = hubTalk(own, store, { on: true, words: Array.from({ length: 30 }, (_, n) => ({ id: `${n}`, at: n, by: 'marshal' as const, text: 'ы'.repeat(5000), phone: true as const })) })
+  assert.deepEqual(long.words.map(({ id, cut }) => [id, cut]), [['26', true], ['27', true], ['28', true], ['29', true]])
+})
+
+test('words from the phone reach the marshal, and why one was not taken goes back', async () => {
+  const store = openStore(':memory:'), heard: string[] = [], bodies: any[] = []
+  let finish: () => void
+  const finished = new Promise<void>(resolve => finish = resolve)
+  const server = createServer((req, res) => {
+    let text = ''
+    req.on('data', chunk => text += chunk)
+    req.on('end', () => {
+      bodies.push(JSON.parse(text))
+      res.end(JSON.stringify({ ok: true, watched: true, commands: bodies.length === 1 ? [{ id: 1, do: 'say', text: 'привет' }] : bodies.length === 2 ? [{ id: 2, do: 'say', text: 'ещё' }] : [] }))
+      if (bodies.length === 3) finish()
+    })
+  })
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  const hub = startHub({
+    store, health: new Health(store), runner: { stop() {}, resume() {}, switch() {}, heal() {} },
+    office: { brief: () => ({ runs: [], letters: [], unclear: 0, locked: 0, sessions: 0, talk: { on: true, words: [] } }), marshal: { calling: () => false, hear: ({ text }) => { heard.push(text!); if (text === 'ещё') throw new Error('Отвечать некому') } } },
+    config: () => ({ ...config, hub: { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, token: 'env:HUB_TOKEN' } }),
+    delays: { talk: 10, busy: 5000, idle: 60_000, max: 60_000 }, // the open talk makes the Mac come sooner
+  })
+  try { await finished } finally { hub.close(); server.close() }
+  assert.deepEqual(heard, ['привет', 'ещё'])
+  assert.deepEqual(bodies.map(({ acks, marshal }) => [acks, marshal.talk.problem]), [[[], ''], [[1], ''], [[2], 'Отвечать некому']])
 })

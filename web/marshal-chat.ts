@@ -1,3 +1,4 @@
+import { deedWords } from './deeds.ts'
 import { tr } from './language.ts'
 import { actionOf } from './outside.ts'
 import { keptHere } from './kept.ts'
@@ -14,29 +15,10 @@ import type { GraphCrew } from '../src/types.ts'
 // The first page: the talk with the marshal, and beside it what goes on right now.
 
 const SAY = 'marshal-say'
-const short = (text: unknown, most = 90) => { const line = String(text ?? '').replace(/\s+/g, ' '); return line.length > most ? `${line.slice(0, most - 1)}…` : line }
-
-function deedWords(host: Host, { do: name, args, state }: Deed): string {
-  // What the owner is asked to agree to is shown by its own words, and what is done by its name.
-  const work = short(state === 'done' && args.title ? args.title : args.text)
-  const crew = host.office.crews.find(({ id }) => id === args.crew)?.name ?? args.crew
-  const session = (id: string) => { const row = host.office.sessions.find(row => row.id === id || row.id.endsWith(`:${id}`)); return row ? sessionName(row) : id }
-  switch (name) {
-    case 'task': return tr`Задача для «${crew}»: ${work}`
-    case 'project': return tr`Команда на папке ${args.folder}`
-    case 'goal': return tr`Общее дело: ${work}`
-    case 'say': return tr`Передать команде: ${short(args.text)}`
-    case 'stop': return tr`Остановить задачу ${args.task}`
-    case 'report': return args.on === false ? tr('Не рассказывать каждый день') : tr`Рассказывать каждый день в ${args.at ?? ''}`
-    case 'order': return tr`Расписание «${crew}»: ${short(args.text)}`
-    case 'write': return tr`Написать в «${session(args.id)}»: ${short(args.text)}`
-    case 'link': return tr`Связать «${session(args.a)}» и «${session(args.b)}»`
-    case 'flow': return tr`Взять в процесс: ${short(args.ticket ?? args.text)}`
-    case 'flow_new': return tr`Новый процесс «${args.name ?? ''}»`
-    case 'remember': return tr`Запомнить: ${short(args.text)}`
-    default: return short(args.text ?? name)
-  }
-}
+const deedText = (host: Host, deed: Deed): string => deedWords(deed, {
+  crew: id => host.office.crews.find(crew => crew.id === id)?.name ?? id,
+  session: id => { const row = host.office.sessions.find(row => row.id === id || row.id.endsWith(`:${id}`)); return row ? sessionName(row) : id },
+})
 
 export function goTo(host: Host, target: string): void {
   const [kind, ...rest] = target.split(':'), id = rest.join(':')
@@ -46,7 +28,7 @@ export function goTo(host: Host, target: string): void {
 
 function deedLine(host: Host, word: Word, deed: Deed, index: number): HTMLElement {
   const { state, said, open } = deed, press = (yes: boolean) => host.attempt(() => host.api(`/api/marshal/${word.id}/press`, 'POST', { index, yes }))
-  const text = el('span', 'what', el('b', '', deedWords(host, deed)), said && state !== 'offered' && el('small', '', said))
+  const text = el('span', 'what', el('b', '', deedText(host, deed)), said && state !== 'offered' && el('small', '', said))
   const node = el('div', `deed ${state}`, el('i', '', state === 'done' ? '✓' : state === 'failed' ? '!' : state === 'refused' ? '–' : '?'), text)
   if (state === 'offered') node.append(el('div', 'acts', main(tr('Сделать'), () => press(true)), quiet(tr('Не надо'), () => press(false))))
   else if (open && state === 'done') node.append(button(tr('Открыть'), 'text', () => goTo(host, open)))
@@ -69,7 +51,7 @@ function ownerWord(word: Word): HTMLElement {
 }
 
 function wordView(host: Host, word: Word): HTMLElement {
-  if (word.by === 'owner') return el('div', 'word owner', ownerWord(word), word.waits && el('small', 'by', tr('отвечу, как закончу')))
+  if (word.by === 'owner') return el('div', 'word owner', ownerWord(word), (word.waits || word.phone !== undefined) && el('small', 'by', [word.phone && tr('из Telegram'), word.waits && tr('отвечу, как закончу')].filter(Boolean).join(' · ')))
   return el('div', 'word', word.thinking && !word.text && !word.deeds?.length ? el('p', 'thinking', tr('Смотрю, что происходит…')) : false,
     word.text && rich(word.text), ...(word.deeds ?? []).map((deed, index) => deedLine(host, word, deed, index)),
     word.task && el('div', 'acts', button(tr('Что сделано'), '', () => host.open({ kind: 'work', id: word.task! }))),

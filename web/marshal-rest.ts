@@ -117,6 +117,8 @@ export function keysView(host: Host): Child[] {
         ...(type === 'desk' ? office.services.filter(service => service.type === 'desk').map(service => deskChoice(host, service)) : []),
         adding === type ? form(type) : button(rows.length ? tr('Ещё один') : tr('Подключить'), rows.length ? 'text' : '', () => { forget('service-'); write('service-type', type); host.draw() }))
     }))),
+    office.phone !== undefined && el('section', 'part', el('h2', '', tr('Маршал в Telegram')), el('div', 'card', tick('phone-on', tr('Писать Маршалу с телефона'), office.phone, on => void host.attempt(() => host.api('/api/phone', 'PATCH', { on })),
+      tr('Спрашивать и давать задачи из приложения в Telegram. Рабочие проекты туда не попадают')))),
     el('section', 'part', el('h2', '', tr('Ключи и пароли')), el('div', 'keys', ...office.secrets.filter(({ note }) => note !== 'Для подключения сервиса').map(secret => el('article', 'key', el('div', '', el('b', '', secret.name), el('code', '', `$${secret.env}`), el('small', '', [secret.login, secret.note, day(secret.at)].filter(Boolean).join(' · '))),
       el('div', 'who', el('small', '', tr('Кому доступен')), ...crews.map(({ id, name }) => { const has = secret.crews.includes(id), node = quiet(name, () => host.attempt(() => host.api('/api/secrets', 'POST', { id: secret.id, crews: has ? secret.crews.filter(other => other !== id) : [...secret.crews, id] }))); node.className = `chip${has ? ' on' : ''}`; node.ariaPressed = String(has); return node })),
       sure(tr('Удалить'), tr('Точно удалить?'), () => host.attempt(() => host.api(`/api/secrets/${secret.id}`, 'DELETE')))))),

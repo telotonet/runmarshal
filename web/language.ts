@@ -2823,6 +2823,13 @@ const labels: Record<string, string> = {
   "Работает в браузере": "Works in the browser",
   "Работает с другой программой": "Works with another program",
   "Сделано:": "Done:",
+  "из Telegram": "from Telegram",
+  "Переписка из Telegram выключена на Маке": "Messages from Telegram are turned off on the Mac",
+  "Слишком много сообщений за час, подождите немного": "Too many messages within an hour, wait a little",
+  "это рабочий проект, из Telegram им управлять нельзя": "this is a work project, it cannot be managed from Telegram",
+  "Маршал в Telegram": "The Marshal in Telegram",
+  "Писать Маршалу с телефона": "Write to the Marshal from the phone",
+  "Спрашивать и давать задачи из приложения в Telegram. Рабочие проекты туда не попадают": "Ask questions and hand out tasks from the Telegram app. Work projects never get there",
 }
 
 function translate(text: string): string {

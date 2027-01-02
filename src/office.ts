@@ -37,7 +37,7 @@ import { removeSecret, saveSecret } from './vault.ts'
 import type { Secret } from './vault.ts'
 import { tr } from '../web/language.ts'
 
-export interface Brief { runs: Run[], letters: (string | undefined)[], unclear: number, locked: number, sessions: number, people?: Outside[] } // letters: the run of each that waits for a yes
+export interface Brief { runs: Run[], letters: (string | undefined)[], unclear: number, locked: number, sessions: number, people?: Outside[], talk?: { on: boolean, words: Word[] } } // letters: the run of each that waits for a yes
 
 export interface OfficeView {
   words: Word[]
@@ -49,6 +49,7 @@ export interface OfficeView {
   secrets: Secret[], services: Omit<Service, 'token'>[], trackers: { id: string, name: string, host: string }[], kinds: typeof SERVICES, passes: Record<string, Pass>
   digest: DigestSettings, digests: Digest[], jobs: Job[], report: ReportSettings
   ended: { id: string, title: string, crew?: string, state: string, note?: string, at: number }[] // tasks that are over, without those of the flows
+  phone?: boolean // may the owner write from Telegram; absent without a hub
   crews: { id: string, name: string, folder?: string, work?: true, closed?: string }[]
 }
 
@@ -124,7 +125,7 @@ export class Office {
     const people = this.shown().filter(({ hidden }) => !hidden)
     return {
       runs: this.flows.runs(), letters: this.outbox.waiting().map(({ run }) => run), unclear: this.store.docs<Unclear>('unclear').length,
-      locked: Object.values(this.passes.all()).filter(({ locked }) => locked).length, sessions: working(people), people,
+      locked: Object.values(this.passes.all()).filter(({ locked }) => locked).length, sessions: working(people), people, talk: { on: this.marshal.phone(), words: this.marshal.words() },
     }
   }
 
@@ -139,7 +140,7 @@ export class Office {
       out: this.outbox.waiting(), unclear: this.store.docs<Unclear>('unclear').slice(-50),
       sessions, limited: limited === true, pairs, letters: this.reach.letters(), mute: this.reach.mute(),
       secrets: this.store.docs<Secret>('secret'), services: all.map(({ token: _, ...service }) => service), trackers: trackerViews(config).trackers, kinds: SERVICES, passes: this.passes.all(),
-      digest: this.chat.settings(), digests: this.chat.digests(), report: this.marshal.report(), jobs: await jobs(),
+      digest: this.chat.settings(), digests: this.chat.digests(), report: this.marshal.report(), ...(config.hub && { phone: this.marshal.phone() }), jobs: await jobs(),
       ended: this.store.listTasks({ top: true, limit: 60 }).filter(({ id, state }) => ['done', 'failed', 'stopped'].includes(state) && !ofRuns.has(id))
         .map(({ id, title, crew, state, note, updatedAt }) => ({ id, title, crew, state, note: note?.slice(0, 300), at: updatedAt })),
       crews: Object.entries(config.crews).map(([id, { name, project }]) => { const { work } = policyOf(config, { crew: id }); return { id, name, folder: project.split('/').at(-1), ...(work && { work: true as const }), ...(work?.closed && { closed: work.closed }) } }),
@@ -185,6 +186,7 @@ export class Office {
 
       case 'POST out/:id': { const { yes, text, subject } = await body(); return yes === true ? this.outbox.send(key, { text, subject }) : this.outbox.refuse(key) }
       case 'POST unclear/:id': return this.chat.settle(key, (await body()).run), done
+      case 'PATCH phone': return this.marshal.setPhone((await body()).on === true), done
       case 'PATCH report': return this.marshal.setReport(await body())
       case 'PATCH digest': return this.chat.set(await body())
       case 'POST digest': return this.chat.read()
@@ -268,6 +270,6 @@ const nameOf = (ai?: string) => ai && (aiOf(getConfig(), ai)?.config.name ?? ai)
 export const OFFICE_ROUTES = ['POST hidden', 'POST workers',
   'GET office', 'POST marshal', 'DELETE marshal', 'PATCH marshal', 'POST marshal/:id/stop', 'POST marshal/:id/press',
   'GET outside/:id', 'POST outside/:id', 'DELETE letters/:id', 'POST pairs', 'PATCH pairs/:id', 'DELETE pairs/:id',
-  'POST flows', 'DELETE flows/:id', 'POST flows/:id/begin', 'POST flows/:id/look', 'POST flows/:id/check', 'GET flows/:id/hints', 'GET runs/:id/changes', 'POST runs/:id', 'POST out/:id', 'POST unclear/:id', 'PATCH digest', 'PATCH report', 'POST digest',
+  'POST flows', 'DELETE flows/:id', 'POST flows/:id/begin', 'POST flows/:id/look', 'POST flows/:id/check', 'GET flows/:id/hints', 'GET runs/:id/changes', 'POST runs/:id', 'POST out/:id', 'POST unclear/:id', 'PATCH digest', 'PATCH report', 'PATCH phone', 'POST digest',
   'POST secrets', 'DELETE secrets/:id', 'POST services', 'POST services/:id/key', 'GET services/:id/desks', 'PATCH services/:id', 'DELETE services/:id',
 ]

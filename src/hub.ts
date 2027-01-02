@@ -1,6 +1,6 @@
 import { hostname } from 'node:os'
 import { basename } from 'node:path'
-import { accountOf, getConfig, healthKeys } from './config.ts'
+import { accountOf, getConfig, healthKeys, own } from './config.ts'
 import { withoutVerdict } from './handoff.ts'
 import { buildGraph } from './graph.ts'
 import type { Health } from './health.ts'
@@ -11,6 +11,9 @@ import type { Config, Graph, GraphMember, Task, TaskState } from './types.ts'
 import { workTask } from './work.ts'
 import type { Run } from './flow.ts'
 import type { Brief } from './office.ts'
+import type { Marshal, Word } from './marshal.ts'
+import { deedWords } from '../web/deeds.ts'
+import { tr } from '../web/language.ts'
 import { folderName, folderOf, type Outside } from './external.ts'
 
 const LIMIT_BYTES = 48 * 1024
@@ -80,7 +83,7 @@ export function crewHidden(config: Config, store: Store, id: string): boolean {
 }
 
 // The hub stands outside the company: of a work project it hears only the number of a task, its state and time.
-function isHidden(config: Config, store: Store, id: string): boolean {
+export function isHidden(config: Config, store: Store, id: string): boolean {
   const task = store.getTask(id)
   if (task?.parent) return isHidden(config, store, task.parent)
   return task !== undefined && untold(policyOf(config, { task, linked: alsoOf(store, task) }), task)
@@ -202,6 +205,26 @@ export function hubMarshal(config: Config, store: Store, { runs, letters, unclea
   }
 }
 
+const TALK = 12, TALK_TEXT = 12_000, WORD_TEXT = 3000
+
+/** The talk from the phone, the last words first when there is no room. What is said at the Mac stays there. */
+export function hubTalk(config: Config, store: Store, { on, words }: { on: boolean, words: Word[] }, people: Outside[] = [], problem = '') {
+  const names = { crew: (id: string) => own(config.crews, id)?.name ?? id, session: (id: string) => people.find(row => row.id === id || row.id.endsWith(`:${id}`))?.title || tr('Сессия') }
+  let room = TALK_TEXT
+  const mine = on ? words.filter(({ phone, crew }) => phone !== undefined && !(crew && crewHidden(config, store, crew))).slice(-TALK) : []
+  const rows = mine.reverse().flatMap(({ id, at, by, text, thinking, waits, error, deeds, task }) => {
+    const said = cut(text, WORD_TEXT)
+    if (room < said.length) return []
+    room -= said.length
+    return [{
+      id, at: at / 1000, by, text: said, cut: text.length > WORD_TEXT, state: thinking ? 'thinks' as const : waits ? 'waits' as const : error ? 'failed' as const : 'said' as const, why: cut(error, 400), task: task ?? '',
+      // What he is asked to agree to he sees whole.
+      deeds: (deeds ?? []).slice(0, 12).map(deed => ({ title: cut(deedWords(deed, names), 200), state: deed.state, note: cut(deed.state === 'offered' ? String(deed.args.text ?? '') : deed.state === 'failed' ? deed.said : '', 600) })),
+    }]
+  })
+  return { on, problem: cut(problem, 200), words: rows.reverse() }
+}
+
 const DAY = 86_400_000, PEOPLE = 24, HELPERS = 8, RANK = ['now', 'asks'] // the rest go after them by the time
 
 /** Who has worked within a day: those who wait for an answer, then those at work. What they say stays here, their question too, and of a folder of a company nothing goes. */
@@ -292,26 +315,33 @@ export function snapshot(config: Config, store: Store, health: Health): object {
   return trim(build(config, store, health, shortHost()))
 }
 
-interface Command { id: number, do: string, task?: string, agent?: string, key?: string }
+interface Command { id: number, do: string, task?: string, agent?: string, key?: string, text?: string }
 
 export interface HubOptions {
   store: Store
   health: Health
   runner: HubRunner
-  office?: { brief(): Brief }
+  office?: { brief(): Brief, marshal?: Pick<Marshal, 'hear' | 'calling'> }
   config?: () => Config
-  delays?: { busy: number, idle: number, max: number }
+  delays?: { talk?: number, busy: number, idle: number, max: number }
 }
 
-export function startHub({ store, health, runner, office, config = getConfig, delays = { busy: 5000, idle: 20_000, max: 120_000 } }: HubOptions): { close(): void } {
+export function startHub({ store, health, runner, office, config = getConfig, delays = { talk: 2000, busy: 5000, idle: 20_000, max: 120_000 } }: HubOptions): { close(): void } {
   const stopper = new AbortController()
   const acks = new Set<number>()
   // A command the hub repeats before it sees the ack must not run twice.
   const handled = new Set<number>()
   let failures = 0
+  let problem = ''     // why the last word from the phone was not taken
+  let watched = false  // the talk is open on the phone
   let timer: NodeJS.Timeout | undefined
 
   const run = async (command: Command) => {
+    if (['say', 'yes', 'no'].includes(command.do)) {
+      problem = ''
+      try { office?.marshal?.hear(command) } catch (error) { problem = (error as Error).message }
+      return
+    }
     if (command.do === 'heal') return runner.heal(command.key)
     if (!command.task) return
     if (command.do === 'stop') await runner.stop(command.task)
@@ -326,8 +356,10 @@ export function startHub({ store, health, runner, office, config = getConfig, de
   const push = async (hub: { url: string, token: string }) => {
     const token = resolveSecret(hub.token)
     if (!token) throw new Error('hub token is not available')
-    const sent = [...acks]
-    const body = trim({ ...build(config(), store, health, shortHost(), office?.brief()), acks: sent })
+    const sent = [...acks], brief = office?.brief()
+    const body = trim({ ...build(config(), store, health, shortHost(), brief), acks: sent })
+    // It has a room of its own, or a long answer would push crews out.
+    if (body.marshal && brief?.talk) Object.assign(body.marshal, { talk: hubTalk(config(), store, brief.talk, brief.people, problem) })
     const response = await fetch(`${hub.url.replace(/\/+$/, '')}/agents/push`, {
       method: 'POST',
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
@@ -335,8 +367,9 @@ export function startHub({ store, health, runner, office, config = getConfig, de
       signal: AbortSignal.any([stopper.signal, AbortSignal.timeout(15_000)]),
     })
     if (!response.ok) throw new Error(`hub answered ${response.status}`)
-    const answer = await response.json() as { ok?: boolean, commands?: Command[] }
+    const answer = await response.json() as { ok?: boolean, commands?: Command[], watched?: boolean }
     if (!answer?.ok) throw new Error('hub answered without ok')
+    watched = answer.watched === true
     for (const id of sent) acks.delete(id)
     for (const command of answer.commands ?? []) {
       if (!handled.has(command.id)) {
@@ -360,6 +393,7 @@ export function startHub({ store, health, runner, office, config = getConfig, de
         await push(hub)
         failures = 0
         if (ACTIVE.slice(0, 2).some(state => store.listTasks({ state, limit: 1 }).length)) delay = delays.busy
+        if (watched || office?.marshal?.calling()) delay = Math.min(delay, delays.talk ?? delay)
       }
     } catch (error) {
       if (stopper.signal.aborted) return
