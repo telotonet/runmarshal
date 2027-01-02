@@ -218,7 +218,7 @@ test('lead, two builders, check, review, correction, review: one task and one me
 
   const [plan, first, second, review, fix, again] = w.calls.map(call => call.prompt)
   for (const part of ['Сделать сайт', 'Весь сайт', '"steps"', 'Только читай']) assert.ok(plan.includes(part), part)
-  for (const part of ['Сделать сайт', 'Страница открывается', 'Твой шаг (1 из 2)', 'Сделай страницу', 'Серверник: Сервер', 'не проходила ещё до начала']) assert.ok(first.includes(part), part)
+  for (const part of ['Сделать сайт', 'Страница открывается', 'Твой шаг (1 из 2)', 'Сделай страницу', 'Серверник: Сервер', 'Целиком её не запускай', 'не проходила ещё до начала']) assert.ok(first.includes(part), part)
   assert.doesNotMatch(first, /Сделай сервер/)
   assert.match(second, /Что уже сделано[\s\S]*<baton-data>[\s\S]*Сделал часть 1/)
   for (const part of ['Сделать сайт', 'Страница открывается', '+часть 1', '+часть 2', 'git diff ', '«test -f part2» только что прошла', 'Целиком её не повторяй']) assert.ok(review.includes(part), part)
