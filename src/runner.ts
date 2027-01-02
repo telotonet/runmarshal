@@ -167,7 +167,7 @@ export class Runner {
   private notify: (text: string) => void
   private live?: Live
   private active = new Map<string, Run>()
-  private early = new Map<string, { abort: AbortController, done: Promise<void> }>() // checks that go beside the plan, by task
+  private early = new Map<string, { root: string, abort: AbortController, done: Promise<void> }>() // checks that go beside the plan, by task
   private memories = new Map<string, Memory>()
   private turns = new Map<string, Promise<unknown>>() // task -> the last of its parts that is being joined
   private writing = new Set<string>() // tasks into whose folder baton writes this moment
@@ -294,6 +294,7 @@ export class Runner {
   // Commands to a step mean its whole task: the order of the steps belongs to baton.
   stop(id: string, note = BY_OWNER): Task {
     const task = this.owner(id)
+    this.early.get(task.id)?.abort.abort()
     if (isFinal(task.state)) return task
     if (task.mode === 'goal') {
       // Its parts would go on and wake it again.
@@ -1593,7 +1594,7 @@ export class Runner {
   }
 
   private busy(root: string, owner?: string): boolean {
-    return [...this.active.values()].some(run => (owner === undefined || run.owner !== owner) && overlap(run.root, root))
+    return [...this.active.values(), ...[...this.early].map(([owner, { root }]) => ({ owner, root }))].some(run => (owner === undefined || run.owner !== owner) && overlap(run.root, root))
   }
 
   // Before anybody has begun the check runs once, and the others wait for it. A red one may stop the task, so they wait until somebody begins all the same.
@@ -1999,7 +2000,7 @@ export class Runner {
     if (run.halt || run.abort.signal.aborted) return undefined
     const how = code === undefined ? `не уложилась в ${checkMinutes} мин` : `код ${code}`
     if (code === 0 && files && await filesName(step.dir) === files) this.store.putDoc<Green>('green', step.dir, { files, check, at: this.now() })
-    else if (code !== 0) this.store.dropDoc('green', step.dir) // the same files may fail today: something around them has changed
+    else if (code !== 0 || files) this.store.dropDoc('green', step.dir) // the same files may fail today, or the check changes them itself
     record({ ok: code === 0, output: code === 0 ? undefined : redact(`${how}\n${output}`).slice(-CHECK_NOTE) })
     return { ok: code === 0, why: `${how}\n${output}` }
   }
@@ -2270,10 +2271,13 @@ export class Runner {
       const files = await filesName(dir)
       if (!files || abort.signal.aborted || (files === known.files && this.now() - known.at < FRESH)) return
       const { code } = await runCheck(check, dir, abort.signal, limitsOf(getConfig(), crew).checkMinutes * MINUTE * this.scale)
-      if (code === 0 && !abort.signal.aborted && await filesName(dir) === files) this.store.putDoc<Green>('green', dir, { files, check, at: this.now() })
-    })().catch(() => {}).finally(() => this.early.delete(id))
-    this.early.set(id, { abort, done })
-    void run.finished.then(() => { if (run.halt) abort.abort() })
+      if (abort.signal.aborted) return
+      if (code === 0 && await filesName(dir) === files) this.store.putDoc<Green>('green', dir, { files, check, at: this.now() })
+      else this.store.dropDoc('green', dir)
+    })().catch(() => {}).finally(() => { this.early.delete(id); this.tick() })
+    this.early.set(id, { root: run.root, abort, done })
+    // The plan may end with a question, and then nobody waits for the check.
+    void run.finished.then(() => { if (run.halt || isFinal(this.task(id).state)) abort.abort() }).catch(() => abort.abort())
   }
 
   // Whoever works later has to know whether the check was red already.
@@ -2286,6 +2290,7 @@ export class Runner {
     if (early) {
       const stop = () => early.abort.abort()
       this.show(step.id, { note: `идёт проверка перед началом работы: ${clipLine(check, 80)}` })
+      if (run.abort.signal.aborted) stop()
       run.abort.signal.addEventListener('abort', stop)
       await early.done
       run.abort.signal.removeEventListener('abort', stop)

@@ -354,10 +354,35 @@ test('a check beside the plan ends with the task', async () => {
   assert.ok(existsSync(`${left}.began`))
   const at = Date.now()
   await w.runner.stop(id)
+  // The folder is free again at once, and the check is not believed until it has passed anew.
+  rmSync(long)
+  await w.until(w.runner.submit({ dir, prompt: 'x', mode: 'solo' }).id, 'done')
   await w.runner.close()
   assert.ok(Date.now() - at < 2500, 'nobody waits for it')
   await new Promise(done => setTimeout(done, 3000 - (Date.now() - at)))
   assert.ok(!existsSync(left))
+  rmSync(`${left}.began`)
+})
+
+test('a check beside a plan that ends with a question ends too', async () => {
+  const dir = folder(), long = `${dir}-long`, left = `${dir}-left`, check = `if [ -e '${long}' ]; then echo x > '${left}.began'; sleep 3; echo x > '${left}'; fi`
+  let part = 0
+  const w = crew(dir, {
+    lead: async function* () {
+      if (!part) return yield* answer({ ...ONE, review: false })
+      for (let i = 0; i < 300 && !existsSync(`${left}.began`); i++) await new Promise(done => setTimeout(done, 10))
+      yield say('Какой цвет?\nBATON: BLOCKED: какой цвет?')
+      yield end
+    },
+    builder: function* (request) { writeFileSync(join(request.dir, `new${++part}`), 'x'); yield say('Сделал\nBATON: DONE'); yield end },
+  }, { crews: { site: { name: 'Сайт', project: dir, check } } })
+  w.runner.start()
+  await w.until(w.runner.submit({ dir, prompt: 'x' }).id, 'done')
+  writeFileSync(join(dir, 'by-hand'), 'x')
+  writeFileSync(long, 'x')
+  await w.until(w.runner.submit({ dir, prompt: 'x' }).id, 'stopped')
+  await new Promise(done => setTimeout(done, 3300))
+  assert.ok(existsSync(`${left}.began`) && !existsSync(left))
   for (const file of [long, `${left}.began`]) rmSync(file)
 })
 

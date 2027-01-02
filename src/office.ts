@@ -22,7 +22,7 @@ import { keepKey, Passes } from './passes.ts'
 import type { Pass } from './passes.ts'
 import { examine, hints, lacks } from './ready.ts'
 import type { Check } from './ready.ts'
-import { questionIn, Reach, read, topicIn } from './reach.ts'
+import { questionIn, Reach, read, topicOf } from './reach.ts'
 import type { Letter, Pair } from './reach.ts'
 import type { Runner } from './runner.ts'
 import type { Deps } from './server.ts'
@@ -99,7 +99,7 @@ export class Office {
     return rows.map(row => ({ ...row, project: folderName(row.project) })).map(row => {
       if (row.parent || row.title) return row
       let known = this.topics.get(row.id)
-      if (!known?.text && known?.updated !== row.updated && few-- > 0) this.topics.set(row.id, known = { updated: row.updated, text: topicIn(read(row.id, Infinity)) })
+      if (!known?.text && known?.updated !== row.updated && few-- > 0) this.topics.set(row.id, known = { updated: row.updated, text: topicOf(row.id) })
       return known?.text ? { ...row, topic: known.text } : row
     })
   }

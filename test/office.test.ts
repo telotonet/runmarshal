@@ -8,7 +8,7 @@ import type { Server } from '../src/server.ts'
 import type { OfficeView } from '../src/office.ts'
 import { folderName } from '../src/external.ts'
 import type { Outside } from '../src/external.ts'
-import { topicIn } from '../src/reach.ts'
+import { topicIn, topicOf } from '../src/reach.ts'
 import { sessionName } from '../web/marshal-agents.ts'
 import { missed } from '../web/marshal-chat.ts'
 import { begun } from '../web/marshal-call.ts'
@@ -154,6 +154,8 @@ test('a session that has ended with a question waits for the owner', async () =>
   assert.deepEqual([found.asks0001, found.ends0002, found.past0003], ['Удалить копии за декабрь?', undefined, undefined])
   const { title, topic } = (await call('GET', '/api/office')).body.sessions.find(({ id }: any) => id === 'Claude Code:ends0002')
   assert.deepEqual([title, topic], ['', 'почисти диск'], 'without a name it is called by what was asked')
+  talk('long0004', 'Готово', 0, Array.from({ length: 300 }, (_, n) => ({ type: 'user', sessionId: 'long0004', cwd: site, timestamp: new Date().toISOString(), uuid: `l${n}`, message: { role: 'user', content: 'да, делай' } })))
+  assert.equal(topicOf('Claude Code:long0004'), 'почисти диск', 'a word from the middle of the talk is no name')
   assert.equal(sessionName({ id: 'Claude Code:ends0002', title, topic, project: 'site' } as Outside), 'почисти диск')
 })
 

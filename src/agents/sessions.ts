@@ -6,7 +6,7 @@ import { redact } from '../secrets.ts'
 import type { JournalEntry } from '../types.ts'
 import { binary, childEnv, clip, parseLine, summarize } from './process.ts'
 
-const KEEP = 200
+export const KEEP = 200
 const CHUNK = 256 * 1024
 const MAX_SCAN = 64 * 1024 * 1024
 const WRAPPERS = /<(system-reminder|command-[\w-]+|local-command-[\w-]+|task-notification|bash-[\w-]+|ide_[\w-]+)>[\s\S]*?<\/\1>/g
@@ -121,6 +121,18 @@ function claudeSession(dir: string, id?: string, named = dir): Session | undefin
     if (found) return found
   }
   return undefined
+}
+
+/** How a session of Claude Code begins: its file may be far longer than what is read of it elsewhere. */
+export function claudeStart(dir: string, id: string): Pick<Entry, 'kind' | 'text'>[] {
+  const projects = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects')
+  const file = [...new Set([dir, real(dir)])].map(path => join(projects, path.replace(/[^a-zA-Z0-9]/g, '-'), `${id}.jsonl`)).find(path => statSync(path, { throwIfNoEntry: false })?.isFile())
+  if (!file || !/^[\w-]+$/.test(id)) return []
+  const handle = openSync(file, 'r')
+  try {
+    const chunk = Buffer.alloc(CHUNK), length = readSync(handle, chunk, 0, CHUNK, 0)
+    return chunk.toString('utf8', 0, length).split('\n').map(parseLine).filter(Boolean).flatMap(line => claudeLine(line))
+  } finally { closeSync(handle) }
 }
 
 /** What a helper of Claude Code was asked, did and answered. It has no session of its own, so nobody can write to it. */

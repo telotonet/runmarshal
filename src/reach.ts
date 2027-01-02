@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { drivers as realDrivers } from './agents/index.ts'
-import { firstLine, helperSession, latestSession, linesBackwards, list, rolloutFiles } from './agents/sessions.ts'
+import { claudeStart, firstLine, helperSession, KEEP, latestSession, linesBackwards, list, rolloutFiles } from './agents/sessions.ts'
 import { getConfig } from './config.ts'
 import type { Outside, Snapshot } from './external.ts'
 import { observed } from './observers.ts'
@@ -115,6 +115,14 @@ export function topicIn(entries: Pick<JournalEntry, 'kind' | 'text'>[]): string 
   return clipLine(rest || asked.split('\n')[0], 80) || undefined
 }
 
+/** Only from the beginning of the talk: a word from the middle of it, like "yes, go on", is no name. */
+export function topicOf(key: string): string | undefined {
+  const place = locate(key)
+  if (place?.program === 'claude') return topicIn(claudeStart(place.dir, place.id))
+  const entries = read(key, KEEP)
+  return entries.length < KEEP ? topicIn(entries) : undefined
+}
+
 /** What the session is about, in the words that are in it. */
 export function gist(key: string): string {
   const entries = read(key, 200), asked = entries.filter(({ kind, text }) => kind === 'user' && !text.startsWith(MARK)).slice(-3), said = entries.filter(({ kind }) => kind === 'text').slice(-3)
@@ -140,7 +148,7 @@ function agentFor(place: Place, also: Place[] = []): { id: string, config: Agent
   return { id: id ?? place.program, config: { ...rest, ...(place.model && { model: place.model }) } }
 }
 
-const nameOf = (sessions: Outside[], key: string) => { const row = sessions.find(({ id }) => id === key); return row ? `${row.source ?? ''} «${row.title || row.project}»` : key }
+const nameOf = (sessions: Outside[], key: string) => { const row = sessions.find(({ id }) => id === key); return row ? `${row.source ?? ''} «${row.title || row.project || key}»` : key }
 
 export class Reach {
   private store: Store
