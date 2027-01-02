@@ -1,4 +1,5 @@
 import { tr } from './language.ts'
+import { actionOf } from './outside.ts'
 import { kept } from './kept.ts'
 import { button, el } from './parts.ts'
 import type { Child } from './parts.ts'
@@ -111,7 +112,7 @@ export function working(host: Host): HTMLElement[] {
   return [
     ...runs.slice(-12).reverse().map(run => strip({ state: run.state === 'going' || run.steps[run.at]?.type === 'work' ? 'now' : 'wait', sign: run.ticket.key ?? flowName(host, run), title: run.ticket.title, note: runNote(run), marks: runMarks(run), open: () => host.open({ kind: 'run', id: run.id }) })),
     ...graph.crews.filter(crew => isBusy(crew) && !taken.has(crew.task?.id)).map(crew => strip({ state: crew.state === 'waiting' ? 'wait' : 'now', sign: crew.name, title: crew.task?.title ?? '', note: crew.members.find(({ state }) => state === 'working' || state === 'checking')?.doing ?? crew.task?.step, marks: crewMarks(crew), open: () => host.open({ kind: 'crew', id: crew.id }) })),
-    ...office.sessions.filter(({ state, parent }) => state === 'busy' && !parent).slice(0, 8).map(row => strip({ state: 'now', sign: row.source ?? '', title: row.title || row.project, note: [row.project, row.tool].filter(Boolean).join(' · '), at: ago(row.updated), open: () => host.open({ kind: 'session', id: row.id }) })),
+    ...office.sessions.filter(({ state, parent }) => state === 'busy' && !parent).slice(0, 8).map(row => strip({ state: 'now', sign: row.source ?? '', title: row.title || row.project, note: [row.project, actionOf(row)].filter(Boolean).join(' · '), at: ago(row.updated), open: () => host.open({ kind: 'session', id: row.id }) })),
   ]
 }
 

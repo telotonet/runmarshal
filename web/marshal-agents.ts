@@ -8,8 +8,8 @@ import type { Outside } from '../src/external.ts'
 import { actionOf } from './outside.ts'
 import { helperName, helpersOf } from './marshal-map.ts'
 import type { Pair } from '../src/reach.ts'
-import type { FoundProjects, GraphCrew, NodeState } from '../src/types.ts'
-import { span, tokensLine, voiceLine } from './graph.ts'
+import type { FoundProjects, GraphCrew, GraphMember, NodeState } from '../src/types.ts'
+import { span, stateLine, tokensLine, voiceLine } from './graph.ts'
 
 // Every agent on this Mac: the crews, and the sessions the owner has opened himself in other programs. Any two of those can be tied.
 
@@ -134,6 +134,11 @@ export function sessionPanel(host: Host, id: string): Child[] | undefined {
 let looked: { crew: string, step: string } | undefined, work: { id: string, at: number, entries?: Entry[], error?: string } | undefined
 const MARK: Partial<Record<NodeState, string>> = { done: 'done', working: 'now', checking: 'now', you: 'you', failed: 'bad' }
 
+/** What he is at now; who has said nothing for long does not seem busy. */
+export function nowLine(member: GraphMember | undefined, now = Date.now()): string | undefined {
+  const state = member && stateLine(member, now)
+  return state?.startsWith(tr('Молчит')) ? state : voiceLine(member?.voice) ?? member?.doing
+}
 /** The way of a task from hand to hand: what came out of each part, and by a click all that was done in it. */
 function stages(host: Host, crew: GraphCrew): Child {
   const stops = crew.task?.course?.stops
@@ -142,7 +147,7 @@ function stages(host: Host, crew: GraphCrew): Child {
   return el('ol', 'steps', ...stops.map(stop => {
     const member = crew.members.find(({ id }) => id === stop.member), runs = stop === now, whole = !['plan', 'check', 'review', 'accept'].includes(stop.id), open = looked?.crew === crew.id && looked.step === stop.id
     const about = [stop.kind === 'plan' || stop.kind === 'build' ? stop.who : '', runs && stop.since ? span(Date.now() - stop.since) : stop.ms ? span(stop.ms) : '', tokensLine(stop.spent)].filter(Boolean).join(' · ')
-    const line = runs ? voiceLine(member?.voice) ?? member?.doing ?? stop.line : stop.line
+    const line = runs ? nowLine(member) ?? stop.line : stop.line
     return el('li', MARK[stop.state] ?? 'next', whole && stop.state !== 'next' ? button(stop.title, 'text', () => { looked = open ? undefined : { crew: crew.id, step: stop.id }; host.draw() }) : el('b', '', stop.title),
       about && el('small', '', about), line && el('p', '', line), open && record(host, stop.id))
   }))

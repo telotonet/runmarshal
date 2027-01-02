@@ -228,6 +228,9 @@ test('the panel of a team tells what came out of each part, and a part opens wit
   await page.run(`[...document.querySelectorAll('.crew')].find(node => node.textContent === 'Сайт студии').click()`)
   await page.until(`document.querySelectorAll('#drawer .steps li').length > 2`)
   assert.match(await page.run(`document.querySelector('#drawer .steps').innerText`), /Верстальщик · 11 мин · 58 тыс\.[\s\S]*Страница готова[\s\S]*Думает: /)
+  await page.run(`import('/ui/marshal-agents.ts').then(({ nowLine }) => { const now = Date.now(), member = { state: 'working', doing: 'читает total.ts' }; window.lines = [nowLine({ ...member, signalAt: now - 1000 }), nowLine({ ...member, signalAt: now - 7 * 60_000 })] }); 0`)
+  await page.until(`window.lines`)
+  assert.deepEqual(await page.run(`lines`), ['читает total.ts', 'Молчит 7 мин'])
   const part = `[...document.querySelectorAll('#drawer .steps li > button')].find(node => node.closest('li').matches('.done'))`
   await page.until(part)
   await page.run(`${part}.click()`)
