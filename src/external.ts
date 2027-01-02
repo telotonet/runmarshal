@@ -16,6 +16,7 @@ export interface Outside {
   source?: string, id: string, parent: string | null, project: string, title: string, agent: string, model: string,
   state: State, updated: number, tool?: string, status?: string
   crew?: string // whose folder it works in, only for the page
+  hidden?: true // the owner has put it away, or its parent
 }
 export interface Snapshot {
   issues?: string[], sessions: Outside[], limited: boolean, error?: 'missing' | 'unavailable'
@@ -66,6 +67,16 @@ export function outside(owned: Set<string>, file = join(process.env.XDG_DATA_HOM
   } finally {
     db?.close()
   }
+}
+
+export interface Hidden { id: string, at: number, busy?: true }
+/** Marks what the owner has put away. What had ended comes back when it is written to again; what was at work is his to bring back. */
+export function veil(rows: Outside[], hidden: Hidden[]): Outside[] {
+  if (!hidden.length) return rows
+  const byId = new Map(rows.map(row => [row.id, row]))
+  const away = new Set(hidden.filter(({ id, at, busy }) => busy || (byId.get(id)?.updated ?? 0) <= at + 5000).map(({ id }) => id))
+  const under = (row: Outside, seen = new Set<string>()): boolean => away.has(row.id) || Boolean(row.parent && !seen.has(row.id) && byId.has(row.parent) && under(byId.get(row.parent)!, seen.add(row.id)))
+  return rows.map(row => under(row) ? { ...row, hidden: true } : row)
 }
 
 /** How many sessions are at work. One that waits for its helpers is, too. */

@@ -1,0 +1,54 @@
+/* Every look of the page. A theme is its surfaces, its inks, four states and six colours for the map; all else is mixed from them. */
+:root, [data-theme=light] { color-scheme: light;
+  --desk: #e9eaf0; --field: #f5f6fa; --strip: #ffffff; --hover: #f0f2f8; --rim: #d5d8e2; --ink: #181a22; --ink-2: #4a4e5e; --ink-3: #5f6578;
+  --go: #2f5fe0; --signal: #b83b0a; --bad: #b3261e; --done: #1d7a4c; --h0: #2f6fe0; --h1: #c2347e; --h2: #8a6d00; --h3: #7a48d6; --h4: #0f8579; --h5: #b4530f }
+[data-theme=dark] { color-scheme: dark;
+  --desk: #0d0e12; --field: #131419; --strip: #1c1e26; --hover: #262935; --rim: #2f323e; --ink: #ecedf3; --ink-2: #b4b7c4; --ink-3: #9195a5;
+  --go: #7aa7ff; --signal: #ff9657; --bad: #ff7d86; --done: #7fd6a0; --h0: #6ea3ff; --h1: #ff86b6; --h2: #e8cb62; --h3: #b695ff; --h4: #4fcfc0; --h5: #f0a05a }
+[data-theme=black] { color-scheme: dark;
+  --desk: #000000; --field: #000000; --strip: #121214; --hover: #1e1e23; --rim: #2b2b31; --ink: #f5f5f7; --ink-2: #b6b6bf; --ink-3: #8e8e99;
+  --go: #8ab4ff; --signal: #ff9657; --bad: #ff7d86; --done: #7fd6a0; --h0: #6ea3ff; --h1: #ff86b6; --h2: #e8cb62; --h3: #b695ff; --h4: #4fcfc0; --h5: #f0a05a }
+[data-theme=monokai] { color-scheme: dark;
+  --desk: #1d1e19; --field: #272822; --strip: #32332b; --hover: #3e3f35; --rim: #4b4a40; --ink: #f8f8f2; --ink-2: #cfcfc2; --ink-3: #aeaa94;
+  --go: #66d9ef; --signal: #fd971f; --bad: #ff7ba6; --done: #a6e22e; --h0: #66d9ef; --h1: #ff4f8b; --h2: #e6db74; --h3: #ae81ff; --h4: #a6e22e; --h5: #fd971f }
+[data-theme=dracula] { color-scheme: dark;
+  --desk: #21222c; --field: #282a36; --strip: #343746; --hover: #404358; --rim: #4a4e66; --ink: #f8f8f2; --ink-2: #cfd0dc; --ink-3: #abb0ce;
+  --go: #c9a5ff; --signal: #ffb86c; --bad: #ff8f8f; --done: #50fa7b; --h0: #8be9fd; --h1: #ff79c6; --h2: #f1fa8c; --h3: #bd93f9; --h4: #50fa7b; --h5: #ffb86c }
+[data-theme=nord] { color-scheme: dark;
+  --desk: #272c36; --field: #2e3440; --strip: #3b4252; --hover: #465064; --rim: #4f5a70; --ink: #eceff4; --ink-2: #d8dee9; --ink-3: #b6c0d1;
+  --go: #93cbdb; --signal: #f0ab90; --bad: #f2a3ab; --done: #a3be8c; --h0: #88c0d0; --h1: #c895bf; --h2: #ebcb8b; --h3: #81a1c1; --h4: #a3be8c; --h5: #d08770 }
+[data-theme=tokyo] { color-scheme: dark;
+  --desk: #16161e; --field: #1a1b26; --strip: #24283b; --hover: #2f3550; --rim: #3b4261; --ink: #dfe4ff; --ink-2: #b4bce0; --ink-3: #98a1ca;
+  --go: #7aa2f7; --signal: #ff9e64; --bad: #f7869b; --done: #9ece6a; --h0: #7aa2f7; --h1: #f7768e; --h2: #e0af68; --h3: #bb9af7; --h4: #73daca; --h5: #ff9e64 }
+[data-theme=gruvbox] { color-scheme: dark;
+  --desk: #1d2021; --field: #282828; --strip: #34312f; --hover: #433e3a; --rim: #504945; --ink: #fbf1c7; --ink-2: #d5c4a1; --ink-3: #b8a991;
+  --go: #8fb5a6; --signal: #fe8a2b; --bad: #ff8573; --done: #b8bb26; --h0: #83a598; --h1: #d3869b; --h2: #fabd2f; --h3: #c58fd0; --h4: #8ec07c; --h5: #fe8019 }
+[data-theme=solarized] { color-scheme: light;
+  --desk: #eee8d5; --field: #fdf6e3; --strip: #fffdf5; --hover: #f5eedb; --rim: #ddd5bd; --ink: #073642; --ink-2: #475b62; --ink-3: #586a70;
+  --go: #1a6498; --signal: #b03c0c; --bad: #bd2320; --done: #5f7000; --h0: #1f7fc2; --h1: #d33682; --h2: #977100; --h3: #6c71c4; --h4: #1f8a82; --h5: #cb4b16 }
+[data-theme=rose] { color-scheme: light;
+  --desk: #f2e9e1; --field: #faf4ed; --strip: #fffaf3; --hover: #f5ece2; --rim: #dfd3c9; --ink: #3f3a5c; --ink-2: #5d5878; --ink-3: #69637f;
+  --go: #735699; --signal: #a8480f; --bad: #a83a55; --done: #286983; --h0: #286983; --h1: #b4637a; --h2: #a46a0a; --h3: #8a72a5; --h4: #3f828e; --h5: #c0625d }
+
+:root {
+  --line: var(--rim); --shade: 0 1px 2px #0000001a;
+  --go-soft: color-mix(in srgb, var(--go) 20%, var(--strip)); --signal-soft: color-mix(in srgb, var(--signal) 18%, var(--strip)); --bad-soft: color-mix(in srgb, var(--bad) 18%, var(--strip));
+  --k: 1.07; --text: 'Avenir Next', system-ui, -apple-system, 'Segoe UI', sans-serif; --num: var(--text); --mono: ui-monospace, 'SF Mono', Menlo, monospace;
+}
+[data-font=system] { --text: system-ui, -apple-system, 'Segoe UI', sans-serif }
+[data-font=round] { --text: ui-rounded, 'SF Pro Rounded', 'Arial Rounded MT Bold', system-ui, sans-serif }
+[data-font=serif] { --text: ui-serif, 'New York', Charter, Georgia, serif }
+[data-font=mono] { --text: var(--mono) }
+
+/* The map and the older page call the same colours by other names. */
+html[data-theme], html[data-theme] .graph {
+  --ground: var(--field); --plate: var(--strip); --well: var(--hover); --edge: var(--rim); --action: var(--go); --tint: var(--go-soft); --grid: var(--rim);
+  --working: var(--go); --checking: var(--h3); --waiting: var(--h2); --you: var(--signal); --failed: var(--bad);
+}
+html[data-theme] .graph {
+  color-scheme: inherit; font-family: var(--text); --ink: inherit; --ink-2: inherit; --ink-3: inherit; --done: inherit;
+  --line: color-mix(in srgb, var(--ink-3) 62%, var(--field)); --spare: var(--ink-3); --area: var(--ink-3);
+  --team-0: var(--h0); --team-1: var(--h1); --team-2: var(--h2); --team-3: var(--h3); --team-4: var(--h4); --team-5: var(--h5);
+  --team-6: color-mix(in oklab, var(--h0) 74%, var(--ink)); --team-7: color-mix(in oklab, var(--h1) 74%, var(--ink)); --team-8: color-mix(in oklab, var(--h2) 74%, var(--ink));
+  --team-9: color-mix(in oklab, var(--h3) 74%, var(--ink)); --team-10: color-mix(in oklab, var(--h4) 74%, var(--ink)); --team-11: color-mix(in oklab, var(--h5) 74%, var(--ink));
+}

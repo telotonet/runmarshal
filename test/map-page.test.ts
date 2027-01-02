@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import type { AddressInfo } from 'node:net'
 import { after, before, test } from 'node:test'
 import type { Outside } from '../src/external.ts'
-import { working } from '../src/external.ts'
+import { veil, working } from '../src/external.ts'
 import type { Pair } from '../src/reach.ts'
 import { demo, serve } from '../web/demo.ts'
 import { hasChrome, openChrome } from './chrome.ts'
@@ -79,4 +79,99 @@ test('on the map the owner looks into a helper, ties two sessions with the mouse
   await page.until(`sent.length === 2 && !document.querySelector('.whom')`)
   assert.deepEqual(await page.run('sent'), ['Codex:s2', 'OpenCode:s3'].map(id => [`/api/outside/${id}`, '{"text":"Заканчивайте"}']))
   await page.close()
+})
+
+test('what the owner has put away is off the map with its helpers, and comes back when it is written to', () => {
+  const rows = [row('ended', { state: 'idle', updated: now - HOUR }), row('helper', { parent: 'ended', state: 'idle', updated: now - HOUR }), row('busy')]
+  const away = (list: Outside[]) => list.filter(({ hidden }) => hidden).map(({ id }) => id)
+  const hidden = [{ id: 'ended', at: now - 60_000 }, { id: 'busy', at: now - 60_000, busy: true as const }]
+  assert.deepEqual(away(veil(rows, hidden)), ['ended', 'helper', 'busy'])
+  assert.deepEqual(mapGraph(demo(0, now), veil(rows, hidden), [], 24, now).crews, [])
+  assert.deepEqual(away(veil([{ ...rows[0]!, updated: now }, rows[2]!], hidden)), ['busy'], 'one that was at work when put away stays away')
+  assert.equal(veil(rows, []), rows)
+})
+
+const open = async (query: string, width = 1440) => {
+  const page = await chrome.open(`http://127.0.0.1:${(service.server.address() as AddressInfo).port}/ui/marshal?live=0&${query}#demo`, width, 900)
+  await page.until(`document.querySelector('.graph')?.dataset.still`)
+  return page
+}
+type Spot = { x: number, y: number }
+const spots = (page: Page) => page.run<Record<string, Spot>>(`Object.fromEntries([...document.querySelectorAll('.graph [data-id$="/lead"]')].map(node => { const { x, y, width, height } = node.getBoundingClientRect(); return [node.dataset.id, { x: x + width / 2, y: y + height / 2 }] }))`)
+
+test('everybody stays in his place after a reload, those who were dragged too, and one put away does not move the others', { skip: !hasChrome, timeout: 60_000 }, async () => {
+  const page = await open('places'), still = () => page.until(`document.querySelector('.graph')?.dataset.still`), moved = lead('OpenCode:s3')
+  const shape = (at: Record<string, Spot>) => { const a = at[lead('Codex:s2')]!, b = at['site/lead'] ?? Object.values(at)[0]!, k = Math.hypot(a.x - b.x, a.y - b.y); return Object.fromEntries(Object.entries(at).map(([id, { x, y }]) => [id, [(x - a.x) / k, (y - a.y) / k]])) }
+  const same = (was: Record<string, Spot>, now: Record<string, Spot>, what: string) => { const [a, b] = [shape(was), shape(now)]; for (const id of Object.keys(b)) assert.ok(Math.hypot(a[id]![0]! - b[id]![0]!, a[id]![1]! - b[id]![1]!) < 0.03, `${what}: ${id}`) }
+  await page.until(`localStorage.getItem('map-places')`)
+  const from = (await spots(page))[moved]!
+  await page.press(from.x, from.y)
+  for (const part of [0.3, 1]) await page.moveTo(from.x + 90 * part, from.y + 40 * part)
+  await page.release(from.x + 90, from.y + 40)
+  await still()
+  await new Promise(done => setTimeout(done, 400))
+  const was = await spots(page)
+  await page.run(`window.old = true; location.reload(); 0`)
+  await page.until(`!window.old && document.querySelector('.graph')?.dataset.still && document.querySelector('.graph [data-id$="/lead"]')`)
+  same(was, await spots(page), 'after the reload')
+
+  // By the right button he puts one away, and brings it back from the list.
+  const { x, y } = (await spots(page))[moved]!
+  for (const type of ['mousePressed', 'mouseReleased']) await page.say('Input.dispatchMouseEvent', { type, x, y, button: 'right', clickCount: 1 })
+  await page.until(`(() => { const found = [...document.querySelectorAll('.menu-item')].find(node => node.textContent.startsWith('Скрыть с карты')); found?.click(); return found })()`)
+  await page.until(`document.querySelector('.over')?.innerText.includes('скрыто: 1') && !document.querySelector('[data-id="${moved}"]')`)
+  await still()
+  same(was, await spots(page), 'after one is put away')
+  await page.run(`location.hash = 'agents'`)
+  await page.until(`(() => { const box = [...document.querySelectorAll('details')].find(node => node.innerText.includes('Скрытые: 1')); if (box) box.open = true; const found = box && [...box.querySelectorAll('button')].find(node => node.textContent === 'Вернуть'); found?.click(); return found })()`)
+  await page.until(`![...document.querySelectorAll('summary')].some(node => node.textContent.startsWith('Скрытые'))`)
+  await page.close()
+})
+
+test('an answer is drawn as its Markdown says, and nothing of it becomes a tag of the page', { skip: !hasChrome, timeout: 30_000 }, async () => {
+  const page = await open('rich')
+  await page.run(`import('/ui/rich.ts').then(({ rich }) => { window.rich = rich }); 0`)
+  await page.until(`window.rich`)
+  const draw = (text: string) => page.run<string>(`rich(${JSON.stringify(text)}).innerHTML`)
+  const table = await draw('Итог:\n| что | сколько |\n|---|--:|\n| **A** | `a|b` |\n| B | x \\| y<br>z |\n\nдальше')
+  assert.match(table, /^<p>Итог:<\/p><div class="table" tabindex="0"><table><thead><tr><th>что<\/th><th style="text-align: right;">сколько<\/th>/)
+  assert.match(table, /<td><b>A<\/b><\/td><td style="text-align: right;"><code>a\|b<\/code><\/td>/)
+  assert.match(table, /x \| y\nz<\/td><\/tr><\/tbody><\/table><\/div><p>дальше<\/p>$/)
+  assert.equal(await draw('1. раз\n   - внутри\n\n2. два'), '<ol><li>раз<ul><li>внутри</li></ul></li><li>два</li></ol>')
+  assert.equal(await draw('snake_case_x и 2 * 3 * 4, *курсив*, ~~нет~~'), '<p>snake_case_x и 2 * 3 * 4, <em>курсив</em>, <s>нет</s></p>')
+  assert.equal(await draw('https://a.io/x_y, [файл](src/a.ts)'), '<p><a href="https://a.io/x_y" target="_blank" rel="noreferrer">a.io/x_y</a>, <code>файл</code></p>')
+  assert.equal(await draw('<img src=x onerror=alert(1)> [x](javascript:alert)'), '<p>&lt;img src=x onerror=alert(1)&gt; <code>x</code></p>')
+  const code = await draw('```ts\nconst a = **1**\n```')
+  assert.match(code, /<small>ts<\/small>.*<pre>const a = \*\*1\*\*<\/pre>/)
+  assert.match(await draw('```\nне закрыт'), /<pre>не закрыт<\/pre>/)
+  await page.close()
+})
+
+test('a theme, a font and a size are chosen with the mouse and stay after a reload', { skip: !hasChrome, timeout: 30_000 }, async () => {
+  const page = await open('look')
+  const press = (text: string) => page.until(`(() => { const found = [...document.querySelectorAll('button')].find(node => node.textContent === ${JSON.stringify(text)}); found?.click(); return found })()`)
+  await press('Внешний вид')
+  await press('Monokai')
+  await page.until(`document.documentElement.dataset.theme === 'monokai'`)
+  await press('С засечками')
+  await page.run(`const range = document.querySelector('#look-size'); range.value = '19'; range.dispatchEvent(new Event('input')); 0`)
+  await page.run(`window.old = true; location.reload(); 0`)
+  await page.until(`!window.old && document.querySelector('.graph')`)
+  assert.deepEqual(await page.run(`[document.documentElement.dataset.theme, document.documentElement.dataset.font, getComputedStyle(document.body).backgroundColor, Math.round(19 / 15 * 100) / 100 === Math.round(getComputedStyle(document.documentElement).getPropertyValue('--k') * 100) / 100]`), ['monokai', 'serif', 'rgb(29, 30, 25)', true])
+  await page.run(`localStorage.clear(); 0`)
+  await page.close()
+})
+
+test('in every theme the words are readable', async () => {
+  const { readFileSync } = await import('node:fs'), { THEMES } = await import('../web/look.ts')
+  const css = readFileSync(new URL('../web/themes.css', import.meta.url), 'utf8')
+  const light = (hex: string) => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16) / 255).map(part => part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4).reduce((sum, part, i) => sum + part * [0.2126, 0.7152, 0.0722][i]!, 0)
+  const contrast = (a: string, b: string) => { const [x, y] = [light(a), light(b)].sort((a, b) => b - a) as [number, number]; return (x + 0.05) / (y + 0.05) }
+  const poor: string[] = []
+  for (const [id] of THEMES.slice(1)) {
+    const [, body] = new RegExp(`\\[data-theme=${id}\\] \\{([^}]*)\\}`).exec(css)!, colour = Object.fromEntries([...body!.matchAll(/--([\w-]+): (#\w{6})/g)].map(([, name, hex]) => [name, hex!]))
+    for (const ground of ['desk', 'field', 'strip']) for (const [names, least] of [[['ink', 'ink-2', 'ink-3', 'go', 'signal', 'bad'], 4.5], [['h0', 'h1', 'h2', 'h3', 'h4', 'h5'], 3]] as const)
+      for (const name of names) if (!(contrast(colour[name]!, colour[ground]!) >= least)) poor.push(`${id}: ${name} on ${ground} ${contrast(colour[name]!, colour[ground]!).toFixed(2)}`)
+  }
+  assert.deepEqual(poor, [])
 })

@@ -5,7 +5,8 @@ import type { Job } from './clock.ts'
 import { aiOf, getConfig, own, updateConfig } from './config.ts'
 import { Chat } from './digest.ts'
 import type { Digest, DigestSettings, Unclear } from './digest.ts'
-import { working } from './external.ts'
+import { veil, working } from './external.ts'
+import type { Hidden } from './external.ts'
 import type { Outside } from './external.ts'
 import { Flows, STEP_TITLES, TEMPLATES } from './flow.ts'
 import type { Flow, Run } from './flow.ts'
@@ -90,17 +91,19 @@ export class Office {
     return this.seen.rows
   }
 
+  private shown = (): Outside[] => veil(this.sessions().sessions, this.store.docs<Hidden>('hidden'))
+
   /** For the hub, which shows it on the phone. What may leave this Mac is decided there. */
   brief(): Brief {
     return {
       runs: this.flows.runs(), letters: this.outbox.waiting().map(({ run }) => run), unclear: this.store.docs<Unclear>('unclear').length,
-      locked: Object.values(this.passes.all()).filter(({ locked }) => locked).length, sessions: working(this.sessions().sessions),
+      locked: Object.values(this.passes.all()).filter(({ locked }) => locked).length, sessions: working(this.shown().filter(({ hidden }) => !hidden)),
     }
   }
 
   /** All the page needs at once. */
   async view(runner: Deps['runner']): Promise<OfficeView> {
-    const config = getConfig(), { sessions, limited } = this.sessions(), pairs = this.reach.pairs()
+    const config = getConfig(), { limited } = this.sessions(), sessions = this.shown(), pairs = this.reach.pairs()
     const ais = (() => { try { return runner.ais({ project: process.env.HOME ?? '/' }).offers.map(({ ai, name, now }) => ({ ai, name, now })) } catch { return [] } })()
     const all = services(this.store), trackers = Object.keys(config.trackers ?? {}), runs = this.flows.runs(), ofRuns = new Set(runs.map(({ task }) => task))
     return {
@@ -129,6 +132,15 @@ export class Office {
 
       case 'GET outside/:id': return { entries: read(key), letters: this.reach.letters(key) }
       case 'POST outside/:id': return this.reach.say(key, String((await body()).text ?? ''))
+      case 'POST hidden': {
+        const { ids, on } = await body(), rows = this.sessions().sessions, now = Date.now()
+        if (!Array.isArray(ids) || ids.length > 200 || ids.some(id => typeof id !== 'string')) throw new Error(tr('Что скрыть?'))
+        for (const id of ids as string[]) {
+          if (on === false) this.store.dropDoc('hidden', id)
+          else if (rows.some(row => row.id === id)) this.store.putDoc<Hidden>('hidden', id, { id, at: now, ...(working(rows.filter(row => row.id === id || row.parent === id)) && { busy: true as const }) })
+        }
+        return done
+      }
       case 'DELETE letters/:id': return this.reach.drop(key), done
       case 'POST pairs': { const { a, b, note, live } = await body(); return this.reach.link(String(a), String(b), { note, live: live !== false }) }
       case 'PATCH pairs/:id': return this.reach.setLive(key, (await body()).live === true), done
@@ -224,7 +236,7 @@ export class Office {
 const nameOf = (ai?: string) => ai && (aiOf(getConfig(), ai)?.config.name ?? ai)
 
 /** What only the page may ask for: an agent with the main token must not press the buttons of the owner. */
-export const OFFICE_ROUTES = [
+export const OFFICE_ROUTES = ['POST hidden', 
   'GET office', 'POST marshal', 'DELETE marshal', 'PATCH marshal', 'POST marshal/:id/stop', 'POST marshal/:id/press',
   'GET outside/:id', 'POST outside/:id', 'DELETE letters/:id', 'POST pairs', 'PATCH pairs/:id', 'DELETE pairs/:id',
   'POST flows', 'DELETE flows/:id', 'POST flows/:id/begin', 'POST flows/:id/look', 'POST flows/:id/check', 'GET flows/:id/hints', 'GET runs/:id/changes', 'POST runs/:id', 'POST out/:id', 'POST unclear/:id', 'PATCH digest', 'POST digest',

@@ -50,7 +50,8 @@ export const crewNote = (crew: GraphCrew) => crew.locked ? tr('закрыт, п�
 export function agentsView(host: Host): Child[] {
   const { office, graph } = host, find = typed('agents-find').toLowerCase(), helpers = new Map<string, number>()
   for (const { parent } of office.sessions) if (parent) helpers.set(parent, (helpers.get(parent) ?? 0) + 1)
-  const rows = office.sessions.filter(row => !row.parent && (!find || `${row.source} ${row.title} ${row.project} ${row.model}`.toLowerCase().includes(find))).sort((a, b) => Number(b.state === 'busy') - Number(a.state === 'busy') || b.updated - a.updated)
+  const away = office.sessions.filter(row => row.hidden && !row.parent), bring = (ids: string[], on: boolean) => () => void host.attempt(() => host.api('/api/hidden', 'POST', { ids, on }))
+  const rows = office.sessions.filter(row => !row.parent && !row.hidden && (!find || `${row.source} ${row.title} ${row.project} ${row.model}`.toLowerCase().includes(find))).sort((a, b) => Number(b.state === 'busy') - Number(a.state === 'busy') || b.updated - a.updated)
   const box = input('agents-find', '', { hint: tr('Проект, название, программа'), type: 'search' }), most = typed('agents-all') ? 200 : 12
   box.ariaLabel = tr('Найти сессию')
   box.addEventListener('input', host.draw)
@@ -61,7 +62,9 @@ export function agentsView(host: Host): Child[] {
       !graph.crews.length && empty(tr('Команд пока нет'), tr('Команда появится вместе с первым проектом.'), button(tr('Добавить проект'), 'main', () => host.open({ kind: 'project' })))),
     el('section', 'part', el('header', '', el('h2', '', tr('Ваши сессии')), box), ...rows.slice(0, most).map(row => sessionRow(host, row, helpers.get(row.id) ?? 0)),
       rows.length > most && button(tr`Показать ещё ${rows.length - most}`, 'text', () => { write('agents-all', 'yes'); host.draw() }),
-      !rows.length && el('p', 'none', find ? tr('Ничего не нашлось.') : tr('Запустите Claude Code, Codex или OpenCode в любой папке, и сессия появится здесь.')))]
+      !rows.length && el('p', 'none', find ? tr('Ничего не нашлось.') : tr('Запустите Claude Code, Codex или OpenCode в любой папке, и сессия появится здесь.'))),
+    away.length > 0 && !linking && el('section', 'part', fold(tr`Скрытые: ${away.length}`, false, button(tr('Вернуть все'), 'text', bring(away.map(({ id }) => id), false)),
+      ...away.map(row => el('div', 'put-away', sessionRow(host, row, 0), button(tr('Вернуть'), '', bring([row.id], false))))))]
 }
 
 // ---------- panels ----------
@@ -94,7 +97,8 @@ export function sessionPanel(host: Host, id: string): Child[] | undefined {
   ]
   return [
     el('header', '', el('small', '', [row.source, row.project, row.model].filter(Boolean).join(' · ')), el('h2', '', sessionName(row)), el('p', mark === 'now' ? 'go' : '', `${words} · ${ago(row.updated)}`),
-      el('div', 'acts links', button(tr('Связать с другой'), 'text', () => startLink(host, id)))),
+      el('div', 'acts links', button(tr('Связать с другой'), 'text', () => startLink(host, id)),
+        button(row.hidden ? tr('Вернуть на карту') : tr('Скрыть с карты'), 'text', () => void host.attempt(() => host.api('/api/hidden', 'POST', { ids: [id], on: !row.hidden })).then(done => { if (done && !row.hidden) host.open() })))),
     helpers.length > 0 && fold(busy ? tr`Субагенты: ${helpers.length}, работают ${busy}` : tr`Субагенты: ${helpers.length}`, busy > 0, ...helpers.slice(0, 40).map(helper =>
       strip({ state: STATES[helper.state][0], sign: '', title: helperName(helper), note: [STATES[helper.state][1], helper.state === 'busy' && actionOf(helper)].filter(Boolean).join(' · '), at: ago(helper.updated), open: () => host.open({ kind: 'session', id: helper.id }) }))),
     list, ...letters.map(({ text, state, error, id }) => el('div', 'letter', el('p', '', text.slice(0, 300)), el('small', state === 'failed' ? 'wrong' : '', state === 'waits' ? tr('Уйдёт, как только сессия закончит ход') : state === 'going' ? tr('Отвечает…') : tr`Не дошло: ${error ?? ''}`), state !== 'going' && button(tr('Убрать'), 'text', () => void host.attempt(() => host.api(`/api/letters/${id}`, 'DELETE'))))),

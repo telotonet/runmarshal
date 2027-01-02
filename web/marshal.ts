@@ -1,10 +1,11 @@
+import { lookPanel } from './look.ts'
 import { atWork } from './outside.ts'
 import { drawMap, leaveMap, tiePanel } from './marshal-map.ts'
 import { tr } from './language.ts'
 import { button, el } from './parts.ts'
 import type { Child } from './parts.ts'
 import { reader } from './live.ts'
-import { kept, tab } from './kept.ts'
+import { door, kept, tab } from './kept.ts'
 import { enter, local, reopen, requestPage, ticket } from './peers.ts'
 import { agentsView, crewPanel, projectPanel, sessionPanel } from './marshal-agents.ts'
 import { homeView, isBusy } from './marshal-chat.ts'
@@ -26,7 +27,7 @@ const VIEWS: Record<string, [title: string, view: (host: Host) => Child[]]> = {
 }
 const PANELS: Record<Panel['kind'], (host: Host, panel: Panel) => Child[] | undefined> = {
   run: (host, { id }) => runPanel(host, id!), step: (host, { id, at }) => stepPanel(host, id!, at!), flow: (host, { id }) => flowPanel(host, id),
-  session: (host, { id }) => sessionPanel(host, id!), crew: (host, { id }) => crewPanel(host, id!), check: (host, { id }) => checkPanel(host, id!), project: host => projectPanel(host), tie: tiePanel,
+  session: (host, { id }) => sessionPanel(host, id!), crew: (host, { id }) => crewPanel(host, id!), check: (host, { id }) => checkPanel(host, id!), project: host => projectPanel(host), tie: tiePanel, look: lookPanel,
 }
 class Locked extends Error {}
 
@@ -77,6 +78,7 @@ const host = {
   },
 } as Host
 
+const wide = () => door.get('drawer-wide') === 'yes'
 const find = () => { if (ready) openFind(host, Object.entries(VIEWS).map(([id, [title]]) => [id, title])) }
 function search(): HTMLElement {
   const node = button(/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K', 'keys', find)
@@ -85,7 +87,7 @@ function search(): HTMLElement {
 }
 
 function rail(): Child[] {
-  const wait = asks(host).length, { runs } = host.office, busy = atWork(host.office.sessions).length + host.graph.crews.filter(isBusy).length
+  const wait = asks(host).length, { runs } = host.office, busy = atWork(host.office.sessions.filter(({ hidden }) => !hidden)).length + host.graph.crews.filter(isBusy).length
   const counts: Record<string, number> = { you: wait, flows: runs.filter(({ state }) => state !== 'done' && state !== 'stopped').length, agents: busy }
   const item = (id: string, title: string) => {
     const node = el('a', `item${view === id ? ' on' : ''}${id === 'you' && wait ? ' need' : ''}`, el('span', '', title), counts[id] ? el('b', '', String(counts[id])) : false)
@@ -101,7 +103,7 @@ function rail(): Child[] {
       node.append(el('i'), el('span', '', crew.name))
       return node
     })),
-    el('div', 'low', button(tr('Настройка команд'), '', () => host.go('map:')), button(tr('Настройки'), '', () => host.go('map:settings:'))),
+    el('div', 'low', button(tr('Внешний вид'), '', () => host.open({ kind: 'look' })), button(tr('Настройка команд'), '', () => host.go('map:')), button(tr('Настройки'), '', () => host.go('map:settings:'))),
   ]
 }
 
@@ -114,7 +116,7 @@ function draw(): void {
   const inside = host.panel && PANELS[host.panel.kind](host, host.panel), drawer = $('drawer')
   drawer.hidden = !inside
   document.body.classList.toggle('drawn', Boolean(inside))
-  if (inside) { const close = button('×', 'icon close', () => host.open()); close.ariaLabel = tr('Закрыть'); drawer.dataset.kind = host.panel!.kind; fill(drawer, [close, ...inside], draw) } else if (host.panel) host.panel = undefined
+  if (inside) { const close = button('×', 'icon close', () => host.open()); close.ariaLabel = tr('Закрыть'); drawer.dataset.kind = host.panel!.kind; const widen = button(wide() ? '⇥' : '⇤', 'icon widen', () => { door.set('drawer-wide', wide() ? '' : 'yes'); draw() }); widen.ariaLabel = widen.title = wide() ? tr('Сузить') : tr('Раздвинуть'); document.body.classList.toggle('wide', wide()); fill(drawer, [widen, close, ...inside], draw) } else if (host.panel) host.panel = undefined
   const wait = asks(host).length
   document.title = `${wait ? `(${wait}) ` : ''}${VIEWS[view][0]} · RunMarshal`
 }

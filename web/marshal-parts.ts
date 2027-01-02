@@ -5,7 +5,7 @@ import type { Child } from './parts.ts'
 import type { OfficeView } from '../src/office.ts'
 import type { Graph } from '../src/types.ts'
 
-export type Panel = { kind: 'run' | 'step' | 'flow' | 'session' | 'crew' | 'project' | 'check' | 'tie', id?: string, at?: number, to?: string }
+export type Panel = { kind: 'run' | 'step' | 'flow' | 'session' | 'crew' | 'project' | 'check' | 'tie' | 'look', id?: string, at?: number, to?: string }
 export interface Host {
   office: OfficeView
   graph: Graph
@@ -139,26 +139,7 @@ export function strip({ state, sign, title, note, marks, at, open }: { state: Ma
   return node
 }
 
-/** A little of Markdown: what AIs usually write. */
-export function rich(text: string): HTMLElement {
-  const root = el('div', 'rich')
-  const inline = (line: string): Child[] => line.split(/(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:[^)\s]+\)|https?:\/\/[^\s)]+)/).map(part =>
-    /^`.+`$/.test(part) ? el('code', '', part.slice(1, -1)) : /^\*\*.+\*\*$/.test(part) ? el('b', '', part.slice(2, -2))
-      : /^\[/.test(part) ? (([, name, url]) => link(name, url))(/^\[([^\]]+)\]\((.+)\)$/.exec(part) ?? ['', part, '']) : /^https?:/.test(part) ? link(part.replace(/^https?:\/\//, '').slice(0, 60), part) : part)
-  for (const [index, block] of text.split(/```/).entries()) {
-    if (index % 2) { root.append(el('pre', '', block.replace(/^\w*\n/, ''))); continue }
-    let list: HTMLElement | undefined, rest: string[] = []
-    const flush = () => { if (rest.length) root.append(el('p', '', ...rest.flatMap((line, i) => [...(i ? [el('br')] : []), ...inline(line)]))); rest = [] }
-    for (const line of block.split('\n')) {
-      const item = /^\s*(?:[-*•]|(\d+)[.)])\s+(.*)$/.exec(line), head = /^#{1,6}\s+(.*)$/.exec(line)
-      if (item) { flush(); if (!list || list.tagName !== (item[1] ? 'OL' : 'UL')) root.append(list = el(item[1] ? 'ol' : 'ul')); list.append(el('li', '', ...inline(item[2]))); continue }
-      list = undefined
-      if (head) { flush(); root.append(el('h4', '', ...inline(head[1]))) } else if (line.trim()) rest.push(line); else flush()
-    }
-    flush()
-  }
-  return root
-}
+export { rich } from './rich.ts'
 
 export const head = (title: string, about: string, ...actions: Child[]): HTMLElement =>
   el('header', 'head', el('div', '', el('h1', '', title), el('p', '', about)), el('div', 'acts', ...actions))

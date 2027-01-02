@@ -93,6 +93,7 @@ export function officeDemo(graph: () => Graph, tell: (kind: string, id: string, 
     }
     if (kind === 'outside') return method === 'POST' ? { ok: true } : { entries: [{ at: at(30), kind: 'user', text: tr('Перенеси базу на новый сервер, старую пока не трогай') }, { at: at(28), kind: 'tool', text: 'bash: pg_dump --format=custom shop' }, { at: at(24), kind: 'text', text: tr('База перенесена, **214 таблиц** сошлись по числу строк.\n\n- два индекса не создались: на диске осталось 3 ГБ\n- старая база не тронута\n\nМожно удалить копии за декабрь?') }], letters: [] }
     if (kind === 'letters') return drop(data.letters), { ok: true }
+    if (kind === 'hidden') { for (const row of data.sessions) if (body.ids.includes(row.id) || body.ids.includes(row.parent)) { if (body.on === false) delete row.hidden; else row.hidden = true } return { ok: true } }
     if (kind === 'pairs') {
       if (method === 'POST') data.pairs.push({ id: `p${Date.now()}`, a: body.a, b: body.b, note: body.note, live: body.live, seen: {}, sent: [], at: Date.now() })
       if (method === 'PATCH') find(data.pairs)!.live = body.live

@@ -147,4 +147,18 @@ test('a session that the owner has started himself is on the map, and a press le
   assert.match(await page.run<string>(`document.querySelector('#panel').innerText`), /Claude Code · shop · opus[^]*Почини корзину/)
   await page.run(`[...document.querySelectorAll('#panel button')].find(node => node.textContent === 'Открыть разговор').click()`)
   await page.until(`location.pathname === '/ui/marshal' && document.querySelector('#drawer h2')?.textContent === 'Чиню корзину'`)
+
+  // Put away on the real service: the files of the session stay as they were.
+  const ask = async (path: string, body?: object) => {
+    await page.run(`window.got = undefined; fetch('/api/${path}', { method: '${body ? 'POST' : 'GET'}', headers: { authorization: 'Bearer ' + localStorage.getItem('baton-page') }, body: ${body ? `JSON.stringify(${JSON.stringify(body)})` : 'undefined'} }).then(async answer => { window.got = { status: answer.status, data: await answer.json() } }); 0`)
+    await page.until(`window.got`)
+    return page.run<{ status: number, data: any }>(`window.got`)
+  }
+  const id = 'Claude Code:abc', hidden = async () => (await ask('office')).data.sessions.find((row: { id: string }) => row.id === id).hidden
+  assert.equal((await ask('hidden', { ids: [id] })).status, 200)
+  assert.equal(await hidden(), true)
+  await ask('hidden', { ids: [id], on: false })
+  assert.equal(await hidden(), undefined)
+  assert.equal((await ask('hidden', { ids: 'all' })).status >= 400, true)
+  assert.ok(readFileSync(join(log, 'abc.jsonl'), 'utf8').includes('Почини корзину'))
 })

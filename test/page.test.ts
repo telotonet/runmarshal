@@ -358,7 +358,7 @@ for (const [name, size] of [['a desktop', DESK], ['a phone', PHONE]] as const) {
     for (const id of ['shop', 'shop/lead']) {
       await page.run(`document.querySelector('[data-id="${id}"]').click()`)
       await page.until(`document.querySelector('#panel h2')`)
-      assert.deepEqual(await page.run(`[document.images.length, document.scripts.length, document.title]`), [0, 1, 'Нужны вы'])
+      assert.deepEqual(await page.run(`[document.images.length, document.scripts.length, document.title]`), [0, 2, 'Нужны вы'])
       assert.equal(await page.run('document.documentElement.scrollWidth'), size[0])
       assert.equal(await page.run(`document.getElementById('panel').scrollWidth > document.getElementById('panel').clientWidth`), false)
     }

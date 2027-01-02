@@ -1,13 +1,15 @@
 import { tr } from './language.ts'
 import { mountGraph } from './graph.ts'
-import type { GraphView } from './graph.ts'
+import type { GraphView, MenuTarget, Placed } from './graph.ts'
 import { button, el, plural } from './parts.ts'
 import type { Child } from './parts.ts'
 import { isBusy, missed, sendWord } from './marshal-chat.ts'
 import { sessionName } from './marshal-agents.ts'
 import { area, empty, field, fill, forget, input, main, quiet, tick, typed } from './marshal-parts.ts'
 import type { Host, Panel } from './marshal-parts.ts'
-import { actionOf, atWork } from './outside.ts'
+import { closeMenu, openMenu } from './menu.ts'
+import type { Item } from './menu.ts'
+import { actionOf } from './outside.ts'
 import { door } from './kept.ts'
 import type { Outside } from '../src/external.ts'
 import type { Pair } from '../src/reach.ts'
@@ -45,7 +47,7 @@ const between = (hours: number) => Math.min(3, Math.max(0.5, hours))
 /** What the map shows: all crews, the sessions at work, the tied ones, and those that were at work within `hours`. */
 export function mapGraph(graph: Graph, rows: Outside[], pairs: Pair[], hours: number, now = Date.now()): Graph {
   const tied = new Set(pairs.flatMap(({ a, b }) => [a, b])), ids = new Set(rows.map(({ id }) => id))
-  const crews = rows.filter(({ parent }) => !parent || !ids.has(parent)).flatMap(row => {
+  const crews = rows.filter(({ parent, hidden }) => !hidden && (!parent || !ids.has(parent))).flatMap(row => {
     // Of what is long over only its session is left, or a day would not fit on the map.
     const all = helpersOf(rows, row.id), helpers = all.filter(({ state, updated }) => state === 'busy' || now - updated < between(hours) * HOUR)
     return [row, ...helpers].some(({ state, updated }) => state === 'busy' || now - updated < hours * HOUR) || tied.has(row.id) ? [crewOf(row, helpers, all.length - helpers.length)] : []
@@ -59,7 +61,27 @@ export function mapGraph(graph: Graph, rows: Outside[], pairs: Pair[], hours: nu
   }
 }
 
-let stage: HTMLElement | undefined, view: GraphView | undefined, was = '', picked: string[] = [], opened: string | undefined
+// Where everything stands, for this browser. A crew by its id, its people by how far they are from its lead, and when it was last seen.
+const PLACES = 'map-places', FORGET = 30 * 24 * HOUR
+type Spots = Record<string, [x: number, y: number, hand?: 1]>
+interface Kept { spots: Spots, seen: Record<string, number> }
+const crewIn = (id: string) => id.split('/')[0]!
+let known: Kept | undefined
+function places(): Kept {
+  if (known) return known
+  try { const { spots, seen } = JSON.parse(door.get(PLACES) ?? '') as Kept; known = { spots: { ...spots }, seen: { ...seen } } } catch { known = { spots: {}, seen: {} } }
+  return known
+}
+function keepPlaces({ placed, stood }: Placed, crews: string[]): void {
+  const { spots, seen } = places(), now = Date.now(), round = ([x, y]: [number, number]): [number, number] => [Math.round(x), Math.round(y)]
+  for (const [id, at] of Object.entries(stood)) spots[id] = round(at)
+  for (const [id, at] of Object.entries(placed)) spots[id] = [...round(at), 1]
+  for (const id of crews) seen[id] = now
+  for (const id of Object.keys(spots)) if (now - (seen[crewIn(id)] ?? now) > FORGET) delete spots[id]
+  door.set(PLACES, JSON.stringify({ spots, seen }))
+}
+
+let stage: HTMLElement | undefined, view: GraphView | undefined, was = '', picked: string[] = [], opened: string | undefined, shown: string[] = [], watch: MutationObserver | undefined, count = ''
 const sessionOf = (id: string) => id.startsWith(SESSION) ? id.slice(SESSION.length) : undefined
 const nameOf = (host: Host, id: string) => { const session = sessionOf(id), row = host.office.sessions.find(({ id }) => id === session); return row ? sessionName(row) : host.graph.crews.find(crew => crew.id === id)?.name ?? '' }
 
@@ -67,7 +89,16 @@ function mount(host: Host): HTMLElement {
   const box = el('div', 'graph')
   box.tabIndex = 0
   stage = el('div', 'stage', el('header', 'over'), el('div', 'field-of', box, el('div', 'blank')), el('footer', 'under'))
+  watch = new MutationObserver(() => {
+    // Once all stand still, each has a place of his own, and whoever comes later looks for a free one.
+    if (!box.dataset.still || !shown.length || !view) return
+    const { spots } = places()
+    if (shown.some(id => !spots[id])) view.keep()
+  })
+  watch.observe(box, { attributeFilter: ['data-still'] })
   view = mountGraph(box, {
+    onPlaced: spots => keepPlaces(spots, shown),
+    onMenu: (target, at) => menu(host, target, at),
     spare: false, past: true, grid: 'dots', shown: { words: true, helpers: true, passes: true, tokens: false, motion: true },
     onSelect(id) {
       if (!id) { if (host.panel && ['session', 'crew', 'tie'].includes(host.panel.kind)) host.open(); return }
@@ -87,10 +118,39 @@ function mount(host: Host): HTMLElement {
   return stage
 }
 
+const hide = (host: Host, ids: string[], on = true) => host.attempt(() => host.api('/api/hidden', 'POST', { ids, on }), on ? tr('Скрыл. Вернуть можно в «Агентах»') : tr('Вернул'))
+
+function rearrange(): void {
+  const { spots } = places()
+  for (const id of Object.keys(spots)) if (shown.includes(crewIn(id))) delete spots[id]
+  door.set(PLACES, JSON.stringify(places()))
+  view?.rearrange()
+}
+
+function menu(host: Host, { kind, ids }: MenuTarget, at: { x: number, y: number }): void {
+  const crews = [...new Set(ids.map(crewIn))], sessions = crews.flatMap(id => sessionOf(id) ?? []), [first] = crews, ended = finished(host)
+  const open = (id: string) => { const session = sessionOf(id); host.open(session === undefined ? { kind: 'crew', id } : { kind: 'session', id: session }) }
+  if (kind === 'link') return
+  const groups: Item[][] = ['empty', 'area', 'service'].includes(kind) || !first ? [
+    [{ text: tr('Показать всех'), run: () => view?.fit() }, { text: tr('Расставить заново'), hint: tr('Забудет места, которые вы выбрали'), run: rearrange }],
+    [{ text: tr('Скрыть закончившие'), ...(ended.length ? {} : { off: tr('Никто ещё не закончил') }), run: () => void hide(host, ended) }, { text: tr('Внешний вид'), run: () => host.open({ kind: 'look' }) }],
+  ] : [
+    ...(crews.length === 1 ? [[{ text: tr('Открыть'), run: () => open(first) }]] : []),
+    ...(sessions.length === 2 ? [[{ text: tr('Связать'), run: () => { forget('tie-'); host.open({ kind: 'tie', id: sessions[0]!, to: sessions[1]! }) } }]] : []),
+    ...(sessions.length ? [[{ text: sessions.length > 1 ? tr`Скрыть с карты: ${sessions.length}` : tr('Скрыть с карты'), hint: tr('Сама сессия останется на месте'), run: () => void hide(host, sessions) }]] : []),
+    ...(!sessions.length && crews.length === 1 ? [[{ text: tr('Роли, ИИ и запреты'), run: () => host.go(`map:${first}`) }]] : []),
+  ]
+  if (groups.length) openMenu(crews.length > 1 ? tr`Выбрано: ${crews.length}` : first && groups.length && kind !== 'empty' ? nameOf(host, first) : tr('Карта'), groups, at)
+}
+const finished = (host: Host) => shown.flatMap(id => { const session = sessionOf(id), rows = host.office.sessions; return session !== undefined && ![...rows.filter(row => row.id === session), ...helpersOf(rows, session)].some(({ state }) => state === 'busy') ? [session] : [] })
+
 export function leaveMap(): void {
+  watch?.disconnect()
+  if (stage) closeMenu()
   view?.destroy()
   stage?.remove()
-  stage = view = opened = undefined
+  stage = view = opened = watch = undefined
+  shown = []
   was = ''
   picked = []
 }
@@ -98,22 +158,28 @@ export function leaveMap(): void {
 export function drawMap(host: Host, place: HTMLElement): void {
   if (!stage) { place.replaceChildren(mount(host)) }
   const [over, middle, under] = stage!.children as unknown as HTMLElement[], blank = middle!.lastElementChild as HTMLElement, { sessions, pairs } = host.office, hours = Number(door.get('map-hours') ?? 3)
-  const graph = mapGraph(host.graph, sessions, pairs, hours), key = JSON.stringify({ ...graph, at: 0 })
+  const graph = mapGraph(host.graph, sessions, pairs, hours), key = JSON.stringify({ ...graph, at: 0, places: 0 })
+  shown = graph.crews.map(({ id }) => id)
+  graph.places = { ...graph.places, ...places().spots }
   if (key !== was) { was = key; view!.update(graph) }
   if (opened && !host.panel) { opened = undefined; view!.select(undefined) }
   picked = picked.filter(id => graph.crews.some(crew => crew.id === id))
-  const busy = graph.crews.filter(isBusy).length, helpers = sessions.filter(({ state, parent }) => parent && state === 'busy').length, done = graph.crews.filter(({ state }) => state === 'done').length
+  const busy = graph.crews.filter(isBusy).length, helpers = sessions.filter(({ state, parent, hidden }) => parent && state === 'busy' && !hidden).length, away = sessions.filter(({ hidden, parent }) => hidden && !parent).length, done = graph.crews.filter(({ state }) => state === 'done').length
   const news = host.away ? missed(host).length : 0, redraw = () => drawMap(host, place)
+  stage!.classList.toggle('thinks', host.office.words.some(({ thinking }) => thinking))
+  const words = busy ? plural(busy, tr('агент работает'), tr('агента работают'), tr('агентов работают')) : tr('Все отдыхают'), [, digits = '', after = ''] = /^(\d*)(.*)$/.exec(words)!, number = el('span', digits !== count ? 'roll' : '', digits)
   blank.hidden = graph.crews.length > 0
   fill(blank, [empty(tr('Сейчас никто не работает'), tr('Запустите Claude Code, Codex или OpenCode в любой папке, и агент появится здесь. Или добавьте проект, и над ним будет работать команда.'),
     el('div', 'acts', button(tr('Добавить проект'), 'main', () => host.open({ kind: 'project' })), hours < 24 && button(tr('Показать за сутки'), '', () => { door.set('map-hours', '24'); host.draw() })))], redraw)
   fill(over!, [
-    el('p', '', el('b', '', busy ? plural(busy, tr('агент работает'), tr('агента работают'), tr('агентов работают')) : tr('Все отдыхают')),
+    el('p', '', el('b', '', digits && number, after),
       helpers > 0 && el('span', '', plural(helpers, tr('субагент'), tr('субагента'), tr('субагентов'))), done > 0 && el('span', '', tr`закончили: ${done}`),
+      away > 0 && button(tr`скрыто: ${away}`, 'text', () => host.go('agents')),
       news > 0 && button(`${tr('Пока вас не было')}: ${news}`, 'text', () => host.go('marshal'))),
     el('div', 'spans', ...SPANS.map(([value, title]) => { const node = button(title, `chip${String(hours) === value ? ' on' : ''}`, () => { door.set('map-hours', value); host.draw() }); node.ariaPressed = String(String(hours) === value); return node }),
-      button(tr('Показать всех'), 'chip', () => view?.fit())),
+      button(tr('Показать всех'), 'chip', () => view?.fit()), finished(host).length > 1 && button(tr('Скрыть закончившие'), 'chip', () => void hide(host, finished(host)))),
   ], redraw)
+  count = digits
   fill(under!, composer(host), redraw)
 }
 
@@ -144,8 +210,8 @@ function composer(host: Host): Child[] {
   return [
     !picked.length && answer && el('div', 'answer', el('small', '', tr('Маршал')), answer.thinking && !answer.text ? el('p', '', tr('Смотрю, что происходит…')) : el('p', '', answer.text.replace(/[*`#]/g, '')), button(tr('Весь разговор'), 'text', () => host.go('marshal'))),
     el('div', 'composer', picked.length > 0 && el('div', 'whom', ...picked.map(id => el('span', '', nameOf(host, id))), button(tr('Снять выбор'), 'text', () => unpick(host))), box,
-      el('div', 'acts', el('small', '', picked.length ? '' : tr('Перетащите одну сессию на другую, чтобы связать. С Shift выберите несколько.')), el('span', 'room'),
-        pair && quiet(tr('Связать'), async () => { forget('tie-'); host.open({ kind: 'tie', id: sessionOf(picked[0]!)!, to: sessionOf(picked[1]!)! }) }), button(tr('Отправить'), 'main', send))),
+      el('div', 'acts', el('small', '', picked.length ? '' : tr('Перетащите одну сессию на другую, чтобы связать. С Shift выберите несколько. Правая кнопка открывает меню.')), el('span', 'room'),
+        pair && quiet(tr('Связать'), async () => { forget('tie-'); host.open({ kind: 'tie', id: sessionOf(picked[0]!)!, to: sessionOf(picked[1]!)! }) }), picked.some(id => sessionOf(id) !== undefined) && quiet(tr('Скрыть'), () => hide(host, picked.flatMap(id => sessionOf(id) ?? []))), button(tr('Отправить'), 'main', send))),
   ]
 }
 
