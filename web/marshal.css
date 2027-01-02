@@ -333,7 +333,7 @@ input[type=checkbox] { width: 16px; height: 16px; margin: 2px 0 0; accent-color:
 .ruler { position: relative; height: 56px; margin: 0 24px 4px 8px; border-bottom: 2px solid var(--ink-3); }
 .ruler span { position: absolute; top: 0; transform: translateX(-50%); font: calc(12px * var(--k))/1 var(--num); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .ruler span:first-of-type { transform: none; }
-.ruler i { position: absolute; bottom: 4px; width: 4px; height: 26px; margin-left: -2px; border-radius: 2px; background: var(--ink-2); opacity: .8; }
+.ruler i { position: absolute; bottom: 4px; padding: 0; width: 4px; height: 26px; margin-left: -2px; border-radius: 2px; background: var(--ink-2); opacity: .8; }
 .ruler i.crew, .ruler i.run { background: var(--go); }
 .ruler i.cron, .ruler i.launchd { height: 14px; background: var(--ink-3); }
 .two { display: grid; grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr); gap: 40px; align-items: start; }
@@ -453,6 +453,7 @@ details > .form, details > ul { margin-top: 12px; }
   .two { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 860px) {
+  .ruler span:nth-of-type(even) { display: none; }
   .hit { grid-template-columns: 96px minmax(0, 1fr); }
   .hit span { display: none; }
   body, body.drawn { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
