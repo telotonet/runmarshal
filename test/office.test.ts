@@ -7,6 +7,7 @@ import { start } from '../src/server.ts'
 import type { Server } from '../src/server.ts'
 import type { OfficeView } from '../src/office.ts'
 import { missed } from '../web/marshal-chat.ts'
+import { begun } from '../web/marshal-call.ts'
 import { hits } from '../web/marshal-find.ts'
 import type { Host } from '../web/marshal-parts.ts'
 import { company } from './company.ts'
@@ -130,6 +131,16 @@ test('a Service Desk takes the address and the key of the Jira, and tells what m
   await call('DELETE', `/api/services/${desk.id}`)
   assert.equal((await call('GET', '/api/office')).body.secrets.length, 0)
   await call('DELETE', `/api/flows/${flow.id}`)
+})
+
+test('only what has begun to wait since the last look is called about', () => {
+  const ask = (id: string, about: string) => ({ id, title: id, about, at: 0, body: () => [] }), one = ask('run-1', 'Открыть MR'), two = ask('run-2', 'Взять в работу?')
+  const first = begun(undefined, [one])
+  assert.deepEqual(first.fresh, [], 'what waited before the page was opened is seen on it')
+  const second = begun(first.known, [one, two])
+  assert.deepEqual(second.fresh, [two])
+  assert.deepEqual(begun(second.known, [ask('run-1', 'Комментарий'), two]).fresh.map(({ about }) => about), ['Комментарий'], 'the same work waits for another thing')
+  assert.deepEqual(begun(begun(second.known, [two]).known, [one, two]).fresh, [one], 'it has come back')
 })
 
 test('one field finds works, teams, sessions and pages, and what is nowhere becomes a question', () => {

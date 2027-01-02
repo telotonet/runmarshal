@@ -10,7 +10,7 @@ import type { FileDiff } from '../src/types.ts'
 
 // Everything that cannot go on without the owner, in one list, each with its own answer right there.
 
-interface Ask { id: string, title: string, about?: string, at: number, body(): Child[] }
+export interface Ask { id: string, title: string, about?: string, at: number, body(): Child[] }
 
 const path = (kind: string, id: string) => `/api/${kind}/${encodeURIComponent(id)}`
 export const decide = (host: Host, run: Run, word: string, text?: string, done?: string) => host.attempt(() => host.api(path('runs', run.id), 'POST', { word, ...(text && { text }) }), done)
@@ -122,8 +122,9 @@ export function asks(host: Host): Ask[] {
 }
 
 export function youView(host: Host): Child[] {
-  const all = asks(host)
-  return [head(tr('Ждут вас'), all.length ? tr('Письма, MR и тикеты уходят только после вашего слова. Текст можно поправить прямо здесь.') : tr('Сюда попадает всё, что не может идти дальше без вас.')),
+  const all = asks(host), silent = 'Notification' in window && Notification.permission === 'default'
+  return [head(tr('Ждут вас'), all.length ? tr('Письма, MR и тикеты уходят только после вашего слова. Текст можно поправить прямо здесь.') : tr('Сюда попадает всё, что не может идти дальше без вас.'),
+    silent && button(tr('Звать меня уведомлением'), 'text', () => { void Notification.requestPermission().then(() => host.draw()) })),
     all.length ? el('div', 'ask-list', ...all.map(({ id, title, about, at, body }) => { const card = el('article', 'ask', el('header', '', el('b', '', title), at > 0 && el('time', '', ago(at))), about && el('p', 'about', about), ...body()); card.id = id; return card }))
       : empty(tr('Никто не ждёт'), tr('Когда команде понадобится решение, письмо или ваше «да», это появится здесь.'))]
 }

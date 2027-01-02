@@ -6,6 +6,7 @@ import { kept, tab } from './kept.ts'
 import { local, requestPage } from './peers.ts'
 import { agentsView, crewPanel, projectPanel, sessionPanel } from './marshal-agents.ts'
 import { homeView, isBusy } from './marshal-chat.ts'
+import { callOwner } from './marshal-call.ts'
 import { openFind } from './marshal-find.ts'
 import { checkPanel, flowPanel, flowsView, runPanel, stepPanel } from './marshal-flows.ts'
 import { empty, fill } from './marshal-parts.ts'
@@ -121,6 +122,7 @@ async function load(): Promise<void> {
   const first = !ready
   ready = online = true
   draw()
+  callOwner(host)
   if (first) document.querySelector<HTMLElement>('[data-scroll="words"]')?.scrollTo(0, 1e9)
 }
 // Many things happen at once, and one look is enough for all of them.
