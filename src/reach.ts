@@ -191,7 +191,7 @@ export class Reach {
   }
 
   private reachable({ program }: Place): void {
-    const source = Object.keys(PROGRAMS).find(name => PROGRAMS[name] === program)!, why = this.mutes.of[source]
+    const source = Object.keys(PROGRAMS).find(name => PROGRAMS[name] === program)!, why = this.mute()[source]
     if (why) throw new Error(why === 'missing' ? tr`Отсюда в ${source} не написать: на этом Маке нет команды ${program}. Ответьте в самом приложении.` : tr`Отсюда в ${source} не написать: команда ${program} не вошла в аккаунт. Ответьте в самом приложении.`)
   }
 

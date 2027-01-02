@@ -2265,8 +2265,12 @@ export class Runner {
   // While the plan is being written nobody changes the files, so the check before the work can go beside it. Only one that has passed here and has left the files alone.
   // Without a check of its own the task most likely gets from the plan the one that was run here the last time.
   private checkEarly(step: Task, run: Run): void {
-    const { id, dir, copy, check: own, crew } = this.owner(step.id), known = this.store.doc<Green>('green', dir)
-    if (step.step !== 'plan' || copy || !known || (own && known.check !== own) || this.early.has(id)) return
+    const { id, dir, copy, check: own, crew, ticket } = this.owner(step.id), known = this.store.doc<Green>('green', dir), running = this.early.get(id)
+    // The plan may end with a question, and then nobody waits for the check.
+    const watch = (abort: AbortController) => void run.finished.then(() => { if (run.halt || isFinal(this.task(id).state)) abort.abort() }).catch(() => abort.abort())
+    if (running) return watch(running.abort)
+    // A ticket never takes its check from a plan, and where somebody has built already nobody checks before the work.
+    if (step.step !== 'plan' || copy || !known || (own ? known.check !== own : ticket) || this.store.steps(id).some(other => other.step === 'build' && this.store.legs(other.id).length)) return
     const { check } = known
     const abort = new AbortController()
     const done = (async () => {
@@ -2278,8 +2282,7 @@ export class Runner {
       else this.store.dropDoc('green', dir)
     })().catch(() => {}).finally(() => { this.early.delete(id); this.tick() })
     this.early.set(id, { root: run.root, check, abort, done })
-    // The plan may end with a question, and then nobody waits for the check.
-    void run.finished.then(() => { if (run.halt || isFinal(this.task(id).state)) abort.abort() }).catch(() => abort.abort())
+    watch(abort)
   }
 
   // Whoever works later has to know whether the check was red already.

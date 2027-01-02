@@ -364,6 +364,30 @@ test('when the plan chooses the check, the last one of this folder goes beside i
   for (const file of [runs, long]) rmSync(file)
 })
 
+test('no check goes beside the plan of a ticket, nor beside one made anew after somebody has built', async () => {
+  const dir = folder(), runs = `${dir}-runs`, check = `echo x >> '${runs}'`, count = () => existsSync(runs) ? readFileSync(runs, 'utf8').length / 2 : 0
+  const seen: number[] = []
+  let part = 0
+  const w = crew(dir, {
+    lead: async function* () { const before = count(); await new Promise(done => setTimeout(done, 300)); seen.push(count() - before); yield* answer({ ...ONE, review: false, check }) },
+    builder: function* (request) { writeFileSync(join(request.dir, `new${++part}`), 'x'); yield say('Сделал\nBATON: DONE'); yield end },
+    reviewer: () => answer({ criteria: [{ n: 1, met: 'yes', how: 'видел' }], findings: [] }),
+  })
+  const change = () => writeFileSync(join(dir, 'by-hand'), `${part}`)
+  w.runner.start()
+  const { id } = w.runner.submit({ dir, prompt: 'x' })
+  await w.until(id, 'done')
+  change()
+  await w.until(w.runner.submit({ dir, prompt: 'x', ticket: { key: 'A-1', url: 'u', title: 't', text: 'x', version: '' } }).id, 'done')
+  change()
+  w.store.putDoc('green', dir, { files: 'old', check, at: Date.now() })
+  w.store.updateTask(id, { state: 'stopped', asks: 'answer' })
+  w.runner.say(id, 'синий')
+  await w.until(id, 'done')
+  assert.deepEqual(seen, [0, 0, 0])
+  rmSync(runs)
+})
+
 test('a check beside the plan ends with the task', async () => {
   const dir = folder(), long = `${dir}-long`, left = `${dir}-left`, check = `if [ -e '${long}' ]; then echo x > '${left}.began'; sleep 3; echo x > '${left}'; fi`
   let part = 0

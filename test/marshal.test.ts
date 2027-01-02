@@ -195,7 +195,11 @@ test('a session of a program that cannot be started from here gets no letter, an
   await reach.askMute()
   assert.throws(() => reach.say(one, 'да'), /не вошла в аккаунт/)
   login = 'in'
-  await reach.askMute()
+  // Nobody has to open the page for it to be noticed: trying to write asks again.
+  const real = Date.now
+  Date.now = () => real() + 61_000
+  try { assert.throws(() => reach.say(one, 'да'), /не вошла/) } finally { Date.now = real }
+  await new Promise(done => setTimeout(done, 20))
   assert.deepEqual(reach.mute(), {})
 })
 
