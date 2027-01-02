@@ -924,7 +924,7 @@ const MORE_SIDES: Side[] = [...SIDES, [0.5, 1, 9], [-0.5, 1, 9], [0.5, -1, 13], 
 const BEHIND: Side[] = [[1, 0, 24], [-1, 0, 24], [0, 1, 24], [0, -1, 28], [1, 1, 30], [-1, 1, 30], [1, -1, 32], [-1, -1, 32]].map(([x, y, cost]) => [x, y, cost, AWAY + 8] as Side)
 const FARTHER: Side[] = [[0, -1, 50, 58], [0.5, -1, 54, 58], [-0.5, -1, 54, 58], [0, 1, 50, 58], [0.5, 1, 54, 58], [-0.5, 1, 54, 58]] // over the name of the crew
 const AROUND: Side[] = [...MORE_SIDES, ...BEHIND, ...FARTHER]
-interface Name { group: Bunch, box: Box, dx: number, dy: number, lit: number, shown: number, placed: boolean }
+interface Name { group: Bunch, box: Box, dx: number, dy: number, lit: number, shown: number, room: number, placed: boolean }
 type Stance = 'whole' | 'chosen' | 'own'
 // `loops` are counted from the zero of the world, on the screen; `key` says for what.
 interface Fence { area: Area, loops: Point[][], key: string, signs: Sign[], lit: number }
@@ -1290,7 +1290,7 @@ export function mountGraph(root: HTMLElement, options: GraphOptions = {}): Graph
       for (const group of bunches) {
         const name = known.get(group.id)
         if (name) name.group = group
-        else known.set(group.id, { group, box: { x: 0, y: 0, w: 0, h: 0 }, dx: 0, dy: 0, lit: known === names ? 1 : 0, shown: 1, placed: false })
+        else known.set(group.id, { group, box: { x: 0, y: 0, w: 0, h: 0 }, dx: 0, dy: 0, lit: known === names ? 1 : 0, shown: 1, room: 1, placed: false })
       }
     }
     world.bodies.forEach((body, i) => {
@@ -2640,60 +2640,73 @@ export function mountGraph(root: HTMLElement, options: GraphOptions = {}): Graph
       return { x: x + off.x - w / 2, y: y + off.y, w, h, crew: node.crew }
     })
     const done: Box[] = []
-    for (const [id, name] of named()) {
+    // Those at work choose first, and whoever finds no place among many shortens his name or keeps it until he is pointed at.
+    const awake = new Set(circles.filter(({ dot: { node } }) => matters(node)).map(({ dot }) => bunchOf(dot.node)))
+    const order = named().sort(([a], [b]) => Number(awake.has(b)) - Number(awake.has(a)))
+    for (const [id, name] of order) {
       const team = circles.filter(({ dot }) => bunchOf(dot.node) === id)
       if (!team.length) continue
       const style = nameFace(name.group), tag = goalTag(id)
       const h = parseFloat(style.split(' ')[1]!) * 1.35 + (tag ? tagHeight() : 0)
-      const w = Math.max(widthOf(cut(name.group.name, style, nameRoom()), style), tag ? widthOf(tag, tagFace()) : 0)
       const [left, right] = [Math.min(...team.map(({ box }) => box.x)), Math.max(...team.map(({ box }) => box.x + box.w))]
       const [top, bottom] = [Math.min(...team.map(({ box }) => box.y)), Math.max(...team.map(({ box }) => box.y + box.h))]
       const middle = { x: (left + right) / 2, y: (top + bottom) / 2 }
-      const spots: [box: Box, cost: number][] = []
-      // near the edge of the screen a name slides along its bunch instead of going behind the edge
-      const slide = (x: number) => inside(area, middle) ? between(x, area.x + w / 2, Math.max(area.x + w / 2, area.x + area.w - w / 2)) : x
-      const reach = Math.max((right - left) / 2, w / 2 + 14)
-      for (const part of lively ? [0, -0.16, 0.16, -0.33, 0.33, -0.5, 0.5, -0.66, 0.66, -1, 1] : [0, -0.33, 0.33, -0.66, 0.66, -1, 1]) {
-        const x = slide(middle.x + reach * part), cost = Math.abs(part) * 20
-        const under = team.filter(({ box }) => box.x < x + w / 2 + 4 && box.x + box.w > x - w / 2 - 4)
-        const high = Math.min(bottom, ...under.map(({ box }) => box.y)), low = Math.max(top, ...under.map(({ box }) => box.y + box.h))
-        // over the whole bunch, close over the circles that are just here, or below them
-        spots.push([{ x: x - w / 2, y: top - h - 5, w, h }, cost])
-        if (under.length) spots.push([{ x: x - w / 2, y: high - h - 5, w, h }, cost + (high - top) * 0.3], [{ x: x - w / 2, y: low + 5, w, h }, cost + 30 + (bottom - low) * 0.3])
-      }
-      for (const part of [0, -0.5, 0.5]) {
-        const y = middle.y + (bottom - top) * part - h / 2
-        spots.push([{ x: left - w - 10, y, w, h }, 40], [{ x: right + 10, y, w, h }, 40])
-      }
-      const foot = Math.max(bottom, ...urgent.filter(({ crew }) => crew === id).map(({ y, h }) => y + h))
-      if (foot > bottom) spots.push([{ x: slide(middle.x) - w / 2, y: foot + 1, w, h }, 50])
-      const price = ([box, cost]: [Box, number]) => {
-        let sum = cost
-        const around = { x: box.x - 6, y: box.y - 10, w: w + 12, h: h + 20 }
-        for (const { dot, box: other } of circles) {
-          const over = meet(box, other) // better to touch a circle than to cover words
-          if (over) sum += Math.min(dot.node.ai && names.has(id) ? 120 : 400, 100 + over * 2)
-          else if (dot.node.crew && dot.node.crew !== id && meet(around, other)) sum += 60 // it would be taken for the name of that crew
+      const choose = (room: number) => {
+        const w = Math.max(widthOf(cut(name.group.name, style, nameRoom() * room), style), tag ? widthOf(tag, tagFace()) : 0)
+        const spots: [box: Box, cost: number][] = []
+        // near the edge of the screen a name slides along its bunch instead of going behind the edge
+        const slide = (x: number) => inside(area, middle) ? between(x, area.x + w / 2, Math.max(area.x + w / 2, area.x + area.w - w / 2)) : x
+        const reach = Math.max((right - left) / 2, w / 2 + 14)
+        for (const part of lively ? [0, -0.16, 0.16, -0.33, 0.33, -0.5, 0.5, -0.66, 0.66, -1, 1] : [0, -0.33, 0.33, -0.66, 0.66, -1, 1]) {
+          const x = slide(middle.x + reach * part), cost = Math.abs(part) * 20
+          const under = team.filter(({ box }) => box.x < x + w / 2 + 4 && box.x + box.w > x - w / 2 - 4)
+          const high = Math.min(bottom, ...under.map(({ box }) => box.y)), low = Math.max(top, ...under.map(({ box }) => box.y + box.h))
+          // over the whole bunch, close over the circles that are just here, or below them
+          spots.push([{ x: x - w / 2, y: top - h - 5, w, h }, cost])
+          if (under.length) spots.push([{ x: x - w / 2, y: high - h - 5, w, h }, cost + (high - top) * 0.3], [{ x: x - w / 2, y: low + 5, w, h }, cost + 30 + (bottom - low) * 0.3])
         }
-        for (const other of urgent) if (meet(box, other)) sum += 450
-        for (const other of done) if (meet(box, other)) sum += 900
-        for (const [a, b, cost] of lines) if (crosses(a, b, box)) sum += cost
-        const hidden = Math.max(0, area.x - box.x) + Math.max(0, box.x + w - area.x - area.w) + Math.max(0, area.y - box.y) + Math.max(0, box.y + h - area.y - area.h)
-        if (hidden > 2) sum += 300 + hidden * 10
-        if (name.placed) sum += Math.min(25, Math.hypot(box.x + w / 2 - middle.x - name.dx, box.y + h / 2 - middle.y - name.dy) * 0.4)
-        return sum
+        for (const part of [0, -0.5, 0.5]) {
+          const y = middle.y + (bottom - top) * part - h / 2
+          spots.push([{ x: left - w - 10, y, w, h }, 40], [{ x: right + 10, y, w, h }, 40])
+        }
+        const foot = Math.max(bottom, ...urgent.filter(({ crew }) => crew === id).map(({ y, h }) => y + h))
+        if (foot > bottom) spots.push([{ x: slide(middle.x) - w / 2, y: foot + 1, w, h }, 50])
+        const price = ([box, cost]: [Box, number]) => {
+          let sum = cost
+          const around = { x: box.x - 6, y: box.y - 10, w: w + 12, h: h + 20 }
+          for (const { dot, box: other } of circles) {
+            const over = meet(box, other) // better to touch a circle than to cover words
+            if (over) sum += Math.min(dot.node.ai && names.has(id) ? 120 : 400, 100 + over * 2)
+            else if (dot.node.crew && dot.node.crew !== id && meet(around, other)) sum += 60 // it would be taken for the name of that crew
+          }
+          for (const other of urgent) if (meet(box, other)) sum += 450
+          for (const other of done) if (meet(box, other)) sum += 900
+          for (const [a, b, cost] of lines) if (crosses(a, b, box)) sum += cost
+          const hidden = Math.max(0, area.x - box.x) + Math.max(0, box.x + w - area.x - area.w) + Math.max(0, area.y - box.y) + Math.max(0, box.y + h - area.y - area.h)
+          if (hidden > 2) sum += 300 + hidden * 10
+          if (name.placed) sum += Math.min(25, Math.hypot(box.x + w / 2 - middle.x - name.dx, box.y + h / 2 - middle.y - name.dy) * 0.4)
+          return sum
+        }
+        return spots.map(spot => ({ box: spot[0], price: price(spot), room })).sort((a, b) => a.price - b.price)[0]!
       }
       // a name does not run away from the circle that is brought to it
       const keeps = drag && name.placed && id !== drag.dot.node.crew
-      const best = keeps ? { x: middle.x + name.dx - w / 2, y: middle.y + name.dy - h / 2, w, h }
-        : spots.map(spot => ({ box: spot[0], price: price(spot) })).sort((a, b) => a.price - b.price)[0]!.box
+      const covers = ({ box }: { box: Box }) => done.some(other => meet(box, other)) || (inside(area, middle) && (box.x < area.x - 4 || box.x + box.w > area.x + area.w + 4)) || circles.some(({ dot }) => {
+        const r = sized(dot) * 0.7, { x, y } = onScreen(dot.body)
+        return bunchOf(dot.node) !== id && !dot.node.ai && meet(box, { x: x - r, y: y - r, w: 2 * r, h: 2 * r })
+      })
+      let found = choose(1)
+      for (const room of [0.7, 0.45]) if (covers(found)) found = choose(room)
+      const none = !keeps && covers(found) && hovered !== id && selected !== id && focused !== id, { w } = found.box
+      const best = keeps ? { x: middle.x + name.dx - w / 2, y: middle.y + name.dy - h / 2, w, h } : found.box
+      name.room = found.room
       const dx = best.x + w / 2 - middle.x, dy = best.y + h / 2 - middle.y
       // to another side it does not go over the circles: it fades there and appears here
       const away = Math.hypot(dx - name.dx, dy - name.dy) > LEAP, jumps = !name.placed || calm.matches || name.shown < 0.05
       if (!away || jumps) Object.assign(name, { dx: away ? dx : near(name.dx, dx, dt, 90), dy: away ? dy : near(name.dy, dy, dt, 90), placed: true })
-      name.shown = ease(name.shown, away && !jumps ? 0 : 1, dt, 60)
+      name.shown = ease(name.shown, none || (away && !jumps) ? 0 : 1, dt, 60)
       name.box = { x: middle.x + name.dx - w / 2, y: middle.y + name.dy - h / 2, w, h }
-      done.push({ ...best, x: best.x - 8, w: w + 16 })
+      if (!none) done.push({ ...best, x: best.x - 8, w: w + 16 })
     }
   }
 
@@ -2709,10 +2722,10 @@ export function mountGraph(root: HTMLElement, options: GraphOptions = {}): Graph
   }
 
   function drawNames(): void {
-    for (const [id, { group, box, lit, shown }] of named()) {
+    for (const [id, { group, box, lit, shown, room }] of named()) {
       const style = nameFace(group), crew = names.has(id), grown = dots.get(group.lead ?? '')?.grow ?? 0
       const colour = crew ? mix(colourOf(id), palette.ink!, hovered === id ? 0.45 : 0.18) : mix(palette[`hue-${group.colour}`]!, palette.ink!, 0.25)
-      const text = hovered === id ? cut(group.name, style, root.clientWidth - 24) : cut(group.name, style, nameRoom()), half = widthOf(text, style) / 2
+      const text = hovered === id ? cut(group.name, style, root.clientWidth - 24) : cut(group.name, style, nameRoom() * room), half = widthOf(text, style) / 2
       const tag = goalTag(id), lines = parseFloat(style.split(' ')[1]!) * 1.35
       write(text, hovered === id ? between(box.x + box.w / 2, half + 12, root.clientWidth - half - 12) : box.x + box.w / 2, box.y + lines * 0.74, style, colour, lit * shown * grown, groundOf(id))
       if (tag) write(tag, box.x + box.w / 2, box.y + lines + tagHeight() * 0.74, tagFace(), palette['ink-2']!, lit * shown * grown, groundOf(id))

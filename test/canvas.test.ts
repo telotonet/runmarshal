@@ -546,6 +546,21 @@ check('without the live work asked for, or with a daemon that knows nothing of i
   assert.ok(shots[3] !== shots[0])
 })
 
+for (const [width, height] of [DESK, [390, 700]] as const) check(`however many teams there are, no name lies on another or goes behind the edge, ${width} wide`, [width, height], '', async page => {
+  const graph = demo(1), shop = graph.crews[0]!
+  graph.crews = Array.from({ length: 26 }, (_, i) => ({ ...structuredClone(shop), id: `t${i}`, name: `Долгое название проекта ${i}`, members: shop.members.slice(0, 1).map(member => ({ ...member, id: `t${i}/lead` })), edges: [], sources: undefined })) as typeof graph.crews
+  graph.links = []; graph.areas = []; graph.goals = undefined
+  await alive(page, graph)
+  const names = await page.run<{ text: string, x: number, y: number, w: number }[]>(`(() => {
+    return wrote.filter(([text]) => /^Долг/.test(text)).map(([text, x, y]) => ({ text, x, y, w: text.length * 7 }))
+  })()`)
+  assert.ok(names.length >= 6, `${names.length} names are seen`)
+  for (const [i, a] of names.entries()) {
+    assert.ok(a.x - a.w / 2 > -8 && a.x + a.w / 2 < width + 8, `${a.text} is on the screen`)
+    for (const b of names.slice(i + 1)) assert.ok(Math.abs(a.x - b.x) > (a.w + b.w) / 2 || Math.abs(a.y - b.y) > 14, `${a.text} and ${b.text}`)
+  }
+})
+
 check('numbers stand in the circles, words under those who are at work, and nobody else is commented on', DESK, '', async page => {
   await alive(page, enlivened(3))
   const words = await written(page)
