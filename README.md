@@ -14,26 +14,18 @@ Claude Code · Codex · OpenCode
 
 ## Quick start
 
-You need macOS, Node.js 24+ and Git. There is nothing to build and no npm install.
+macOS, Node.js 24+ and Git. No build, no npm install.
 
 ```sh
 git clone https://github.com/telotonet/runmarshal.git
 cd runmarshal
-node scripts/live.ts
-```
-
-Open the link from the terminal: the sessions you already have are on the map. **Ctrl+C** stops it.
-
-Only want to look? `node web/demo.ts`, then open [the demo](http://127.0.0.1:4199/ui#demo) with made-up data.
-
-### Keep it running
-
-```sh
-bin/baton install
+"$PWD/bin/baton" install
 ~/.local/bin/baton open
 ```
 
-This starts a local background service and connects the agents it finds, with a backup of their settings. The command and the MCP server are called `baton`. `baton uninstall` takes everything back. For Russian set `RUNMARSHAL_LANG=ru` before you install.
+The sessions you already have are on the map. The installer starts a local background service and connects the agents it finds, keeping a backup of their settings. The command and the MCP server are called `baton`; `baton uninstall` takes the service and the connections away. For Russian set `RUNMARSHAL_LANG=ru` before you install.
+
+**Without installing:** `node scripts/live.ts` opens your real sessions until you press Ctrl+C, and `node web/demo.ts` serves [a demo](http://127.0.0.1:4199/ui#demo) with made-up data.
 
 ## What you get
 
