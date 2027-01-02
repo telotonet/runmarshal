@@ -571,7 +571,7 @@ export function brief({ root, steps, step, journal, heard, crewDuty, agreement: 
   }
   if (step.step === 'review') {
     parts.push(['Прошлые замечания', findings.length > 0 && `${findingList(findings)}\n\nОтвет исполнителя:\n${quote(clip(report(before.slice(before.indexOf(review!))), 3000, 'tail'))}`])
-    parts.push(['Автоматическая проверка', root.check ? `Команда «${root.check}» прошла.` : 'Её у задачи нет, поэтому смотри внимательнее.'])
+    parts.push(['Автоматическая проверка', root.check ? `Команда «${root.check}» только что прошла на этих же файлах. Целиком её не повторяй, это долго: запускай только то, что подтверждает критерии.` : 'Её у задачи нет, поэтому смотри внимательнее.'])
     const suspicious = root.changes ? warnings(root.changes) : []
     parts.push(['Посмотри отдельно', suspicious.length > 0 && `${list(suspicious)}\n\nУбедись, что проверка от этого не стала слабее. Если стала и задача этого не просила, это серьёзное замечание.`])
     parts.push(['Что изменилось с начала задачи', git ? quote([git.stat, clip(git.diff, DIFF_LIMIT)].filter(Boolean).join('\n\n') || 'Ничего не изменилось.')

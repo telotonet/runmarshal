@@ -221,7 +221,7 @@ test('lead, two builders, check, review, correction, review: one task and one me
   for (const part of ['Сделать сайт', 'Страница открывается', 'Твой шаг (1 из 2)', 'Сделай страницу', 'Серверник: Сервер', 'не проходила ещё до начала']) assert.ok(first.includes(part), part)
   assert.doesNotMatch(first, /Сделай сервер/)
   assert.match(second, /Что уже сделано[\s\S]*<baton-data>[\s\S]*Сделал часть 1/)
-  for (const part of ['Сделать сайт', 'Страница открывается', '+часть 1', '+часть 2', 'git diff ']) assert.ok(review.includes(part), part)
+  for (const part of ['Сделать сайт', 'Страница открывается', '+часть 1', '+часть 2', 'git diff ', '«test -f part2» только что прошла', 'Целиком её не повторяй']) assert.ok(review.includes(part), part)
   assert.doesNotMatch(review, /секрет исполнителя|Сделал часть/)
   assert.match(fix, /Серьёзное, a\.txt: теряются данные/)
   assert.match(again, /Прошлые замечания[\s\S]*теряются данные[\s\S]*Сделал часть 3/)
