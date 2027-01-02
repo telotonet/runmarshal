@@ -27,8 +27,9 @@ function pairView(host: Host, pair: Pair): HTMLElement {
     el('div', 'acts', tick(`pair-${pair.id}`, tr('Передавать новости'), pair.live, live => void host.attempt(() => host.api(url, 'PATCH', { live }))), sure(tr('Разорвать'), tr('Точно разорвать?'), () => host.attempt(() => host.api(url, 'DELETE')))))
 }
 
+const standing = (row: Outside) => row.asks ? ['you', tr('Ждёт вашего ответа')] as const : STATES[row.state]
 function sessionRow(host: Host, row: Outside, helpers: number): HTMLElement {
-  const [mark, words] = STATES[row.state], tied = host.office.pairs.some(({ a, b }) => a === row.id || b === row.id), first = linking === row.id
+  const [mark, words] = standing(row), tied = host.office.pairs.some(({ a, b }) => a === row.id || b === row.id), first = linking === row.id
   const node = strip({ state: mark, sign: row.source ?? '', title: sessionName(row), note: [(row.title || row.topic) && row.project, words, row.state === 'busy' && row.tool, helpers > 0 && plural(helpers, tr('помощник'), tr('помощника'), tr('помощников')), tied && tr('связана')].filter(Boolean).join(' · '), at: ago(row.updated),
     open: () => { if (!linking) return host.open({ kind: 'session', id: row.id }); if (linking !== row.id) { write('tie-b', row.id); host.draw() } } })
   if (first || typed('tie-b') === row.id) node.classList.add('picked')
@@ -128,7 +129,7 @@ export function sessionPanel(host: Host, id: string): Child[] | undefined {
     const now = read = { id, updated: row.updated, entries: read?.id === id ? read.entries : undefined } as NonNullable<typeof read>
     void host.api(`/api/outside/${encodeURIComponent(id)}`).then(({ entries }) => { now.entries = entries }, error => { now.error = error.message }).then(() => { if (read === now) host.draw() })
   }
-  const say = `session-${id}`, [mark, words] = row.asks ? ['you', tr('Ждёт вашего ответа')] as const : STATES[row.state], letters = host.office.letters.filter(({ to, by, state }) => to === id && by !== 'pair' && state !== 'done')
+  const say = `session-${id}`, [mark, words] = standing(row), letters = host.office.letters.filter(({ to, by, state }) => to === id && by !== 'pair' && state !== 'done')
   const list = el('div', 'script', ...talk(read.entries ?? [], id),
     !read.entries && el('p', 'none', read.error ?? tr('Читаю сессию…')), read.entries?.length === 0 && el('p', 'none', tr('Здесь ещё ничего не сказано.')))
   Object.assign(list.dataset, { scroll: 'script', end: '' })

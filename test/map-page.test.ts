@@ -151,6 +151,7 @@ test('the list of agents stands under headings of time, and the search keeps the
   // The demo sessions were last heard of minutes ago, so the day they fall in depends on when the test runs.
   const word = (minutes: number) => Math.round((new Date(Date.now() - minutes * 60_000).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86400_000) === -1 ? 'Вчера' : 'Сегодня'
   assert.deepEqual(shown, [['Сейчас', 'Новый формат ответа API'], [word(7), 'Витрина на новом API'], [word(21), 'Перенос базы на новый сервер'], [word(190), 'Поиск по заметкам']], 'the helpers stand under their lead and are not listed here')
+  assert.match(await page.run<string>(`[...${part}.querySelectorAll('.strip.you')].map(node => node.innerText).join('|')`), /^[^|]*Перенос базы на новый сервер[^|]*Ждёт вашего ответа[^|]*$/)
   const find = (text: string) => page.run(`(() => { const box = document.querySelector('#agents-find'); box.value = ${JSON.stringify(text)}; box.dispatchEvent(new Event('input', { bubbles: true })) })()`)
   await find('нет такой сессии')
   await page.until(`${part} && ${part}.querySelector('.none')`)
