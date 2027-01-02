@@ -251,7 +251,7 @@ export interface Circle { id: string, crew?: string, member?: GraphMember, sourc
 // `source`: from where the tasks of a crew come, at the circle whose standing work it is. `duty`: the first of these. `kin`: spare ones of one service, or agents with models of their own. `relay`: who replaces whom.
 // `oneWay`: only `b` knows what `a` does. `used`: work has already been handed over here. `awaits`: which end waits for the other one, who is at work.
 export interface Line { id: string, a: string, b: string, kind: 'team' | 'source' | 'link' | 'kin' | 'relay', links?: string[], oneWay?: true, used?: true, awaits?: 'a' | 'b' }
-export interface Bunch { id: string, name: string, colour: number, lead?: string }
+export interface Bunch { id: string, name: string, colour: number, lead?: string, outside?: true }
 // `groups` are crews, `services` are bunches of spare ones.
 export interface Network { nodes: Circle[], edges: Line[], groups: Bunch[], services: Bunch[] }
 
@@ -370,11 +370,12 @@ export function network(graph: Graph, { spare = true }: { spare?: boolean } = {}
   // the busy ones count too, or everybody would change the colour each time somebody gets a job
   const kinds = [...new Set(graph.spare.ais.map(({ id, service }) => service ?? id))], tints = colours(kinds, HUES)
   for (const ai of free) {
-    const id = `resource:${ai.id}`, colour = tints[kinds.indexOf(ai.service ?? ai.id)]!, bunch = bunchOf({ id, ai, lines: 0 })
+    const id = `resource:${ai.id}`, colour = tints[kinds.indexOf(ai.service ?? ai.id)]!, bunch = bunchOf({ id, ai, lines: 0 }), home = ai.outside?.crew && leadOf(ai.outside.crew)
     const service = services.find(other => other.id === bunch)
     nodes.push({ id, ai, colour, lines: 0 })
-    if (!service) services.push({ id: bunch, name: ai.service ?? '', colour, lead: id })
+    if (!service) services.push({ id: bunch, name: ai.service ?? '', colour, lead: id, ...(ai.outside && { outside: true }) })
     else if (ai.service) join(service.lead, id, 'kin')
+    if (home) join(home, id, 'kin')
   }
   const relays = graph.spare.relays.map(relay => relay.filter(id => known.has(id)))
   const chain = (ids: string[], kind: Line['kind']) => ids.forEach((id, i) => { if (i) join(`resource:${ids[i - 1]}`, `resource:${id}`, kind) })
@@ -386,11 +387,11 @@ export function network(graph: Graph, { spare = true }: { spare?: boolean } = {}
   return { nodes, edges: [...edges.values()], groups, services }
 }
 
-const bunchOf = ({ crew, ai }: Circle) => crew ?? `service:${ai!.service ?? ''}`
+const bunchOf = ({ crew, ai }: Circle) => crew ?? `${ai!.outside ? 'outside' : 'service'}:${ai!.service ?? ''}`
 
 const radius = ({ crew, member, source, ai, lines }: Circle, alone: boolean) => source ? 7.5 : crew
   ? member!.role === 'lead' ? Math.min(30, 20 + 1.5 * lines) : Math.min(16, 10.5 + lines)
-  : (ai!.service ? Math.min(11, 4.8 + 1.5 * lines) : 12) * (alone ? 1.35 : 1)
+  : ai!.outside ? 16 : (ai!.service ? Math.min(11, 4.8 + 1.5 * lines) : 12) * (alone ? 1.35 : 1)
 
 // ---------- physics ----------
 
@@ -400,8 +401,9 @@ interface Point { x: number, y: number }
 export interface Body extends Point { id: string, vx: number, vy: number, r: number, group: number, lead: boolean, free: boolean, held?: true, fixed?: true }
 interface Spring { a: Body, b: Body, kind: Line['kind'] }
 // `groups`: how many of the bunches are crews. `aspect`: width to height of the free place. `heat` falls to nothing, and then everything stands still.
+// `wide`: bunches of sessions from outside, which have names as crews do.
 // `stretch`: so many times longer than high is a crew, when only a few of them have a wide place.
-export interface Space { bodies: Body[], springs: Spring[], groups: number, aspect: number, heat: number, stretch: number }
+export interface Space { bodies: Body[], springs: Spring[], groups: number, aspect: number, heat: number, stretch: number, wide?: Set<number> }
 
 const COLD = 0.004, COOLING = 0.975, DRAG = 0.6
 
@@ -473,7 +475,8 @@ export function space(net: Network, aspect: number, known: (id: string) => Point
   // Remembered at different times, two of a bunch may stand in one place: that bunch settles anew, the others only make room.
   const tight = new Set(fresh ? [] : bodies.filter((a, i) => bodies.some((b, j) => j > i && a.group === b.group && Math.hypot(a.x - b.x, a.y - b.y) < a.r + b.r)).map(({ group }) => group))
   if (tight.size) for (const body of bodies) body.free = tight.has(body.group)
-  return { bodies, springs, groups: crews, aspect, stretch, heat: fresh ? old.length ? 0.4 : 1 : tight.size ? 0.4 : 0 }
+  const wide = new Set(bunches.flatMap(({ outside }, i) => outside ? [i] : []))
+  return { bodies, springs, groups: crews, wide, aspect, stretch, heat: fresh ? old.length ? 0.4 : 1 : tight.size ? 0.4 : 0 }
 }
 
 // `w` and `h`: from the middle to the edge, with the words.
@@ -491,7 +494,7 @@ export function tick(space: Space): void {
   const { bodies, springs, groups, heat, stretch } = space
   if (!bodies.length) return void (space.heat = 0)
   const firm = 0.1 + 0.4 * (1 - heat) // the hotter, the easier bunches pass through each other to a better place
-  const measures = (group: number) => group < groups ? TEAM : groups ? SPARE : ALONE
+  const measures = (group: number) => group < groups || space.wide?.has(group) ? TEAM : groups ? SPARE : ALONE
   const teams: Body[][] = []
   for (const body of bodies) (teams[body.group] ??= []).push(body)
   const crowds = teams.map((team, i) => crowd(team, measures(i)))
@@ -1096,10 +1099,10 @@ export function mountGraph(root: HTMLElement, options: GraphOptions = {}): Graph
   const wordy = () => parts!.words && !tiny()
 
   // Who has a label from so far: those that matter now are heard from the farthest.
-  const speaks = ({ id, crew, member, source }: Circle, k: number) => {
+  const speaks = ({ id, crew, member, source, ai }: Circle, k: number) => {
     if (lively && member && RANK[member.state] > 4) return { title: k > 0.45 || (loud.has(id) && k > 0.3), words: k > (loud.has(id) ? 0.3 : 0.45) }
     if (lively && member?.role === 'lead') return { title: k > 0.3, words: k > 0.85 }
-    const [title, words] = source ? [0.7, 1] : member && RANK[member.state] > 4 ? [0.45, 0.62] : crew ? [0.55, 0.85] : net.groups.length ? [1.7, 2] : [0.45, 1.4]
+    const [title, words] = source ? [0.7, 1] : member && RANK[member.state] > 4 ? [0.45, 0.62] : crew || ai?.outside ? [0.55, 0.85] : net.groups.length ? [1.7, 2] : [0.45, 1.4]
     return { title: k > title, words: k > words }
   }
 
@@ -1274,6 +1277,8 @@ export function mountGraph(root: HTMLElement, options: GraphOptions = {}): Graph
       // whoever comes back to his place may find it taken
       const back = net.nodes.some(({ id }) => !before.get(id))
       next.heat = Math.max(world.heat, all ? 0.4 : stirred.size || back ? 0.3 : 0)
+      // A session of the owner comes and goes all the time, and the crews stand still for it.
+      if (!moving.size && !all && net.nodes.every(({ id, ai }) => known(id) || ai?.outside)) next.bodies.forEach((body, i) => { if (net.nodes[i]!.crew) { body.free = false; body.fixed = true } })
     }
     world = next
     for (const crew of fresh) stand(crew, plans.get(crew)!)
@@ -1551,7 +1556,7 @@ export function mountGraph(root: HTMLElement, options: GraphOptions = {}): Graph
     }
     for (const [id, name] of names) name.lit = ease(name.lit, bright.name(id), dt, 55)
     for (const fence of fences.values()) fence.lit = ease(fence.lit, Math.max(0.3, ...fence.area.crews.filter(id => names.has(id)).map(bright.name)), dt, 90)
-    for (const [id, name] of signs) name.lit = ease(name.lit, camera.k > (net.groups.length ? 1.7 : 0.65) ? bright.name(id) : 0, dt, 90)
+    for (const [id, name] of signs) name.lit = ease(name.lit, camera.k > (net.groups.length && !name.group.outside ? 1.7 : 0.65) ? bright.name(id) : 0, dt, 90)
 
     hushed = undefined
     hushed = calm.matches
@@ -2610,7 +2615,7 @@ export function mountGraph(root: HTMLElement, options: GraphOptions = {}): Graph
 
   // services have names only near, or when there is nobody else
   const named = () => [...names, ...[...signs].filter(([, { lit }]) => lit > 0.02)]
-  const nameFace = (group: Bunch) => names.has(group.id) ? face(nameSize(), 600) : face(nameSize() * 0.72)
+  const nameFace = (group: Bunch) => names.has(group.id) || group.outside ? face(nameSize(), 600) : face(nameSize() * 0.72)
   const goalTag = (id: string): string => goalCrews.has(id) ? GOAL_NAME : ''
   const tagSize = () => nameSize() * 0.72
   const tagFace = () => face(tagSize(), 500)
@@ -3022,7 +3027,7 @@ export function mountGraph(root: HTMLElement, options: GraphOptions = {}): Graph
   // ---------- the set, the menu and the work for a spare one ----------
 
   const asks = !readonly && options.onMenu !== undefined
-  const gives = () => !readonly && drag?.dot.node.ai !== undefined && !drag.many && options.onAssign !== undefined
+  const gives = () => !readonly && drag?.dot.node.ai !== undefined && !drag.dot.node.ai.outside && !drag.many && options.onAssign !== undefined
 
   // Says it only when it has changed.
   function keep(ids: string[]): void {

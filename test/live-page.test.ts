@@ -29,7 +29,7 @@ const still = `document.getElementById('graph').dataset.still && document.queryS
 let turn = 0
 function check(name: string, query: string, [width, height]: readonly [number, number], body: (page: Page, world: World) => Promise<void>, prepare: (world: World) => void = () => {}): void {
   test(name, { skip: !hasChrome && 'needs Google Chrome', timeout: 90_000 }, async () => {
-    const key = `live=0&${query}&turn=${++turn}`
+    const key = `live=0&sessions=0&${query}&turn=${++turn}`
     const { graph, streams, talk, speaks } = demo.world(key)
     const write = (text: string) => { for (const stream of streams) stream.write(text) }
     const world: World = { graph, talk, speaks, write, send: (event, data) => write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`) }

@@ -12,6 +12,8 @@ import { mountMission } from './mission.ts'
 import { mountWorkspace } from './workspace.ts'
 import { mountCharts } from './charts.ts'
 import { mountCommand } from './command.ts'
+import { atWork, withSessions } from './outside.ts'
+import type { Outside, Snapshot } from '../src/external.ts'
 import { arrival, current, enter, local, reopen, requestPage, ticket, visit } from './peers.ts'
 import { mountCourse } from './course.ts'
 import { criteria } from './criteria.ts'
@@ -41,10 +43,10 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 const teams = (count: number) => plural(count, tr('команда'), tr('команды'), tr('команд'))
 
 // The page answers "is everything all right?" before anything else.
-export function headline(graph: Graph): { title: string, sub: string } {
+export function headline(graph: Graph, outside = 0): { title: string, sub: string } {
   const count = (...states: string[]) => graph.crews.filter(crew => states.includes(crew.state)).length
   const busy = count('working', 'checking'), paused = count('waiting', 'next'), failed = count('failed'), left = count('failed', 'you')
-  if (!graph.crews.length) return { title: tr('Пока нет команд'), sub: '' }
+  if (!graph.crews.length) return { title: outside ? tr`${plural(outside, tr('сессия'), tr('сессии'), tr('сессий'))} в работе` : tr('Пока нет команд'), sub: '' }
   const works = busy ? tr`${teams(busy)} в работе` : ''
   const rest = [paused && tr`${teams(paused)} на паузе`, failed && plural(failed, tr('неудача'), tr('неудачи'), tr('неудач'))].filter(Boolean)
   if (graph.attention.length) return { title: tr('Нужны вы'), sub: [works, ...rest].filter(Boolean).join(', ') || tr('Остальное спокойно') }
@@ -123,6 +125,7 @@ const LOOP = COARSE?.matches ? tr('Проведите вокруг нужных 
 // Remembered in this browser only. PLACES: in this tab, what the page has arranged by itself; OLD_PLACES: from before the service kept what the owner had placed.
 const PLACES = 'baton-places-now', OLD_PLACES = 'baton-places', SPARE = 'baton-spare', LEARNT = 'baton-learnt', GRID = 'baton-grid', SHOW = 'baton-show'
 // Not an id of the graph: the list of who does not work and who is forbidden.
+const SESSION = 'resource:session:'
 const ASIDE = 'aside:'
 const SETTINGS = 'settings:'
 // With the id of a task: its work waits for the owner.
@@ -631,6 +634,7 @@ function start(): void {
     else if (crew && memberId) refresh = memberPanel(crew.id, memberId, helper)
     else if (crew) refresh = crewPanel(crew.id)
     else if (ai) refresh = aiPanel(ai.id)
+    else if (id?.startsWith(SESSION) && sessions.some(row => row.id === id.slice(SESSION.length))) refresh = sessionPanel(id.slice(SESSION.length))
     else if (id === ASIDE) refresh = asidePanel()
     else if (id === SETTINGS) refresh = settingsPanel()
     else if (id?.startsWith(ACCEPT) && waits(taskIn(id))) refresh = acceptPanel(taskIn(id)!)
@@ -1173,6 +1177,26 @@ function start(): void {
     return next => aiOf(id) ? update(next) : choose(undefined)
   }
 
+  function sessionPanel(id: string): (graph: Graph) => void {
+    let row = sessions.find(row => row.id === id)!, said: { kind: string, text: string }[] | undefined, read = 0
+    const ask = () => {
+      if (read === row.updated) return
+      read = row.updated
+      void api(`/api/outside/${encodeURIComponent(id)}`).then(({ entries }) => { said = entries.filter(({ kind, text }: { kind: string, text: string }) => (kind === 'user' || kind === 'text') && text.trim()).slice(-4) }, () => { said ??= [] }).then(() => { if (graph) update(graph) })
+    }
+    const update = part('intro', () => {
+      const busy = atWork(sessions).some(other => other.id === id), [drawn] = withSessions(graph!, [{ ...row, state: 'busy' }]).spare.ais.slice(-1)
+      return { key: [row.title, busy, drawn!.short, said], build: () => [
+        el('h2', '', drawn!.name), el('p', 'up', [row.source, row.project, row.model].filter(Boolean).join(' · ')),
+        chip(busy ? 'working' : 'done', busy ? tr('Работает') : tr('Завершил ход')), busy && row.tool && el('p', 'small', drawn!.short),
+        current === local && el('div', 'actions', button(tr('Открыть разговор'), 'main', () => { location.href = `/ui/marshal#session:${encodeURIComponent(id)}` })),
+        ...(said?.length ? block(tr('Последнее'), ...said.map(({ kind, text }) => el('p', kind === 'user' ? 'small' : 'long', `${kind === 'user' ? tr('Вы: ') : ''}${text.length > 400 ? text.slice(0, 400) + '…' : text}`))) : []),
+      ] }
+    })
+    ask()
+    return next => { row = sessions.find(row => row.id === id) ?? row; ask(); update(next) }
+  }
+
   function asidePanel(): (graph: Graph) => void {
     const parts = [
       part('intro', () => ({ key: '', build: () => [el('h2', '', tr('Кто не участвует'))] })),
@@ -1382,14 +1406,14 @@ function start(): void {
   function show(next: Graph): void {
     const before = graph
     graph = next
-    const { title, sub } = headline(next)
+    const { title, sub } = headline(next, atWork(sessions).length)
     $('headline').textContent = document.title = current === local ? title : current.name + ' · ' + title
     if (document.documentElement.hasAttribute('data-demo')) {
       document.title = 'Demo · ' + document.title
       $('headline').textContent = 'Demo · ' + $('headline').textContent
     }
     $('sub').textContent = sub.replace(/(\d) /g, '$1\u00a0')
-    const bare = !next.crews.length
+    const bare = !next.crews.length && !atWork(sessions).length
     // Only what is really seen there: a button replaced under a finger loses its press.
     const look = JSON.stringify([bare, sub, next.attention, next.crews.map(crew => crew.name)])
     if (look !== shown) {
@@ -1407,7 +1431,7 @@ function start(): void {
     // Before the graph: at the first look it takes the shape of the place that is left to it.
     margins()
     view.areas(next.areas ?? [])
-    view.update(next)
+    view.update(withSessions(next, sessions))
     if (oldPlaces && next.crews.length) {
       // The service knows of no places yet, so it takes over these.
       if (Object.keys(next.places ?? {}).length) forgetOld()
@@ -1474,6 +1498,15 @@ function start(): void {
       version++
     }
     await savePlaces()
+  }
+
+  // Nobody tells of these sessions, so they are looked at while somebody sees the map, and before its first look: what comes later has to find a place.
+  let sessions: Outside[] = []
+  async function watch(): Promise<void> {
+    const { sessions: rows = [] } = await api('/api/external').catch(() => ({ sessions })) as Snapshot
+    const changed = JSON.stringify(atWork(rows)) !== JSON.stringify(atWork(sessions))
+    sessions = rows
+    if (changed && graph) show(graph)
   }
 
   let loading: Promise<void> | undefined
@@ -1618,6 +1651,7 @@ function start(): void {
   const resized = new ResizeObserver(margins)
   for (const node of [document.body, panel, $('course'), $('talk')]) resized.observe(node)
   setInterval(() => { if (graph) { drawCourse(); refresh?.(graph) } }, 20_000)
+  setInterval(() => { if (!document.hidden && online && graph) void watch() }, 5000)
   // a sleeping tab or a missed event must not leave an old picture
   let left: Map<string, number> | undefined
   const ready = () => new Map(graph?.crews.flatMap(({ task }) => task?.course ? [[task.id, task.course.stops.filter(({ state }) => state === 'done').length] as const] : []))
@@ -1634,7 +1668,7 @@ function start(): void {
   addEventListener('hashchange', () => location.reload())
 
   showParts()
-  login().catch(() => {}).then(() => ticket(current) ? listen() : lock())
+  login().catch(() => {}).then(() => ticket(current) ? Promise.race([watch(), new Promise(done => setTimeout(done, 1500))]).then(listen) : lock())
 }
 
 if (typeof document !== 'undefined') start()

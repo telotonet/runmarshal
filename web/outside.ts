@@ -1,5 +1,6 @@
 import { english, tr } from './language.ts'
 import type { Outside, Snapshot } from '../src/external.ts'
+import type { Graph, Resource } from '../src/types.ts'
 import { el } from './parts.ts'
 import { requestPage, type Machine } from './peers.ts'
 
@@ -24,6 +25,21 @@ export function branches(rows: Outside[], query: string) {
     if (group.some(({ row }) => Object.values(row).join(' ').toLowerCase().includes(query))) result.push(group)
   }
   return result.sort((a,b) => Number(b.some(x => x.row.state === 'busy')) - Number(a.some(x => x.row.state === 'busy')))
+}
+
+const actionOf = ({ tool }: Outside) => tool && (Object.hasOwn(tools, tool) ? tools[tool]! : /^mcp__/.test(tool) ? tr('Вызов MCP') : tool)
+
+/** Sessions that work now, each with its helpers as one: who the owner has started himself stands on the map too. */
+export const atWork = (rows: Outside[]): Outside[] => branches(rows, '').filter(group => group.some(({ row }) => row.state === 'busy'))
+  .map(group => { const busy = group.find(({ row }) => row.state === 'busy')!.row; return { ...group[0]!.row, state: 'busy', tool: busy.tool } })
+
+/** For drawing only: nothing can be done with them as with the AIs of the service. */
+export function withSessions(graph: Graph, rows: Outside[]): Graph {
+  const ais = atWork(rows).map((row): Resource => ({
+    id: `session:${row.id}`, key: '', name: row.title || row.project || row.source || row.id, kind: 'agent', service: row.project || row.source, state: 'ok', busy: true,
+    short: [row.source, actionOf(row)].filter(Boolean).join(' · '), outside: { ...(row.crew && { crew: row.crew }) },
+  }))
+  return ais.length ? { ...graph, spare: { ...graph.spare, ais: [...graph.spare.ais, ...ais] } } : graph
 }
 
 export function monitor(draw: () => void) {

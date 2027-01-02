@@ -176,9 +176,12 @@ async function listen(): Promise<never> {
   }
 }
 
+// The map leads here by the session itself.
+const sessionIn = (hash: string) => hash.startsWith('session:') ? decodeURIComponent(hash.slice(8)) : undefined
 function route(): void {
-  const name = location.hash.slice(1)
-  view = name in VIEWS ? name : 'marshal'
+  const name = location.hash.slice(1), session = sessionIn(name)
+  if (session !== undefined) host.panel = { kind: 'session', id: session }
+  view = session !== undefined ? 'agents' : name in VIEWS ? name : 'marshal'
   if (ready) { draw(); $('main').scrollTo(0, 0) }
 }
 
@@ -193,7 +196,7 @@ function here(): void {
 for (const sign of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(sign, here, { passive: true })
 
 const code = location.hash.slice(1)
-if (code && !(code in VIEWS)) {
+if (code && !(code in VIEWS) && sessionIn(code) === undefined) {
   history.replaceState(null, '', location.pathname)
   await enter(code).catch(() => {})
 }

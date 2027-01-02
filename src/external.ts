@@ -15,6 +15,7 @@ export interface Outside {
   folderId?: string
   source?: string, id: string, parent: string | null, project: string, title: string, agent: string, model: string,
   state: State, updated: number, tool?: string, status?: string
+  crew?: string // whose folder it works in, only for the page
 }
 export interface Snapshot {
   issues?: string[], sessions: Outside[], limited: boolean, error?: 'missing' | 'unavailable'

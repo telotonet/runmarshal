@@ -29,7 +29,7 @@ const [DESK, PHONE] = [[1440, 900], [390, 844]] as const
 let turn = 0
 function check(name: string, crews: number, [width, height]: readonly [number, number], body: (page: Page, graph: Graph) => Promise<void>): void {
   test(name, { skip: !hasChrome && 'needs Google Chrome', timeout: 40_000 }, async () => {
-    const query = `live=0&attention=0&n=${crews}&turn=${++turn}`
+    const query = `live=0&attention=0&sessions=0&n=${crews}&turn=${++turn}`
     const page = await chrome.open(`http://127.0.0.1:${(demo.server.address() as AddressInfo).port}/ui?${query}#code`, width, height)
     const { graph, streams } = demo.world(query)
     refuse = () => {}
@@ -236,7 +236,7 @@ check('a task in the queue: the draft outlives Escape and a reload, a refusal lo
   await page.until(`document.activeElement.id === 'task-text'`)
   await page.write('Длинная задача\nв две строки')
   await page.key(...ESCAPE)
-  await page.run(`location.assign('/ui?live=0&attention=0&n=3&turn=${turn}&again#code')`)
+  await page.run(`location.assign('/ui?live=0&attention=0&sessions=0&n=3&turn=${turn}&again#code')`)
   await page.until(`document.querySelector('[data-id="shop"]')?.offsetWidth && document.getElementById('graph').dataset.still`)
   await menuAt(page, 'shop')
   await press(page, 'Дать задачу', '.menu')
@@ -316,7 +316,7 @@ check('a double click on the empty place marks it, and the new crew stands there
 })
 
 // The graph has changed by itself, as when somebody else works with baton.
-const tell = () => { for (const stream of demo.world(`live=0&attention=0&n=3&turn=${turn}`).streams) stream.write('event: graph\ndata: {}\n\n') }
+const tell = () => { for (const stream of demo.world(`live=0&attention=0&sessions=0&n=3&turn=${turn}`).streams) stream.write('event: graph\ndata: {}\n\n') }
 
 check('a menu closes with a word when its crew leaves the graph', 3, DESK, async (page, graph) => {
   await menuAt(page, 'shop')
@@ -371,7 +371,7 @@ check('a download is found again after a reload and can be called off', 3, DESK,
   await page.write('https://github.com/me/site-kit')
   await press(page, 'Скачать', '#panel')
   await page.until(`document.querySelector('.project progress')`)
-  await page.run(`window.old = true; location.assign('/ui?live=0&attention=0&n=3&turn=${turn}#code')`)
+  await page.run(`window.old = true; location.assign('/ui?live=0&attention=0&sessions=0&n=3&turn=${turn}#code')`)
   await page.until(`!window.old && document.querySelector('[data-id="shop"]')?.offsetWidth && document.getElementById('graph').dataset.still`)
   await press(page, 'Новый проект', '#controls')
   await page.until(`document.querySelector('.project progress')`)
@@ -426,7 +426,7 @@ check('another AI: at once for the part that runs, pinned to the role otherwise'
 check('a crew leaves the graph, and foreign names in the menu stay text', 3, DESK, async (page, graph) => {
   const crew = graph.crews.find(({ id }) => id === 'site')!
   Object.assign(crew, { name: '<img src=x onerror=window.bad=1>', state: 'idle', inbox: [], queued: 0, task: undefined })
-  for (const stream of demo.world(`live=0&attention=0&n=3&turn=${turn}`).streams) stream.write('event: graph\ndata: {}\n\n')
+  for (const stream of demo.world(`live=0&attention=0&sessions=0&n=3&turn=${turn}`).streams) stream.write('event: graph\ndata: {}\n\n')
   await new Promise(done => setTimeout(done, 500))
   await menuAt(page, 'site')
   assert.equal(await page.run(`document.querySelector('.menu-title').textContent`), crew.name)

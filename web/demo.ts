@@ -4,13 +4,14 @@ import { english, tr } from './language.ts'
 // ?helpers=0..10 of the one who works in the first crew, ?steps=7..20 stops of its task, ?old=1 as a daemon that knows nothing of the live work.
 // ?together=1 several at once in the first crew, with roles that the owner has made; 2: one of them has stopped with a question, and one waits for a free place.
 // Crews speak to each other every ten seconds; PATCH links/:id {talk: false} silences them.
-// ?n=0..10 crews, ?sources=0 without their schedules, ?live=0 stops the invented events, ?attention=0 hides the requests to the owner.
+// ?n=0..10 crews, ?sources=0 without their schedules, ?sessions=0 without the sessions from outside, ?live=0 stops the invented events, ?attention=0 hides the requests to the owner.
 import { openStore } from '../src/store.ts'
 import { createServer, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { addRole, setCommon, setCrew, settingsOf } from '../src/settings.ts'
 import { nextAt, timesADay, whenWords } from '../src/sources.ts'
 import { SOURCE_RANGE } from '../src/limits.ts'
+import type { Outside } from '../src/external.ts'
 import type { Ais, BoardGroup, BoardRow, Clone, Config, Connections, CrewNews, CrewSkills, Criterion, FileDiff, FoundProjects, Graph, GraphCrew, GraphMember, GraphSource, Handover, Helper, LiveNode, NodeState, Party, Place, PlanModels, Resource, RoleId, Settings, SkillMark, SourceCheck, SourceConfig, SourceView, Stop, TalkRow, Task, TaskState, Through, ThroughItem, TicketText, TrackerViews } from '../src/types.ts'
 import { pageFile } from '../src/ui.ts'
 import type { GoalHandover, GoalView } from '../src/goal.ts'
@@ -441,6 +442,18 @@ const QUEUED = [tr('Проверить оплату по частям'), tr('С�
 const GROUPS: Record<BoardGroup, number> = { owner: 0, work: 1, queue: 2, done: 3 }
 
 /** The rows of "All tasks" for the invented world, as the real service builds them from its store. */
+/** Sessions that the owner has started himself. */
+function demoOutside(now = Date.now()): Outside[] {
+  return [
+    { id: 'a', source: 'OpenCode', parent: null, project: 'checkout', title: tr('Проверить расчёт скидок в корзине'), agent: 'build', model: 'demo-east/coding-agent-heavy', state: 'busy', updated: now, tool: 'subagent', status: 'running' },
+    { id: 'b', parent: 'a', project: 'checkout', title: tr('Найти тесты для промокодов'), agent: 'general', model: 'demo-east/glm-5.3-flash', state: 'busy', updated: now, tool: 'grep', status: 'running' },
+    { id: 'c', parent: 'a', project: 'checkout', title: tr('Проверить округление суммы'), agent: 'explore', model: 'demo-east/dev/Qwen3.8-Flash-Next', state: 'idle', updated: now - 78000, tool: 'read', status: 'completed' },
+    { id: 'e', source: 'Codex', parent: null, project: 'api', title: tr('Проверить миграцию схемы заказов'), agent: '', model: 'GPT', state: 'busy', updated: now, tool: 'commandExecution' },
+    { id: 'f', source: 'Claude Code', parent: null, project: 'mobile', title: tr('Собрать экран доставки'), agent: '', model: 'Sonnet', state: 'idle', updated: now - 240000, tool: 'Edit' },
+    { id: 'd', source: 'OpenCode', parent: null, project: 'catalog', title: tr('Обновить индекс товаров'), agent: 'build', model: 'demo-east/dev-default', state: 'failed', updated: now - 500000, tool: 'shell', status: 'error' },
+  ]
+}
+
 export function demoBoard(graph: Graph): BoardRow[] {
   const rows = new Map<string, BoardRow>()
   const activeStates = ['working', 'checking', 'waiting', 'you']
@@ -1261,7 +1274,7 @@ export function serve(port: number, asked: (method: string, path: string, body: 
   sample.registry.networks()
   sample.registry.write({id:'content-en',version:1,name:'English network',aliases:['EN','Global studio'],fields:{cadence:'Daily',timezone:'UTC'},reason:'Publishing schedule approved'},'owner')
   sample.registry.write({id:'launch',kind:'decision',name:'Publish short clips first',parent:'content-en',links:['content-ru'],fields:{reason:'Compare retention before translating long videos'}},'owner')
-  const worlds = new Map<string, { graph: Graph, streams: Set<ServerResponse>, settings: ReturnType<typeof demoSettings>, sources?: ReturnType<typeof demoSources>, trackers: ReturnType<typeof demoTrackers>, ticket?: ReturnType<typeof demoTicket>, through: ReturnType<typeof demoThrough>, desk: ReturnType<typeof demoDesk>, goalRoute: ReturnType<typeof demoGoal>, skills: ReturnType<typeof demoSkills>, knows: ReturnType<typeof demoKnows>, talk: Map<string, TalkRow[]>, old: boolean, speaks(at?: number): void }>()
+  const worlds = new Map<string, { graph: Graph, outside: Outside[], streams: Set<ServerResponse>, settings: ReturnType<typeof demoSettings>, sources?: ReturnType<typeof demoSources>, trackers: ReturnType<typeof demoTrackers>, ticket?: ReturnType<typeof demoTicket>, through: ReturnType<typeof demoThrough>, desk: ReturnType<typeof demoDesk>, goalRoute: ReturnType<typeof demoGoal>, skills: ReturnType<typeof demoSkills>, knows: ReturnType<typeof demoKnows>, talk: Map<string, TalkRow[]>, old: boolean, speaks(at?: number): void }>()
   const world = (key: string) => {
     let found = worlds.get(key)
     if (!found) {
@@ -1274,7 +1287,7 @@ export function serve(port: number, asked: (method: string, path: string, body: 
       if (query.has('twins')) twins(graph)
       if (query.get('goal')) demoGoals(graph, query.get('goal')!)
       const words = demoWords(graph), goalRoute = demoGoal(graph)
-      found = { graph, streams: new Set(), settings: demoSettings(graph), through: demoThrough(), trackers: demoTrackers(jira), ...(jira && { ticket: demoTicket(graph) }), ...(query.get('sources') !== '0' && { sources: demoSources(graph, jira) }), desk: demoDesk(graph, words), goalRoute, skills: demoSkills(), knows: demoKnows(graph), old, speaks,
+      found = { graph, outside: query.get('sessions') === '0' ? [] : demoOutside(), streams: new Set(), settings: demoSettings(graph), through: demoThrough(), trackers: demoTrackers(jira), ...(jira && { ticket: demoTicket(graph) }), ...(query.get('sources') !== '0' && { sources: demoSources(graph, jira) }), desk: demoDesk(graph, words), goalRoute, skills: demoSkills(), knows: demoKnows(graph), old, speaks,
         talk: new Map(old ? [] : graph.crews.filter(({ task }) => task).map(crew => [crew.task!.id, demoTalk(crew)])) }
       worlds.set(key, found)
       const { streams, talk } = found
@@ -1324,7 +1337,7 @@ export function serve(port: number, asked: (method: string, path: string, body: 
     const file = pageFile(url.pathname) ?? canvasFile(url.pathname)
     if (['/ui', '/ui/marshal', '/canvas'].includes(url.pathname)) shown = url.search.slice(1)
     if (file) return void res.writeHead(200, file.headers).end(url.pathname === '/ui' ? file.body.replace('<html ', '<html data-demo ') : file.body)
-    const { graph, streams, settings, through, sources, trackers, ticket, desk, goalRoute, skills, knows, talk, old } = world(shown)
+    const { graph, outside, streams, settings, through, sources, trackers, ticket, desk, goalRoute, skills, knows, talk, old } = world(shown)
     let text = ''
     for await (const chunk of req) text += chunk
     const body = text ? JSON.parse(text) : {}
@@ -1347,17 +1360,7 @@ export function serve(port: number, asked: (method: string, path: string, body: 
         return json(sample.atomic(()=>sample.registry.request(body,true)))
       } catch (e) { return json({error:{message:(e as Error).message}},400) }
     }
-    if (url.pathname === '/api/external') {
-      const now = Date.now()
-      return json({ limited: false, sessions: [
-        { id: 'a', source: 'OpenCode', parent: null, project: 'checkout', title: tr('Проверить расчёт скидок в корзине'), agent: 'build', model: 'demo-east/coding-agent-heavy', state: 'busy', updated: now, tool: 'subagent', status: 'running' },
-        { id: 'b', parent: 'a', project: 'checkout', title: tr('Найти тесты для промокодов'), agent: 'general', model: 'demo-east/glm-5.3-flash', state: 'busy', updated: now, tool: 'grep', status: 'running' },
-        { id: 'c', parent: 'a', project: 'checkout', title: tr('Проверить округление суммы'), agent: 'explore', model: 'demo-east/dev/Qwen3.8-Flash-Next', state: 'idle', updated: now - 78000, tool: 'read', status: 'completed' },
-        { id: 'e', source: 'Codex', parent: null, project: 'api', title: tr('Проверить миграцию схемы заказов'), agent: '', model: 'GPT', state: 'busy', updated: now, tool: 'commandExecution' },
-        { id: 'f', source: 'Claude Code', parent: null, project: 'mobile', title: tr('Собрать экран доставки'), agent: '', model: 'Sonnet', state: 'idle', updated: now - 240000, tool: 'Edit' },
-        { id: 'd', source: 'OpenCode', parent: null, project: 'catalog', title: tr('Обновить индекс товаров'), agent: 'build', model: 'demo-east/dev-default', state: 'failed', updated: now - 500000, tool: 'shell', status: 'error' }
-      ] })
-    }
+    if (url.pathname === '/api/external') return json({ limited: false, sessions: outside })
     if (url.pathname === '/api/board') return json({ rows: demoBoard(graph) })
     if (kind === 'orders') return json({ message: tr('Демонстрация. Поручение не отправлено. Откройте рабочий RunMarshal через baton open.') })
     if (kind === 'canvas' && req.method === 'GET') return json({ cards: [] })

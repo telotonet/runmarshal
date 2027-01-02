@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
+import type { Outside } from '../src/external.ts'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -62,12 +63,12 @@ async function drag(page: Page, id: string, dx: number, dy: number): Promise<voi
   await rest(page)
 }
 
-interface World { graph: Graph, key: string, change(edit: (graph: Graph) => void): Promise<void> }
+interface World { graph: Graph, outside: Outside[], key: string, change(edit: (graph: Graph) => void): Promise<void> }
 let turn = 0
 const open = (key: string, [width, height]: readonly [number, number] = DESK) => chrome.open(`http://127.0.0.1:${(demo.server.address() as AddressInfo).port}/ui?${key}#code`, width, height)
 function check(name: string, body: (page: Page, world: World) => Promise<void>, query = 'old=1'): void {
   test(name, { skip: !hasChrome && 'needs Google Chrome', timeout: 120_000 }, async () => {
-    const key = `n=3&live=0&attention=0&sources=0&${query}&places=${++turn}`, { graph, streams } = demo.world(key)
+    const key = `n=3&live=0&attention=0&sources=0&sessions=0&${query}&places=${++turn}`, { graph, outside, streams } = demo.world(key)
     const page = await open(key)
     const change = async (edit: (graph: Graph) => void) => {
       edit(graph)
@@ -82,7 +83,7 @@ function check(name: string, body: (page: Page, world: World) => Promise<void>, 
       await page.run(`document.getElementById('learnt').click()`)
       await rest(page)
       asked.length = 0
-      await body(page, { graph, key, change })
+      await body(page, { graph, outside, key, change })
     } finally {
       await page.close()
     }
@@ -329,4 +330,18 @@ test('the real service keeps the places over its own restart, for any browser', 
     await page?.close()
     await service.stop()
   }
+})
+
+check('a session that begins on its own finds a free place, and the crews do not move', async (page, { outside }) => {
+  const old = await circles(page)
+  for (const id of ['a', 'b']) {
+    outside.push({ id, source: 'Claude Code', parent: null, project: 'checkout', title: `Сессия ${id}`, agent: '', model: '', state: 'busy', updated: 1, tool: 'Bash' })
+    await page.until(`document.querySelector('[data-id="resource:session:${id}"]')`)
+    await rest(page)
+    assert.deepEqual(moved(old, await circles(page)), [])
+  }
+  outside.length = 0
+  await page.until(`!document.querySelector('[data-id="resource:session:a"]')`)
+  await rest(page)
+  assert.deepEqual(moved(old, await circles(page)), [])
 })

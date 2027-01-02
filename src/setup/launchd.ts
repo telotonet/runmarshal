@@ -29,7 +29,7 @@ export function plist(options: { node: string, cli: string, log: string, home?: 
   const { node, cli, log, home = homedir(), batonHome } = options
   const xml = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
   const string = (value: string) => `<string>${xml(value)}</string>`
-  const path = [...new Set([dirname(node), '/opt/homebrew/bin', '/opt/homebrew/sbin', join(home, '.local/bin'), '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin'])]
+  const path = [...new Set([dirname(node), '/opt/homebrew/bin', '/opt/homebrew/sbin', join(home, '.local/bin'), join(home, '.opencode/bin'), '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin'])]
   const env = { PATH: path.join(':'), ...(foreignHome() && { HOME: home }), ...(batonHome && { BATON_HOME: batonHome }) }
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

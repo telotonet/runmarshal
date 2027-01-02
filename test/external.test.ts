@@ -136,3 +136,17 @@ test('activity isolates same-name folders and never saves titles or full paths',
   assert.equal(r.timeline(a).length,0)
   s.close()
 })
+
+test('sessions at work stand on the map: helpers in their parent, beside the crew of the same folder',async()=>{
+  const {withSessions}=await import('../web/outside.ts'), {network}=await import('../web/graph.ts'), {demo}=await import('../web/demo.ts')
+  const graph=demo(3), crew=graph.crews[0]!.id
+  const row=(id:string,more:object={})=>({id,source:'Claude Code',parent:null,title:id,model:'',agent:'',project:'shop',updated:1,state:'busy' as const,tool:'mcp__x__y',...more})
+  const rows=[row('a',{state:'idle'}),row('b',{parent:'a',tool:'Bash'}),row('c',{crew}),row('d',{state:'idle'}),row('e',{project:'other'})]
+  const drawn=withSessions(graph,rows), net=network(drawn,{spare:false}), ours=net.nodes.filter(({ai})=>ai?.outside)
+  assert.deepEqual(ours.map(({id,ai})=>[id,ai!.short]),[['resource:session:a','Claude Code · Bash'],['resource:session:c','Claude Code · Вызов MCP'],['resource:session:e','Claude Code · Вызов MCP']])
+  assert.deepEqual(net.services.filter(({outside})=>outside).map(({name})=>name),['shop','other'])
+  const lead=net.groups.find(({id})=>id===crew)!.lead
+  assert.ok(net.edges.some(({a,b})=>a===lead&&b==='resource:session:c'))
+  assert.equal(withSessions(graph,[rows[3]!]),graph)
+  assert.equal(graph.spare.ais.some(({outside})=>outside),false)
+})

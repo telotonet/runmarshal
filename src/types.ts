@@ -608,6 +608,7 @@ export interface Resource {
   detail?: string
   until?: number
   busy?: true              // of a spare AI: works on a task without a crew
+  outside?: { crew?: string } // only on the page: a session that the owner has started himself. crew: the one of the same folder
 }
 
 // One row of "All tasks": a task of a crew in plain words, as the page shows it.

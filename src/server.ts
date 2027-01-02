@@ -1,7 +1,7 @@
 import { Problem } from './registry.ts'
 import { syncOne, monitor } from './monitor.ts'
 import { observed } from './observers.ts'
-import { counts } from './external.ts'
+import { counts, folderKey } from './external.ts'
 import { randomBytes } from 'node:crypto'
 import { chmodSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -1189,7 +1189,9 @@ async function api(deps: Deps, req: IncomingMessage, res: ServerResponse, url: U
     }
     case 'GET external': {
       const snapshot = observed(store.knownSessions())
-      return ok(page ? snapshot : counts(snapshot))
+      if (!page) return ok(counts(snapshot))
+      const crews = new Map(Object.entries(getConfig().crews).map(([id, { project }]) => [folderKey(project), id]))
+      return ok({ ...snapshot, sessions: snapshot.sessions.map(row => { const crew = row.folderId && crews.get(row.folderId); return { ...row, ...(crew && { crew }) } }) })
     }
     case 'GET board': return ok({ rows: boardOf(getConfig(), store, health, undefined, deps.live) })
     case 'POST missions':

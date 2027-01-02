@@ -2617,6 +2617,11 @@ const labels: Record<string, string> = {
   "Войти": "Sign in",
   "Открыл в вашем браузере.": "Opened in your browser.",
   "RunMarshal сейчас не запущен.": "RunMarshal is not running right now.",
+  "Открыть разговор": "Open conversation",
+  "Последнее": "Latest",
+  "сессия": "session",
+  "сессии": "sessions",
+  "сессий": "sessions",
 }
 
 function translate(text: string): string {
