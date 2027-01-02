@@ -1,4 +1,4 @@
-import { homedir, hostname } from 'node:os'
+import { hostname } from 'node:os'
 import { basename } from 'node:path'
 import { accountOf, getConfig, healthKeys } from './config.ts'
 import { withoutVerdict } from './handoff.ts'
@@ -11,7 +11,7 @@ import type { Config, Graph, GraphMember, Task, TaskState } from './types.ts'
 import { workTask } from './work.ts'
 import type { Run } from './flow.ts'
 import type { Brief } from './office.ts'
-import { folderOf, type Outside } from './external.ts'
+import { folderName, folderOf, type Outside } from './external.ts'
 
 const LIMIT_BYTES = 48 * 1024
 const ACTIVE: TaskState[] = ['queued', 'running', 'waiting']
@@ -220,7 +220,7 @@ export function hubPeople(config: Config, rows: Outside[], now = Date.now()) {
     const team = (mine.get(row.id) ?? []).filter(({ state, updated }) => state === 'busy' || updated > now - DAY), busy = team.filter(({ state }) => state === 'busy')
     const at = Math.max(row.updated, ...team.map(({ updated }) => updated))
     return {
-      title: cut(row.title, 120) || row.source || 'Сессия', kind: cut(row.source, 40), project: /^scratch-\d/.test(row.project) || row.project === basename(homedir()) ? '' : cut(row.project, 80), model: cut(row.model.split('/').at(-1), 60),
+      title: cut(row.title, 120) || row.source || 'Сессия', kind: cut(row.source, 40), project: cut(folderName(row.project), 80), model: cut(row.model.split('/').at(-1), 60),
       state: busy.length ? 'now' as const : row.asks && !row.hidden ? 'asks' as const : state({ ...row, updated: at }), tool: row.state === 'busy' ? cut(row.tool, 60) : '', at: at / 1000, helpers: team.length, busy: busy.length,
       team: [...busy, ...team.filter(({ state }) => state !== 'busy')].slice(0, HELPERS).map(helper => ({ title: cut(helper.title || helper.agent, 80), state: state(helper), tool: helper.state === 'busy' ? cut(helper.tool, 60) : '' })),
     }

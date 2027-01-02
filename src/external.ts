@@ -29,6 +29,9 @@ export interface Snapshot {
   issues?: string[], sessions: Outside[], limited: boolean, error?: 'missing' | 'unavailable'
 }
 
+/** The name of a folder when it says something: the home and the nameless folders of the Claude app do not. */
+export const folderName = (name: string) => /^scratch-\d/.test(name) || name === basename(homedir()) ? '' : name
+
 export const clean = (value: unknown) => typeof value === 'string' ? redact(value.slice(0, 180)).replace(/\p{C}/gu, ' ').trim() : ''
 
 // Only read OpenCode's projection. Never deserialize messages, tool arguments or results.

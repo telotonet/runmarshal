@@ -515,6 +515,14 @@ input[type=checkbox]:checked:active::before { left: 11px; }
 .stage .composer .acts small { flex: 1; min-width: 0; }
 .stage .composer .acts .room { display: none; }
 @media (max-width: 860px) { .stage .composer .acts small { display: none; } .stage .composer .acts .room { display: block; flex: 1; } }
+@media (max-width: 860px) {
+  .composer .acts .main { margin-left: auto; }
+  /* the name needs the whole width, so the program goes over it */
+  #main.agents .strip:has(> time) { grid-template-columns: minmax(0, 1fr) auto; }
+  #main.agents .strip:has(> time) .sign { min-width: 0; max-width: none; font-size: calc(13px * var(--k)); color: var(--ink-2); }
+  #main.agents .strip:has(> time) .what { grid-column: 1 / -1; }
+  #main.agents .strip > time { grid-column: 2; grid-row: 1; }
+}
 /* The text may be made large, so a long name takes a second line rather than widen the page. */
 @media (max-width: 860px) { #main button, #drawer button { white-space: normal; max-width: 100%; overflow-wrap: anywhere; } }
 .sections { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }

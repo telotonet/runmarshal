@@ -5,7 +5,7 @@ import type { Job } from './clock.ts'
 import { aiOf, getConfig, own, updateConfig } from './config.ts'
 import { Chat } from './digest.ts'
 import type { Digest, DigestSettings, Unclear } from './digest.ts'
-import { veil, working } from './external.ts'
+import { folderName, veil, working } from './external.ts'
 import type { Hidden } from './external.ts'
 import type { Outside } from './external.ts'
 import { anyone, enlist } from './setup/workers.ts'
@@ -96,7 +96,7 @@ export class Office {
   // A first request stays what it is, so it is looked for only until it is there.
   private named(rows: Outside[]): Outside[] {
     let few = 8
-    return rows.map(row => {
+    return rows.map(row => ({ ...row, project: folderName(row.project) })).map(row => {
       if (row.parent || row.title) return row
       let known = this.topics.get(row.id)
       if (!known?.text && known?.updated !== row.updated && few-- > 0) this.topics.set(row.id, known = { updated: row.updated, text: topicIn(read(row.id, Infinity)) })

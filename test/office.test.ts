@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { homedir, tmpdir } from 'node:os'
+import { basename, join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { start } from '../src/server.ts'
 import type { Server } from '../src/server.ts'
 import type { OfficeView } from '../src/office.ts'
+import { folderName } from '../src/external.ts'
 import type { Outside } from '../src/external.ts'
 import { topicIn } from '../src/reach.ts'
 import { sessionName } from '../web/marshal-agents.ts'
@@ -154,6 +155,10 @@ test('a session that has ended with a question waits for the owner', async () =>
   const { title, topic } = (await call('GET', '/api/office')).body.sessions.find(({ id }: any) => id === 'Claude Code:ends0002')
   assert.deepEqual([title, topic], ['', 'почисти диск'], 'without a name it is called by what was asked')
   assert.equal(sessionName({ id: 'Claude Code:ends0002', title, topic, project: 'site' } as Outside), 'почисти диск')
+})
+
+test('a folder whose name says nothing is not named', () => {
+  assert.deepEqual(['scratch-2026-12-31-885634', basename(homedir()), 'scratches', 'shop'].map(folderName), ['', '', 'scratches', 'shop'])
 })
 
 test('the first request becomes a name without its preface', () => {
