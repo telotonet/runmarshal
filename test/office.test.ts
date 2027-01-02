@@ -145,13 +145,19 @@ test('only what has begun to wait since the last look is called about', () => {
 
 test('one field finds works, teams, sessions and pages, and what is nowhere becomes a question', () => {
   const office = { crews: [{ id: 'shop', name: 'Лавка', folder: 'shop' }], flows: [{ id: 'f', name: 'До прода' }], sessions: [{ id: 'Codex:1', parent: null, source: 'Codex', project: 'api', title: 'Оплата картой' }, { id: 'Codex:2', parent: 'Codex:1', title: 'Оплата: помощник' }],
-    runs: [{ id: 'r', flow: 'f', state: 'queued', at: 0, steps: [], by: {}, ticket: { key: 'PAY-1', title: 'Оплата дважды' } }] } as unknown as OfficeView
-  const find = (text: string) => hits({ office } as Host, text, [['flows', 'Процессы'], ['keys', 'Ключи']]).map(({ kind, title }) => [kind, title])
+    runs: [{ id: 'r', flow: 'f', state: 'queued', at: 0, steps: [], by: {}, ticket: { key: 'PAY-1', title: 'Оплата дважды' } }],
+    ended: [{ id: 't1', title: 'Списал дважды', crew: 'shop', state: 'failed', note: 'деньги ушли', at: 0 }, { id: 't2', title: 'Возврат клиента', crew: 'ghost', state: 'stopped', at: 0 }] } as unknown as OfficeView
+  const all = (text: string) => hits({ office } as Host, text, [['flows', 'Процессы'], ['keys', 'Ключи']])
+  const find = (text: string) => all(text).map(({ kind, title }) => [kind, title])
   assert.deepEqual(find('оплат'), [['Сессия', 'Оплата картой'], ['Работа', 'PAY-1 Оплата дважды'], ['Спросить Маршала', 'оплат']])
   assert.deepEqual(find('pay-1')[0], ['Работа', 'PAY-1 Оплата дважды'])
   assert.deepEqual(find('codex api'), [['Сессия', 'Оплата картой'], ['Спросить Маршала', 'codex api']])
   assert.deepEqual(find('как дела?'), [['Спросить Маршала', 'как дела?']])
   assert.deepEqual(find(''), [['Работа', 'PAY-1 Оплата дважды'], ['Раздел', 'Процессы'], ['Раздел', 'Ключи']])
+  assert.deepEqual(find('дважды'), [['Работа', 'PAY-1 Оплата дважды'], ['Сделано', 'Списал дважды'], ['Спросить Маршала', 'дважды']])
+  assert.deepEqual(find('возврат'), [['Сделано', 'Возврат клиента'], ['Спросить Маршала', 'возврат']])
+  assert.deepEqual(all('дважды').map(({ note }) => note)[1], 'Лавка · не получилось')
+  assert.deepEqual(all('возврат').map(({ note }) => note)[0], 'остановлена')
 })
 
 test('what went on while the owner was away: what has ended or broken, newest first', () => {

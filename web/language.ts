@@ -343,6 +343,7 @@ const labels: Record<string, string> = {
   "Звук": "Sound",
   "Разбор выписок": "Statement parsing",
   "Работа": "Work",
+  "Сделано": "Done",
   "План": "Plan",
   "Просмотр": "Review",
   "Приёмка": "Approval",

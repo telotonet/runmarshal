@@ -11,9 +11,10 @@ export interface Hit { title: string, note: string, kind: string, open(): void }
 const MOST = 9
 
 export function hits(host: Host, query: string, views: [id: string, title: string][]): Hit[] {
-  const { runs, sessions, flows, crews } = host.office, words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const { runs, ended, sessions, flows, crews } = host.office, words = query.toLowerCase().split(/\s+/).filter(Boolean)
   const all: Hit[] = [
     ...[...runs].reverse().map((run): Hit => ({ title: runName(run), note: `${flowName(host, run)} · ${runNote(run)}`, kind: tr('Работа'), open: () => host.open({ kind: 'run', id: run.id }) })),
+    ...ended.map(({ id, title, crew, state }): Hit => ({ title, kind: tr('Сделано'), note: [crews.find(one => one.id === crew)?.name, tr(state === 'done' ? 'готово' : state === 'failed' ? 'не получилось' : 'остановлена')].filter(Boolean).join(' · '), open: () => host.open({ kind: 'work', id }) })),
     ...crews.map(({ id, name, folder = '' }): Hit => ({ title: name, note: folder, kind: tr('Команда'), open: () => host.open({ kind: 'crew', id }) })),
     ...sessions.filter(({ parent }) => !parent).map((row): Hit => ({ title: sessionName(row), note: [row.source, row.project].filter(Boolean).join(' · '), kind: tr('Сессия'), open: () => host.open({ kind: 'session', id: row.id }) })),
     ...flows.map(({ id, name }): Hit => ({ title: name, note: tr('настроить'), kind: tr('Процесс'), open: () => { host.go('flows'); host.open({ kind: 'flow', id }) } })),
