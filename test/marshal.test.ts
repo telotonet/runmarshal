@@ -98,6 +98,11 @@ test('the marshal tells by himself how the work he has handed out came out', asy
   assert.deepEqual(m.lead.words().slice(2).map(({ text, ai, task }) => [text, ai, task]), [['**Остановлено: «Починить корзину».**\n\nв каком магазине?', 'Лавка', id], ['**Готово: «Починить корзину…».**\n\nКорзина считает верно', 'Лавка', id]])
   await m.ask('и как?')
   assert.match(m.heard.at(-1)!.prompt, /Команда shop: \*\*Готово/)
+  // The owner wants something more of it, and then takes it all back himself.
+  m.store.updateTask(id, { state: 'running', note: '' })
+  m.store.updateTask(id, { state: 'done', note: 'И на планшете тоже' })
+  m.store.updateTask(id, { state: 'stopped', note: 'изменения отменены' })
+  assert.deepEqual(m.lead.words().slice(6).map(({ text }) => text), ['**Готово: «Починить корзину…».**\n\nИ на планшете тоже'])
 })
 
 test('an AI that keeps no session hears the whole story before it goes on', async () => {

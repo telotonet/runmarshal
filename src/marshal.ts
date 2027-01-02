@@ -31,7 +31,7 @@ export interface Word { id: string, at: number, by: 'owner' | 'marshal', text: s
 /** What he tells by himself once a day. `told`: the last day he did. */
 export interface ReportSettings { on: boolean, at: string, text?: string, told?: string }
 const REPORT = tr('Начни со слова «Отчёт». Что сделали агенты со вчера, что застряло и что ждёт меня? Коротко, по проектам. Если ничего не было, скажи это одной фразой.')
-interface Promised { id: string, told?: string }
+interface Promised { id: string, told?: true }
 interface Memory { session?: string, ai?: string, turns: number }
 
 const ROUNDS = 6
@@ -123,13 +123,14 @@ export class Marshal {
   }
 
   // What he has handed out himself he also tells about, in the words of the crew and without asking an AI.
-  private promise(task: Task): void { this.store.putDoc<Promised>('promise', task.id, { id: task.id }) }
+  private promise({ id }: { id: string }): void { this.store.putDoc<Promised>('promise', id, { id }) }
   private news = ({ id, state, note, asks, title, crew, tracker }: Task): void => {
-    if (this.closed || !['done', 'failed', 'stopped'].includes(state)) return
-    const promised = this.store.doc<Promised>('promise', id), told = `${state} ${note ?? ''}`
-    if (!promised || promised.told === told) return
-    if (state === 'stopped') this.store.putDoc<Promised>('promise', id, { id, told })
-    else this.store.dropDoc('promise', id)
+    const promised = this.closed ? undefined : this.store.doc<Promised>('promise', id)
+    if (!promised) return
+    // Work that goes on after its end is told about once more.
+    if (state === 'running' && promised.told) this.promise({ id })
+    if (promised.told || !['done', 'failed', 'stopped'].includes(state)) return
+    this.store.putDoc<Promised>('promise', id, { id, told: true })
     title = title.replace(/[\s.…]+$/, end => end.includes('…') ? '…' : '')
     const what = state === 'done' ? tr`Готово: «${title}».` : asks ? tr`Нужен ваш ответ: «${title}».` : state === 'failed' ? tr`Не получилось: «${title}».` : tr`Остановлено: «${title}».`
     this.put({ ...this.next(), by: 'marshal', ai: crew && getConfig().crews[crew]?.name, text: [`**${what}**`, redact(note ?? '').slice(0, 1500)].filter(Boolean).join('\n\n'), ...(crew && { crew, task: id }), ...(tracker && { tracker }) })
