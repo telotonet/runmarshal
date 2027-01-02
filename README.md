@@ -2,19 +2,19 @@
 
 # RunMarshal
 
-**Run coding agents in parallel. See who’s working, who’s blocked, and what needs your call.**
+**One map of every coding agent on your Mac. See who is working, who is stuck, and what needs your call.**
 
-Codex · Claude Code · OpenCode
+Claude Code · Codex · OpenCode
 
-[Quick start](#quick-start) · [Screenshots](#inside-runmarshal) · [MCP & API](docs/API.md) · [Russian guide](README.ru.md)
+[Quick start](#quick-start) · [What you get](#what-you-get) · [API and MCP](docs/API.md) · [Русский](README.ru.md)
+
+![A tour: the map, a session with its subagents, the lead, tickets on their way, themes](docs/screenshots/tour.gif)
 
 </div>
 
-![The map: project teams and sessions with their subagents, who is at work and who waits for you](docs/screenshots/map.png)
-
 ## Quick start
 
-On **macOS with Node.js 24+ and Git**, open your local sessions. No npm install required.
+You need macOS, Node.js 24+ and Git. There is nothing to build and no npm install.
 
 ```sh
 git clone https://github.com/telotonet/runmarshal.git
@@ -22,45 +22,52 @@ cd runmarshal
 node scripts/live.ts
 ```
 
-Open the private link from Terminal. Press **Ctrl+C** to stop.
+Open the link from the terminal: the sessions you already have are on the map. **Ctrl+C** stops it.
 
-### Run on your Mac
+Only want to look? `node web/demo.ts`, then open [the demo](http://127.0.0.1:4199/ui#demo) with made-up data.
 
-To connect your own tools, run these commands from the same directory.
+### Keep it running
 
 ```sh
-"$PWD/bin/baton" install
+bin/baton install
 ~/.local/bin/baton open
 ```
 
-The installer starts a local launchd service and backs up supported clients’ settings before connecting them. The CLI and MCP server retain the name `baton`. The dashboard opens in English by default. Set `RUNMARSHAL_LANG=ru` before starting the server for Russian.
+This starts a local background service and connects the agents it finds, with a backup of their settings. The command and the MCP server are called `baton`. `baton uninstall` takes everything back. For Russian set `RUNMARSHAL_LANG=ru` before you install.
 
-## Inside RunMarshal
+## What you get
 
-### Talk to one lead
+### Every agent on one map
 
-Open **Marshal** and write what you need in plain words. It knows every team, job and session, hands work to the right team and tells you what came out of it. Whatever would reach other people waits for your OK.
+Sessions you started in a terminal, in an app or through RunMarshal stand next to each other with their subagents. Open one to read what it has done and write to it. Drag one onto another and they share what they learn. Move them around, hide one-off sessions: the map remembers.
 
-![The Marshal's page: a conversation in the middle, what waits for you and what is in progress on the right](docs/screenshots/marshal.png)
+![A Claude Code session opened from the map, with its subagents and its talk](docs/screenshots/session.png)
 
-### Take a ticket all the way to production
+### One lead to talk to
 
-A flow carries a Jira ticket through code, a GitLab merge request, review in GitLab and in the work chat, rollout, watching the service and its logs, and a report in the ticket. Every step can be changed, skipped or told not to ask. Several jobs run side by side, each with its own context.
+Write to the **Marshal** in plain words. It knows every team, job and session, hands work out and tells you what came of it. Whatever would reach other people waits for your OK.
 
-![A flow board with six jobs at different steps from ticket to production](docs/screenshots/flows.png)
+![A conversation with the Marshal, what waits for you and what is in progress](docs/screenshots/marshal.png)
 
-### Link two sessions
+### From a ticket to production
 
-Pick any two Claude Code, Codex or OpenCode sessions, even ones you started in a terminal. Each learns what the other has done and hears the news after every turn.
+A Jira ticket goes through code, a GitLab merge request, review, rollout and a watch over the service. Skip steps, change them, or choose which ones may go without asking. Several tickets move side by side, each with its own context.
 
-![A session of Claude Code opened from the map, with its subagents and its talk](docs/screenshots/session.png)
+![Seven tickets at different steps on their way to production](docs/screenshots/flows.png)
 
-[Marshal, flows, keys and the work chat (in Russian)](docs/MARSHAL.md)
+### Yours to arrange
 
-### Make it yours
-
-Eleven themes, five fonts and any text size. Places on the map stay where you put them, one-off sessions can be hidden, and the browser can call you when an agent has finished or needs you.
+Themes, fonts and text size. Browser notifications when an agent has finished or needs you.
 
 ![Themes, fonts and notifications](docs/screenshots/look.png)
 
-Agents share project context through MCP and the API: [registry, profile sync and the encrypted vault](docs/REGISTRY.md).
+## Your data
+
+The service listens only on `127.0.0.1`. Keys are kept in an encrypted vault and are never shown again, neither on the page nor to agents. What agents read and write goes only to the AI services you use and the tools you connect. A Telegram hub is optional and off until you connect one.
+
+## More
+
+- [Marshal, tickets, keys and the work chat](docs/MARSHAL.md) (in Russian)
+- [HTTP API and MCP tools](docs/API.md)
+- [Shared project context](docs/REGISTRY.md)
+- [How it is built](docs/ARCHITECTURE.md)
