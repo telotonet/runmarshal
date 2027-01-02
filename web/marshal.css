@@ -144,8 +144,8 @@ input[type=checkbox] { width: 16px; height: 16px; margin: 2px 0 0; accent-color:
 .word.owner { justify-items: end; }
 .word.owner p { background: var(--strip); border: 1px solid var(--line); border-radius: 12px 12px 3px 12px; padding: 8px 14px; max-width: 85%; white-space: pre-wrap; overflow-wrap: anywhere; }
 .word.owner .fold { width: 100%; display: grid; gap: 2px; justify-items: end; }
-.word.owner .fold p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
-.word.owner .fold.open p { display: block; -webkit-line-clamp: unset; overflow: visible; }
+.word.owner .fold span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
+.word.owner .fold.open span { display: block; -webkit-line-clamp: unset; overflow: visible; }
 .thinking { color: var(--ink-3); }
 .rich { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; font-size: calc(15px * var(--k)); line-height: 1.6; overflow-wrap: anywhere; }
 .rich p, .rich li, .rich td { white-space: pre-line; }

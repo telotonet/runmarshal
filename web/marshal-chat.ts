@@ -57,10 +57,9 @@ function deedLine(host: Host, word: Word, deed: Deed, index: number): HTMLElemen
 export const isLong = (text: string): boolean => text.split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / 60)), 0) > 8
 // A long word of the owner stands folded to six lines until he unfolds it, and how it stands survives a redraw.
 function ownerWord(word: Word): HTMLElement {
-  const p = el('p', '', word.text)
-  if (!isLong(word.text)) return p
+  if (!isLong(word.text)) return el('p', '', word.text)
   const key = `marshal-fold-${word.id}`, open = keptHere.get(key) === 'yes'
-  const fold = el('div', `fold${open ? ' open' : ''}`, p, button(open ? tr('Свернуть') : tr('Показать всё'), 'text', self => {
+  const fold = el('div', `fold${open ? ' open' : ''}`, el('p', '', el('span', '', word.text)), button(open ? tr('Свернуть') : tr('Показать всё'), 'text', self => {
     const shown = !fold.classList.contains('open')
     fold.classList.toggle('open', shown)
     self.textContent = tr(shown ? 'Свернуть' : 'Показать всё')

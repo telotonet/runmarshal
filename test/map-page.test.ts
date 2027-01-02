@@ -439,6 +439,7 @@ test('a long word of the owner folds to six lines until he unfolds it, and no wo
   await page.until(`${fold}?.querySelector('button')`)
   assert.equal(await page.run<number>(seen), 6, 'folded to six lines')
   assert.equal(await page.run(`${fold}?.querySelector('button').textContent`), 'Показать всё')
+  assert.ok(await page.run(`getComputedStyle(${fold}.querySelector('span')).overflow === 'hidden' && getComputedStyle(${fold}.querySelector('span')).paddingBottom === '0px'`), 'no top of the next line looks out below')
   await page.run(`${fold}.querySelector('button').click()`)
   await page.until(`${fold}.querySelector('button')?.textContent === 'Свернуть'`)
   assert.equal(await page.run<number>(seen), 10, 'unfolded shows everything')
