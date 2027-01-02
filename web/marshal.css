@@ -457,10 +457,10 @@ details > .form, details > ul { margin-top: 12px; }
   .hit { grid-template-columns: 96px minmax(0, 1fr); }
   .hit span { display: none; }
   body, body.drawn { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  #rail { padding: 8px 12px; overflow-x: auto; overflow-y: hidden; }
+  #rail { padding: 8px; overflow-x: auto; overflow-y: hidden; }
   .brand, .crews, .low { display: none; }
-  .items { display: flex; gap: 4px; }
-  .item { white-space: nowrap; gap: 8px; }
+  .items { display: flex; gap: 2px; }
+  .item { white-space: nowrap; gap: 6px; padding: 7px 10px; }
   #main { padding: 20px 16px 48px; }
   #main.marshal { display: flex; flex-direction: column; overflow-y: auto; }
   .talk { flex: none; height: 100%; }
