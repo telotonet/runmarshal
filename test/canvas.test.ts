@@ -6,7 +6,7 @@ import { after, before, test } from 'node:test'
 import { pageFile } from '../src/ui.ts'
 import type { Graph, GraphMember, Helper, NodeState } from '../src/types.ts'
 import { canvasFile, demo, enliven } from '../web/demo.ts'
-import { cloth, hug, hull, inkOn, levels, loopOf, network, settle, space, within, type MenuTarget } from '../web/graph.ts'
+import { cloth, hug, hull, inkOn, levels, loners, loopOf, network, settle, space, within, type MenuTarget, type Network } from '../web/graph.ts'
 import { hasChrome, openChrome, type Page } from './chrome.ts'
 
 // ---------- the grid, the loop and the outlines without a browser ----------
@@ -43,6 +43,13 @@ test('a loop of the hand keeps its shape, a straight one is a rectangle', () => 
   assert.ok(within({ x: 100, y: 100 }, ring) && !within({ x: 35, y: 35 }, ring))
   const box = loopOf([{ x: 0, y: 0 }, { x: 52, y: 30 }, { x: 120, y: 76 }, { x: 200, y: 120 }])
   assert.ok(within({ x: 190, y: 5 }, box) && within({ x: 5, y: 115 }, box) && !within({ x: 210, y: 60 }, box))
+})
+
+test('only among many crews does one of a single circle go without the name of its agent', () => {
+  const net = (many: number): Network => ({ edges: [], services: [], groups: Array.from({ length: many }, (_, i) => ({ id: `c${i}`, name: '', colour: 0 })),
+    nodes: Array.from({ length: many }, (_, i) => ({ id: `c${i}/lead`, crew: `c${i}`, lines: 0 })).concat({ id: 'c0/b', crew: 'c0', lines: 0 }) })
+  assert.equal(loners(net(12)).size, 0)
+  assert.deepEqual([loners(net(13)).size, loners(net(13)).has('c0')], [12, false])
 })
 
 test('an outline is one calm figure around its crews, and leaves the others out', () => {

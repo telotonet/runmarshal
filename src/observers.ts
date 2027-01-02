@@ -5,6 +5,7 @@ import { paths, readInside } from './paths.ts'
 import { clean, folderKey, outside, type Outside, type Snapshot } from './external.ts'
 
 const LIMIT = 100
+const GUARD = 'codex-auto-review' // Codex asks it by itself whether a command is safe: nobody's work
 const fresh = (at: number, now: number) => now - at > 600_000 ? 'stale' : 'busy'
 const empty = (): Snapshot => ({ sessions: [], limited: false })
 const parse = (line: string) => { try { return JSON.parse(line) } catch { return null } }
@@ -77,6 +78,7 @@ function transcripts(root: string, codex: boolean, now: number): Snapshot {
         row.folderId = folderKey(meta.cwd)
         row.project = clean(basename(String(meta.cwd ?? '')))
         row.model = clean(lines.find(l => l.type === 'turn_context')?.payload?.model)
+        if (row.model === GUARD) continue
         row.tool = clean(lines.find(l => l.type === 'response_item' && l.payload?.type === 'function_call')?.payload.name)
         const event = lines.find(tells)
         if (event) row.state = event.payload.type === 'task_started' ? fresh(updated, now) : 'idle'
@@ -113,7 +115,7 @@ function codexSessions(home: string, now: number): Snapshot {
     for (const d of [db, history]) d.exec('PRAGMA trusted_schema=OFF; BEGIN')
     const rows = db.prepare(`select t.id, t.cwd, t.model, t.agent_role, t.name, t.updated_at_ms, e.parent_thread_id
       from threads t left join thread_spawn_edges e on e.child_thread_id=t.id
-      where t.archived=0 order by t.updated_at_ms desc limit ?`).all(LIMIT + 1)
+      where t.archived=0 and coalesce(t.model,'')<>? order by t.updated_at_ms desc limit ?`).all(GUARD, LIMIT + 1)
     const turn = history.prepare('select status,started_at,completed_at from thread_turns where thread_id=? order by rollout_ordinal desc limit 1')
     const item = history.prepare('select created_at_ms from thread_items where thread_id=? order by rollout_ordinal desc limit 1')
     const tool = history.prepare(`select item_type from thread_items where thread_id=? and item_type in

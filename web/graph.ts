@@ -257,6 +257,14 @@ export interface Bunch { id: string, name: string, colour: number, lead?: string
 export interface Network { nodes: Circle[], edges: Line[], groups: Bunch[], services: Bunch[] }
 
 const TEAMS = 12, HUES = 12
+const MANY = 12
+
+/** Crews of one circle, when there are so many crews that each word counts. */
+export function loners({ nodes, groups }: Network): Set<string> {
+  const size = new Map<string, number>()
+  for (const { crew } of nodes) if (crew) size.set(crew, (size.get(crew) ?? 0) + 1)
+  return new Set(groups.length > MANY ? groups.map(({ id }) => id).filter(id => size.get(id) === 1) : [])
+}
 
 function hash(text: string): number {
   let h = 2166136261
@@ -953,6 +961,7 @@ export function mountGraph(root: HTMLElement, options: GraphOptions = {}): Graph
   let graph: Graph | undefined
   let goalCrews = new Set<string>(), goalLinks = new Set<string>()
   let net: Network = { nodes: [], edges: [], groups: [], services: [] }
+  let alone = new Set<string>()
   let world: Space = space(net, 1)
   let withSpare = options.spare ?? false
   const spots = new Map<string, Point>(Object.entries(options.places?.spots ?? {}).map(([id, [x, y]]) => [id, { x, y }]))
@@ -1102,7 +1111,8 @@ export function mountGraph(root: HTMLElement, options: GraphOptions = {}): Graph
   // Who has a label from so far: those that matter now are heard from the farthest.
   const speaks = ({ id, crew, member, source, ai }: Circle, k: number) => {
     if (lively && member && RANK[member.state] > 4) return { title: k > 0.45 || (loud.has(id) && k > 0.3), words: k > (loud.has(id) ? 0.3 : 0.45) }
-    if (lively && member?.role === 'lead') return { title: k > 0.3, words: k > 0.85 }
+    // Of one who has ended long ago the name of the work is enough when there are many.
+    if (lively && member?.role === 'lead') return { title: k > (alone.has(crew!) && ['done', 'idle'].includes(member.state) ? 1.3 : 0.3), words: k > 0.85 }
     const [title, words] = source ? [0.7, 1] : member && RANK[member.state] > 4 ? [0.45, 0.62] : crew || ai?.outside ? [0.55, 0.85] : net.groups.length ? [1.7, 2] : [0.45, 1.4]
     return { title: k > title, words: k > words }
   }
@@ -1221,6 +1231,7 @@ export function mountGraph(root: HTMLElement, options: GraphOptions = {}): Graph
   function rebuild(first: boolean, lost?: (id: string) => boolean): void {
     const before = new Map([...dots].map(([id, { node, gone }]) => [id, gone ? undefined : node])), old = net
     net = network(graph!, { spare: withSpare })
+    alone = loners(net)
     if (first) shape = root.clientWidth / root.clientHeight || 1
     const stood = new Map([...dots].map(([id, dot]) => [id, inWorld(seat(dot))]))
     const fresh = new Set(net.groups.map(({ id }) => id).filter(id => plans.has(id) && !old.groups.some(group => group.id === id)))

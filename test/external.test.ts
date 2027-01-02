@@ -91,7 +91,7 @@ test('Codex, Claude Code and custom producers keep separate trees and hide trans
   const db = new DatabaseSync(join(dir, 'state_5.sqlite'))
   db.exec(`create table threads(id,cwd,model,agent_role,name,updated_at_ms,archived);
     create table thread_spawn_edges(parent_thread_id,child_thread_id);
-    insert into threads values('t1','/tmp/example','model','lead','Example',1,0),('t2','/tmp/example','model','worker','Worker',2,0);
+    insert into threads values('t1','/tmp/example','model','lead','Example',1,0),('t2','/tmp/example','model','worker','Worker',2,0),('t3','/tmp/example','codex-auto-review',null,'Guardian review',3,0);
     insert into thread_spawn_edges values('t1','t2')`)
   db.close()
   const history = new DatabaseSync(join(dir, 'thread_history_1.sqlite'))
