@@ -2763,7 +2763,6 @@ const labels: Record<string, string> = {
   "Прочитай сессию": "Read the session",
   "и перескажи коротко: что просили, что вышло, что осталось": "and sum it up: what was asked, what came of it, what is left",
   "Хватит одной команды": "One team is enough",
-  "Готово, все части:": "Done, all parts:",
   "Проверка проекта прошла": "The project checks passed",
   "Условий выполнено:": "Conditions met:",
   "Соединяет свою правку с чужой": "Joins its edit with someone else's",
@@ -2822,6 +2821,7 @@ const labels: Record<string, string> = {
   "Вы остановили: «": "You stopped: \"",
   "Работает в браузере": "Works in the browser",
   "Работает с другой программой": "Works with another program",
+  "Сделано:": "Done:",
 }
 
 function translate(text: string): string {

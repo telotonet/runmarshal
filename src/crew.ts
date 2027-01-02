@@ -430,7 +430,7 @@ function outcome(root: Task, steps: Task[]): string[] {
   if (parts.length < 2 || steps.some(({ step, prompt }) => step === 'fix' && prompt)) return said(steps, 300)
   const criteria = criteriaOf(steps), met = criteria.filter(({ met }) => met === 'yes').length, run = root.checks?.at(-1)
   return [
-    tr`Готово, все части: ${parts.map(({ title }) => clipLine(title, 60)).join('; ')}`,
+    tr`Сделано: ${parts.map(({ title }) => clipLine(title, 60)).join('; ')}`,
     ...run?.ok && !run.before ? [tr('Проверка проекта прошла')] : [],
     ...reviewOf(steps.at(-1)) && criteria.length ? [tr`Условий выполнено: ${met} из ${criteria.length}`] : [],
   ]
