@@ -148,6 +148,20 @@ test('an answer is drawn as its Markdown says, and nothing of it becomes a tag o
   await page.close()
 })
 
+test('a code block has a copy button that says the copy is done for two seconds', { skip: !hasChrome, timeout: 30_000 }, async () => {
+  const page = await open('rich')
+  await page.run(`import('/ui/rich.ts').then(({ rich }) => { window.rich = rich }); 0`)
+  await page.until(`window.rich`)
+  await page.run(`document.body.append(rich(${JSON.stringify('```ts\nconst a = 1\n```')})); 0`)
+  await page.until(`[...document.querySelectorAll('button')].some(node => node.textContent === 'Скопировать')`)
+  await page.run(`navigator.clipboard.writeText = () => Promise.resolve(); 0`)
+  const press = (text: string) => page.until(`(() => { const found = [...document.querySelectorAll('button')].find(node => node.textContent === ${JSON.stringify(text)}); found?.click(); return found })()`)
+  await press('Скопировать')
+  await page.until(`[...document.querySelectorAll('button')].some(node => node.textContent === 'Скопировано')`)
+  await page.until(`[...document.querySelectorAll('button')].some(node => node.textContent === 'Скопировать')`)
+  await page.close()
+})
+
 test('a theme, a font and a size are chosen with the mouse and stay after a reload', { skip: !hasChrome, timeout: 30_000 }, async () => {
   const page = await open('look')
   const press = (text: string) => page.until(`(() => { const found = [...document.querySelectorAll('button')].find(node => node.textContent === ${JSON.stringify(text)}); found?.click(); return found })()`)

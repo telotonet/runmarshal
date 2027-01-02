@@ -2693,7 +2693,6 @@ const labels: Record<string, string> = {
   "Так будут выглядеть ответы агентов:": "This is how agents' answers will look:",
   "жирный": "bold",
   ", обычный текст.": ", plain text.",
-  "Скопировал": "Copied",
   "То же, что на карте, но списком и за всё время.": "The same as on the map, but as a list and for all time.",
   "На карту": "To the map",
   "действие": "step",

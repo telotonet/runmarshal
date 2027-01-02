@@ -39,7 +39,7 @@ function table(lines: string[]): HTMLElement {
 }
 
 function code(text: string, language: string): HTMLElement {
-  const copy = button(tr('Скопировать'), 'text', () => { void navigator.clipboard.writeText(text).then(() => { copy.textContent = tr('Скопировал'); setTimeout(() => { copy.textContent = tr('Скопировать') }, 1500) }, () => {}) })
+  const copy = button(tr('Скопировать'), 'text', () => { void navigator.clipboard.writeText(text).then(() => { copy.textContent = tr('Скопировано'); setTimeout(() => { copy.textContent = tr('Скопировать') }, 2000) }, () => {}) })
   return el('figure', 'block', el('figcaption', '', el('small', '', language), copy), el('pre', '', text))
 }
 
