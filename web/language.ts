@@ -2819,6 +2819,7 @@ const labels: Record<string, string> = {
   "Как отвечать отсюда": "How to answer from here",
   "Выполните в терминале по очереди. Страница сама заметит через минуту.": "Run these in a terminal, one after the other. The page will notice within a minute.",
   "Выполните в терминале. Страница сама заметит через минуту.": "Run this in a terminal. The page will notice within a minute.",
+  "Вы остановили: «": "You stopped: \"",
 }
 
 function translate(text: string): string {

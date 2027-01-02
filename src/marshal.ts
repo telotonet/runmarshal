@@ -21,6 +21,7 @@ import type { Thought } from './think.ts'
 import { companyOf } from './trackers.ts'
 import type { Task } from './types.ts'
 import type { Secret } from './vault.ts'
+import { BY_OWNER } from './crew.ts'
 import { tr } from '../web/language.ts'
 
 // The one the owner talks to. He sees everything that goes on, hands work out and tells how it is going, but never touches files himself.
@@ -132,8 +133,8 @@ export class Marshal {
     if (promised.told || !['done', 'failed', 'stopped'].includes(state)) return
     this.store.putDoc<Promised>('promise', id, { id, told: true })
     title = title.replace(/[\s.…]+$/, end => end.includes('…') ? '…' : '')
-    const what = state === 'done' ? tr`Готово: «${title}».` : asks ? tr`Нужен ваш ответ: «${title}».` : state === 'failed' ? tr`Не получилось: «${title}».` : tr`Остановлено: «${title}».`
-    this.put({ ...this.next(), by: 'marshal', ai: crew && getConfig().crews[crew]?.name, text: [`**${what}**`, redact(note ?? '').slice(0, 1500)].filter(Boolean).join('\n\n'), ...(crew && { crew, task: id }), ...(tracker && { tracker }) })
+    const what = state === 'done' ? tr`Готово: «${title}».` : asks ? tr`Нужен ваш ответ: «${title}».` : state === 'failed' ? tr`Не получилось: «${title}».` : note === BY_OWNER ? tr`Вы остановили: «${title}».` : tr`Остановлено: «${title}».`
+    this.put({ ...this.next(), by: 'marshal', ai: crew && getConfig().crews[crew]?.name, text: [`**${what}**`, redact(note === BY_OWNER ? '' : note ?? '').slice(0, 1500)].filter(Boolean).join('\n\n'), ...(crew && { crew, task: id }), ...(tracker && { tracker }) })
   }
 
   report(): ReportSettings { return { on: false, at: '09:00', ...this.store.doc<ReportSettings>('settings', 'marshal-report') } }
