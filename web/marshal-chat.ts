@@ -58,6 +58,9 @@ function wordView(host: Host, word: Word): HTMLElement {
     word.error && el('p', 'wrong', word.error), !word.thinking && el('small', 'by', `${word.ai ?? ''} · ${clock(word.at)}`))
 }
 
+/** A ready question: what stands in the box stays there. */
+export const askMarshal = (host: Host, text: string): Promise<boolean> => host.attempt(() => host.api('/api/marshal', 'POST', { text }))
+
 export function sendWord(host: Host, text: string): void {
   if (!text.trim()) return
   forget(SAY)
@@ -178,7 +181,7 @@ function welcome(host: Host): HTMLElement {
   const begun = first ? [] : [office.flows.length ? tr('Возьми в работу тикет ') : tr('Настрой процесс: тикет из Jira до прода')]
   return el('div', 'welcome', el('h1', '', first ? tr('Начнём с проекта') : wait ? tr`Ждёт вас: ${wait}` : work ? tr`В работе: ${work}` : tr('Всё спокойно')),
     el('p', '', first ? tr('Добавьте папку с кодом, и у неё появится команда агентов. Дальше пишите сюда: я разберусь, раздам работу и расскажу, что вышло.') : tr('Пишите мне как коллеге: отдам задачу нужной команде, загляну в любую сессию Claude Code, Codex или OpenCode, свяжу их между собой.')),
-    el('div', 'tries', first && button(tr('Добавить проект'), 'main', () => host.open({ kind: 'project' })), ...whole.map(text => button(text, '', () => sendWord(host, text))), ...begun.map(text => button(text, '', () => { const box = document.getElementById(SAY) as HTMLTextAreaElement; write(SAY, text); box.value = text; box.focus() }))),
+    el('div', 'tries', first && button(tr('Добавить проект'), 'main', () => host.open({ kind: 'project' })), ...whole.map(text => button(text, '', () => void askMarshal(host, text))), ...begun.map(text => button(text, '', () => { const box = document.getElementById(SAY) as HTMLTextAreaElement; write(SAY, text); box.value = text; box.focus() }))),
     first && el('div', 'near', ...(folders(host) ?? []).slice(0, 5).map(({ path, name, where, at }) => strip({ state: 'next', sign: '', title: name, note: where, at: at ? ago(at) : undefined, open: () => takeFolder(host, path, name) }))))
 }
 

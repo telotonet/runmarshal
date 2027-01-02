@@ -224,6 +224,11 @@ test('the talk of a helper: words in full, steps in one line, and what the owner
     await page.until(`${helpers} !== before`)
     assert.equal(await page.run(`${helpers}.open`), open)
   }
+  // The Marshal sums it up at one press, and what the owner was writing to him stays.
+  await page.run(`window.said = []; const next = fetch; window.fetch = (url, init) => { if (String(url).endsWith('/api/marshal') && init?.method === 'POST') said.push(JSON.parse(init.body).text); return next(url, init) }; 0`)
+  await page.run(`[...document.querySelectorAll('#drawer .links button')].find(node => node.textContent === 'Пересказать').click()`)
+  await page.until(`location.hash === '#marshal' && document.getElementById('drawer').hidden`)
+  assert.match((await page.run<string[]>('said')).join(), /^Прочитай сессию Claude Code:s1 «.+» и перескажи коротко/)
   await page.close()
 })
 

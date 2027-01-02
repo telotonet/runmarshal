@@ -2757,6 +2757,9 @@ const labels: Record<string, string> = {
   "Что сделали агенты, что застряло и что ждёт вас. Придёт в разговор с Маршалом": "What the agents did, what is stuck and what waits for you. It comes into the talk with the Marshal",
   "О чём рассказать": "What to tell about",
   "Например: только про магазин и бота": "For example: only the shop and the bot",
+  "Пересказать": "Sum it up",
+  "Прочитай сессию": "Read the session",
+  "» и перескажи коротко: что просили, что вышло, что осталось": "\" and sum it up: what was asked, what came of it, what is left",
 }
 
 function translate(text: string): string {

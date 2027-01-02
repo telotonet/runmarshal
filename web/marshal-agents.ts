@@ -1,7 +1,7 @@
 import { tr } from './language.ts'
 import { button, el, plural, sure } from './parts.ts'
 import type { Child } from './parts.ts'
-import { isBusy } from './marshal-chat.ts'
+import { askMarshal, isBusy } from './marshal-chat.ts'
 import { ago, area, clock, day, empty, field, forget, head, input, main, quiet, rich, strip, tick, typed, write } from './marshal-parts.ts'
 import type { Host, Mark } from './marshal-parts.ts'
 import type { Outside } from '../src/external.ts'
@@ -123,7 +123,7 @@ export function sessionPanel(host: Host, id: string): Child[] | undefined {
   ]
   return [
     el('header', '', el('small', '', [row.source, row.project, row.model].filter(Boolean).join(' · ')), el('h2', '', sessionName(row)), el('p', mark === 'now' ? 'go' : '', `${words} · ${ago(row.updated)}`),
-      el('div', 'acts links', button(tr('Связать с другой'), 'text', () => startLink(host, id)),
+      el('div', 'acts links', host.office.ai.now !== undefined && button(tr('Пересказать'), 'text', () => void askMarshal(host, tr`Прочитай сессию ${id} «${sessionName(row)}» и перескажи коротко: что просили, что вышло, что осталось`).then(sent => { if (sent) { host.open(); host.go('marshal') } })), button(tr('Связать с другой'), 'text', () => startLink(host, id)),
         button(row.hidden ? tr('Вернуть на карту') : tr('Скрыть с карты'), 'text', () => void host.attempt(() => host.api('/api/hidden', 'POST', { ids: [id], on: !row.hidden })).then(done => { if (done && !row.hidden) host.open() })))),
     helpers.length > 0 && foldAs(`helpers-${id}`, busy ? tr`Субагенты: ${helpers.length}, работают ${busy}` : tr`Субагенты: ${helpers.length}`, false, ...helpers.slice(0, 40).map(helper =>
       strip({ state: STATES[helper.state][0], sign: '', title: helperName(helper), note: [STATES[helper.state][1], helper.state === 'busy' && actionOf(helper)].filter(Boolean).join(' · '), at: ago(helper.updated), open: () => host.open({ kind: 'session', id: helper.id }) }))),
