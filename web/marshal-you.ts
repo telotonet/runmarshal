@@ -68,7 +68,7 @@ export function answers(host: Host, run: Run): Child[] {
   const out = host.office.out.find(({ run: of }) => of === run.id)
   if (out) return letter(host, out)
   if (step.type === 'work' || step.type === 'review') return say(tr('Что передать команде'))
-  if (step.type === 'watch' && run.by[step.id]?.bad?.length) return [el('div', 'acts', main(tr('Чинить'), () => decide(host, run, 'fix', undefined, tr('Команда взялась'))), quiet(tr('Проверить ещё'), () => decide(host, run, 'retry')), quiet(tr('Всё в порядке, дальше'), () => decide(host, run, 'next')))]
+  if ((step.type === 'watch' || step.type === 'deploy') && run.by[step.id]?.bad?.length) return [el('div', 'acts', main(tr('Чинить'), () => decide(host, run, 'fix', undefined, tr('Команда взялась'))), quiet(tr('Проверить ещё'), () => decide(host, run, 'retry')), quiet(tr('Всё в порядке, дальше'), () => decide(host, run, 'next')))]
   return [el('div', 'acts', main(tr('Идти дальше'), () => decide(host, run, 'next')), step.type !== 'confirm' && quiet(tr('Повторить'), () => decide(host, run, 'retry')))]
 }
 

@@ -8,7 +8,7 @@ export interface Merge { iid: number, branch: string, target: string, title: str
 export interface Company {
   url: string
   merges: Merge[]
-  deployed: { env: string, iid: number }[]
+  deployed: { env: string, iid: number, status?: string }[]
   rooms: { _id: string, t: string, name?: string, usernames?: string[], lm: string }[]
   messages: Record<string, { _id: string, ts: string, msg: string, u: { username: string } }[]>
   tickets: Record<string, { summary: string, description?: string, status: string, assignee?: string, links?: string[] }>
@@ -75,7 +75,7 @@ export async function company(): Promise<Company> {
       if (rest === 'jobs/5/trace') return [200, 'Error: сломан тест оплаты']
       if (rest === 'environments') return [200, co.envs.filter(name => !query.has('name') || query.get('name') === name).map(name => ({ name }))]
       if (rest === 'repository/branches/main') return [200, { name: 'main' }]
-      if (rest === 'deployments') return [200, co.deployed.flatMap(({ env }, id) => env === query.get('environment') ? [{ id, updated_at: new Date().toISOString() }] : [])]
+      if (rest === 'deployments') return [200, co.deployed.flatMap(({ env, status = 'success' }, id) => env === query.get('environment') && [null, status].includes(query.get('status')) ? [{ id, status, created_at: new Date().toISOString(), deployable: { id: 5, web_url: `${co.url}/job/5` } }] : []).sort((a, b) => query.get('sort') === 'desc' ? b.id - a.id : a.id - b.id)]
       const deployment = /^deployments\/(\d+)\/merge_requests$/.exec(rest)?.[1]
       if (deployment) return [200, [{ iid: co.deployed[Number(deployment)].iid }]]
     }

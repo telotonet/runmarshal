@@ -176,6 +176,14 @@ export async function deployedAt(service: Service, project: string, environment:
   return { here: false, upTo }
 }
 
+/** The last rollout to the environment, if it has failed. Nobody else would tell of it while the run waits for a good one. */
+export async function failedRollout(service: Service, project: string, environment: string, since: number): Promise<{ id: number, url?: string, log: string } | undefined> {
+  const [row]: any[] = await gitlab(service, `projects/${part(project)}/deployments`, { query: { environment, order_by: 'created_at', sort: 'desc', per_page: 1 } })
+  if (row?.status !== 'failed' || !(Date.parse(row.created_at) >= since)) return undefined
+  const job = row.deployable, log = job?.id ? await gitlab(service, `projects/${part(project)}/jobs/${job.id}/trace`, { text: true }).catch(() => '') : ''
+  return { id: row.id, ...(job?.web_url && { url: String(job.web_url) }), log: clean(log.slice(-6000)).slice(-3000) }
+}
+
 // ---------- Rocket.Chat ----------
 
 export const rocket = (service: Service, path: string, options: Call = {}) =>

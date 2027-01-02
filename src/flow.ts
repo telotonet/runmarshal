@@ -8,7 +8,7 @@ import { policyOf } from './policy.ts'
 import type { Policy } from './policy.ts'
 import type { Runner } from './runner.ts'
 import { clean, redact } from './secrets.ts'
-import { ask, defaultBranch, deployedAt, failedJobs, jiraTies, mergeRequest, projectOn, remarks, serviceOf, ServiceError, services } from './services.ts'
+import { ask, defaultBranch, deployedAt, failedJobs, failedRollout, jiraTies, mergeRequest, projectOn, remarks, serviceOf, ServiceError, services } from './services.ts'
 import type { MergeRequest, Probe, Remark, Service } from './services.ts'
 import type { ChatRow, Store } from './store.ts'
 import { jsonIn } from './think.ts'
@@ -56,7 +56,7 @@ export interface Flow {
   lookedAt?: number
 }
 
-export interface StepState { since?: number, ended?: number, note?: string, out?: string, asked?: boolean, confirmed?: boolean, looks?: number, bad?: string[], row?: number, blind?: number, locked?: true, lookedAt?: number, upTo?: number }
+export interface StepState { since?: number, ended?: number, note?: string, out?: string, asked?: boolean, confirmed?: boolean, looks?: number, bad?: string[], row?: number, blind?: number, locked?: true, lookedAt?: number, upTo?: number, broken?: number }
 export interface Run {
   id: string
   flow: string
@@ -290,7 +290,7 @@ export class Flows {
     run.facts = [...run.facts, ...(old ? [old] : []), `После этого: ${why}`]
     Object.assign(run, { task: undefined, merge: undefined, commit: undefined, base: undefined, pushed: undefined, redo: undefined, branch: run.branch && nextBranch(run.branch), state: 'going', wakeAt: undefined })
     this.go(run, 'work')
-    this.log(run, tr`Чиним: ${why}`, 'bad')
+    this.log(run, tr`Чиним: ${clip(why, 300)}`, 'bad')
     this.put(run)
     this.wake(run.id)
     return run
@@ -562,9 +562,17 @@ export class Flows {
     deploy: async (run, step, state) => {
       const { gitlab, merge } = run, env = step.env || 'production'
       if (!gitlab || !merge?.mergedAt) return { you: tr`нечего ждать на ${env}: нет слитого MR` }
-      const found = await deployedAt(serviceOf(this.store, 'gitlab', gitlab.service), gitlab.project, env, merge.iid, state.upTo ?? merge.mergedAt)
+      const service = serviceOf(this.store, 'gitlab', gitlab.service), found = await deployedAt(service, gitlab.project, env, merge.iid, state.upTo ?? merge.mergedAt)
       if (found.upTo !== undefined) state.upTo = found.upTo
       if (found.here) return { next: tr`на ${env}` }
+      // Told once: after that somebody may be rolling it out again.
+      const failed = await failedRollout(service, gitlab.project, env, merge.mergedAt)
+      if (failed && failed.id !== state.broken) {
+        state.broken = failed.id
+        const why = [tr`выкатка на ${env} упала`, failed.url].filter(Boolean).join(': ')
+        state.bad = [[why, failed.log].filter(Boolean).join('\n\n')]
+        return { you: why }
+      }
       return { wait: (step.every ?? 10) * MINUTE, note: tr`ждём выкатку на ${env}` }
     },
 

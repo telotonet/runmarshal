@@ -82,6 +82,32 @@ test('the owner reads the code before the merge request and sends it back to the
   assert.equal(co.merges.length, 1)
 })
 
+test('a rollout that has failed is told once, and then the run waits for a good one or the crew mends it', async () => {
+  const w = await office(), { co } = w, { flows } = w.at
+  co.tickets = { 'APP-1': { summary: 'Починить', status: 'To Do' } }
+  const { id } = await flows.begin(flows.save({ template: 'prod', crew: 'app', tracker: 'jira' }).id, { ticket: 'APP-1' })
+  await w.on(id, 'Открыть MR', 'you')
+  await w.yes(id)
+  await w.on(id, 'Пройти ревью', 'waits')
+  merged(co)
+  await w.later(6 * 60_000)
+  await w.on(id, 'Выкатка на dev', 'waits')
+  co.deployed.push({ env: 'dev', iid: 1, status: 'failed' })
+  await w.later(6 * 60_000)
+  const fell = await w.on(id, 'Выкатка на dev', 'you')
+  assert.match(fell.by[fell.steps[fell.at].id].note!, /выкатка на dev упала: http.*job\/5/)
+  await flows.decide(id, { word: 'retry' })
+  await w.on(id, 'Выкатка на dev', 'waits')
+  await w.later(6 * 60_000)
+  await w.on(id, 'Выкатка на dev', 'waits')
+  co.deployed.push({ env: 'dev', iid: 1, status: 'failed' })
+  await w.later(6 * 60_000)
+  await w.on(id, 'Выкатка на dev', 'you')
+  await flows.decide(id, { word: 'fix' })
+  await w.until(id, run => run.state === 'you' && run.steps[run.at].type === 'merge', 'a new merge request')
+  assert.match(w.built()[1].prompt, /выкатка на dev упала[\s\S]*сломан тест оплаты/)
+})
+
 test('a run that stood because of a key goes on when a new one is put in', async () => {
   const w = await office(), { co } = w, { flows } = w.at
   co.tickets = { 'APP-1': { summary: 'Починить', status: 'To Do' } }

@@ -2613,6 +2613,8 @@ const labels: Record<string, string> = {
   "Что переделать": "What to redo",
   "Передать команде": "Send to the team",
   "Звать меня уведомлением": "Call me with a notification",
+  "выкатка на": "rollout to",
+  "упала": "has failed",
 }
 
 function translate(text: string): string {
