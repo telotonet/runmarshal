@@ -2731,6 +2731,8 @@ const labels: Record<string, string> = {
   "Нашёл, можно писать": "Found, you can write now",
   "Кто что делал": "Who did what",
   "Весь ответ команды": "The team's whole answer",
+  "Что сделано": "What was done",
+  "**Готово: «Починить оплату с телефона».**\n\nКнопка больше не прячется под клавиатурой.": "**Done: \"Fix paying from the phone\".**\n\nThe button no longer hides under the keyboard.",
 }
 
 function translate(text: string): string {

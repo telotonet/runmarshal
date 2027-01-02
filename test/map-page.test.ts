@@ -268,5 +268,10 @@ test('a task that is over opens: what came out, what has changed and who did wha
   await page.until(`document.querySelector('#drawer .rich b')?.textContent === 'всегда видна'`)
   await page.run(`[...document.querySelectorAll('#drawer header button')].find(node => node.textContent === 'Магазин мерча').click()`)
   await page.until(`document.querySelector('#drawer')?.innerText.includes('Настройки команды')`)
+  // The marshal has told about it in the talk, and the same opens from there.
+  await page.run(`location.hash = 'marshal'`)
+  await page.until(`[...document.querySelectorAll('.word button')].some(node => node.textContent === 'Что сделано')`)
+  await page.run(`[...document.querySelectorAll('.word button')].find(node => node.textContent === 'Что сделано').click()`)
+  await page.until(`document.querySelector('#drawer .signs')?.innerText.includes('С телефона можно оплатить заказ')`)
   await page.close()
 })

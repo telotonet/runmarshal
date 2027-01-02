@@ -54,6 +54,7 @@ function wordView(host: Host, word: Word): HTMLElement {
   if (word.by === 'owner') return el('div', 'word owner', el('p', '', word.text), word.waits && el('small', 'by', tr('отвечу, как закончу')))
   return el('div', 'word', word.thinking && !word.text && !word.deeds?.length ? el('p', 'thinking', tr('Смотрю, что происходит…')) : false,
     word.text && rich(word.text), ...(word.deeds ?? []).map((deed, index) => deedLine(host, word, deed, index)),
+    word.task && el('div', 'acts', button(tr('Что сделано'), '', () => host.open({ kind: 'work', id: word.task! }))),
     word.error && el('p', 'wrong', word.error), !word.thinking && el('small', 'by', `${word.ai ?? ''} · ${clock(word.at)}`))
 }
 

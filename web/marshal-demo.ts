@@ -31,6 +31,7 @@ export function officeDemo(graph: () => Graph, tell: (kind: string, id: string, 
   const [prod, answer] = flows
   const data: Omit<OfficeView, 'crews' | 'lacks'> = {
     words: [
+      { id: '0', at: at(180), by: 'marshal', ai: tr('Магазин мерча'), task: 'r1', text: tr('**Готово: «Починить оплату с телефона».**\n\nКнопка больше не прячется под клавиатурой.') },
       { id: '1', at: at(9), by: 'owner', text: tr('Что с PAY-211? И свяжи сессию про API с той, где витрина') },
       { id: '2', at: at(8), by: 'marshal', ai: 'Opus', text: tr('**PAY-211** на ревью: Иван попросил вынести проверку суммы в отдельную функцию, команда уже правит. Сборка зелёная.\n\nСессии связал, теперь витрина узнает, когда поменяется формат ответа.'), deeds: [{ do: 'link', args: { a: 'Claude Code:s1', b: 'Codex:s2' }, state: 'done', said: tr('сессии связаны и узнают новости друг друга'), open: 'session:Claude Code:s1' }] },
       { id: '3', at: at(3), by: 'owner', text: tr('Загляни в сессию про перенос базы, там всё хорошо?') },

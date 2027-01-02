@@ -27,7 +27,7 @@ import { tr } from '../web/language.ts'
 // Any AI will do: it answers with words and, when something has to be done, with a list of deeds, and the service does them.
 
 export interface Deed { do: string, args: Record<string, any>, state: 'done' | 'failed' | 'offered' | 'refused', said?: string, open?: string }
-export interface Word { id: string, at: number, by: 'owner' | 'marshal', text: string, deeds?: Deed[], error?: string, ai?: string, thinking?: true, waits?: true, from?: string, crew?: string, tracker?: string } // waits: said while he was still answering; from: the AI who said it; crew, tracker: whose news it is
+export interface Word { id: string, at: number, by: 'owner' | 'marshal', text: string, deeds?: Deed[], error?: string, ai?: string, thinking?: true, waits?: true, from?: string, crew?: string, tracker?: string, task?: string } // waits: said while he was still answering; task: what has ended; from: the AI who said it; crew, tracker: whose news it is
 interface Promised { id: string, told?: string }
 interface Memory { session?: string, ai?: string, turns: number }
 
@@ -124,8 +124,9 @@ export class Marshal {
     if (!promised || promised.told === told) return
     if (state === 'stopped') this.store.putDoc<Promised>('promise', id, { id, told })
     else this.store.dropDoc('promise', id)
+    title = title.replace(/[\s.…]+$/, end => end.includes('…') ? '…' : '')
     const what = state === 'done' ? tr`Готово: «${title}».` : asks ? tr`Нужен ваш ответ: «${title}».` : state === 'failed' ? tr`Не получилось: «${title}».` : tr`Остановлено: «${title}».`
-    this.put({ ...this.next(), by: 'marshal', ai: crew && getConfig().crews[crew]?.name, text: [`**${what}**`, redact(note ?? '').slice(0, 1500)].filter(Boolean).join('\n\n'), ...(crew && { crew }), ...(tracker && { tracker }) })
+    this.put({ ...this.next(), by: 'marshal', ai: crew && getConfig().crews[crew]?.name, text: [`**${what}**`, redact(note ?? '').slice(0, 1500)].filter(Boolean).join('\n\n'), ...(crew && { crew, task: id }), ...(tracker && { tracker }) })
   }
 
   halt(): void { this.abort?.abort() }

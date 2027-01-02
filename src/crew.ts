@@ -439,7 +439,7 @@ function done(root: Task, steps: Task[]): Next {
   const reviewed = isReviewer(steps.at(-1)!) && reviewOf(steps.at(-1)) !== undefined, unknown = unmarked(steps)
   const missed = reviewed && unknown.length ? [`Не проверено: ${clipLine(texts(unknown), 300)}`] : []
   return {
-    finish: 'done', note: [...outcome(root, steps), ...missed, ...doubts(root, steps)].map(note => note.replace(/\.$/, '')).join('. '),
+    finish: 'done', note: [...outcome(root, steps), ...missed, ...doubts(root, steps)].map(note => note.replace(/\.$/, '')).join('. ').replaceAll('…. ', '… '),
     proven: ((root.check !== undefined && steps.some(step => isWork(step) && !step.looks)) || reviewed) && !steps.at(-1)!.byAuthor && !unknown.length,
   }
 }

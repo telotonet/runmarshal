@@ -200,6 +200,7 @@ export function crewPanel(host: Host, id: string): Child[] | undefined {
     el('header', '', crew.project !== crew.name && el('small', '', crew.project), el('h2', '', crew.name), crew.duty && el('p', '', crew.duty), crew.locked && el('p', 'need', crew.locked)),
     crew.locked && el('div', 'acts', button(tr('Кому можно отдавать код'), 'main', () => host.open({ kind: 'setup', id }))),
     busy && el('section', 'part', el('h3', '', task.title), el('p', '', task.step)),
+    task && !busy && el('section', 'part', button(task.title, 'text', () => host.open({ kind: 'work', id: task.id })), task.note && el('p', '', task.note)),
     stages(host, crew),
     !crew.locked && el('div', 'foot', field(busy ? tr('Сказать команде') : tr('Новая задача'), area(say, '', { rows: 3, hint: busy ? tr('Уточнение к этой задаче или новая задача') : tr('Что сделать') })),
       el('div', 'acts', main(busy ? tr('Уточнить') : tr('Отдать'), () => send(!busy)), busy && quiet(tr('Новой задачей'), () => send(true)), busy && sure(tr('Остановить'), tr('Точно остановить?'), () => host.attempt(() => host.api(`/api/tasks/${encodeURIComponent(task.id)}/stop`, 'POST', {}))))),
