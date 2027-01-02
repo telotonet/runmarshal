@@ -30,7 +30,7 @@ export async function enter(code: string): Promise<void> {
 /** Without a pass the page cannot let itself in, so the service opens a new one in the browser of the owner. */
 export async function reopen(): Promise<string> {
   try {
-    const response = await fetch('/ui/open', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ marshal: location.pathname.endsWith('/marshal') }) })
+    const response = await fetch('/ui/open', { method: 'POST' })
     return response.ok ? tr('Открыл в вашем браузере.') : (await response.json()).error.message
   } catch { return tr('RunMarshal сейчас не запущен.') }
 }

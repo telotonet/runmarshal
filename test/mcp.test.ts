@@ -555,16 +555,14 @@ test('about a schedule it is said that the crew begins by itself, not that somet
   } finally { await box.close() }
 })
 
-test('the marshal or the graph opens in the browser without showing its one-time link', async () => {
+test('the page opens in the browser without showing its one-time link', async () => {
   const asked: unknown[] = []
   const box = await sandbox({ 'POST ui': body => { asked.push(body); return { url: 'http://127.0.0.1:1/ui#code' } } })
   try {
     writeFileSync(join(box.home, 'open'), `#!/bin/sh\nprintf %s "$1" > ${box.home}/opened\n`)
     chmodSync(join(box.home, 'open'), 0o755)
-    assert.equal((await box.use('baton_open')).text, 'Маршал открыт в браузере.')
-    assert.deepEqual(asked.at(-1), { marshal: true })
-    assert.equal((await box.use('baton_open', { page: 'graph' })).text, 'Граф открыт в браузере.')
-    assert.deepEqual(asked.at(-1), { desk: true })
+    assert.equal((await box.use('baton_open')).text, 'Страница открыта в браузере.')
+    assert.equal(asked.length, 1)
     assert.equal(readFileSync(join(box.home, 'opened'), 'utf8'), 'http://127.0.0.1:1/ui#code')
     writeFileSync(join(box.home, 'open'), '#!/bin/sh\nexit 1\n')
     assert.match((await box.use('baton_open')).text, /ui#code/)

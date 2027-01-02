@@ -1,0 +1,351 @@
+/* The forms that draw themselves: settings of the crews, what comes by itself, acceptance. */
+.setup, .setup > *, .setup section { min-width: 0 }
+.setup ul, .setup ol { margin: 0; padding: 0; list-style: none }
+.setup button { border: 0; white-space: normal }
+.setup button:not(.main, .quiet, .pick, .move, .step) { padding-inline: 0; background: none }
+[data-state=working] { --state: var(--working) }
+[data-state=checking] { --state: var(--checking) }
+[data-state=waiting] { --state: var(--waiting) }
+[data-state=you] { --state: var(--you) }
+[data-state=failed] { --state: var(--failed) }
+[data-state=done] { --state: var(--done) }
+[data-state=idle], [data-state=next] { --state: var(--ink-3) }
+
+.setup button:is(.main, .quiet) { min-height: 40px; padding: 8px 16px; border-radius: 10px; font-weight: 600; font-size: 14px; white-space: nowrap }
+.setup .main { background: var(--ink); color: var(--ground) }
+.setup .quiet { background: var(--well) }
+.setup .quiet:hover:enabled { background: var(--edge) }
+
+.setup section + section { margin-top: 22px }
+.setup h3 { margin-bottom: 4px; color: var(--ink-3); font-size: 13px; font-weight: 400 }
+.setup section > :is(p, .long) + h3 { margin-top: 16px }
+.setup .up { display: block; margin-top: 2px; color: var(--ink-2) }
+button.up { min-height: 28px; text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 4px }
+.dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--state) }
+.dot[data-state=next], .dot[data-state=idle] { background: none; box-shadow: inset 0 0 0 1.5px var(--state) }
+.setup .chip { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--state); font-weight: 600 }
+.setup .duty { margin-top: 12px; color: var(--ink-2) }
+.setup .long { white-space: pre-line }
+.setup .chip + p { margin-top: 12px }
+.setup .small { display: block; color: var(--ink-3); font-size: 13.5px }
+.setup ul + .small, .setup .chip + .small { margin-top: 6px }
+.setup .job-title { font-size: 16px; line-height: 1.35; font-weight: 600 }
+.setup .job-title + .long { margin-top: 2px; color: var(--ink-2) }
+.setup .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px }
+.setup .person { display: flex; align-items: flex-start; gap: 12px; width: calc(100% + 20px); margin-left: -10px; padding: 7px 10px; border-radius: 10px; line-height: 1.38 }
+.setup .person:hover { background: var(--well) }
+.setup :is(.person, .recent) .dot { margin-top: 5px }
+.setup :is(.person, .recent, .rows) b { display: block; font-weight: 600 }
+.setup .person span span { color: var(--ink-2); font-size: 14px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden }
+.setup .rows li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding-block: 4px }
+.setup .small-button { flex: none; min-height: 44px; color: var(--ink-2); font-size: 14px; text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 4px }
+.setup summary { display: flex; align-items: center; min-height: 44px; font-weight: 600; font-size: 14px; cursor: pointer; list-style: none }
+.setup summary::-webkit-details-marker { display: none }
+.setup summary::after { content: ''; width: 6px; height: 6px; margin: -3px 0 0 9px; border: solid var(--ink-3); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg) }
+.setup details[open] > summary::after { margin-top: 4px; transform: rotate(225deg) }
+.setup .choice { display: flex; flex-wrap: wrap; gap: 6px; padding-block: 4px }
+.setup .pick { min-height: 40px; padding: 8px 12px; border-radius: 10px; background: var(--well); font-size: 14px; line-height: 1.25 }
+.setup .pick:hover:enabled:not([aria-pressed=true]) { background: var(--edge) }
+.setup .line, .setup .say { display: grid; gap: 8px }
+.setup .line { grid-template-columns: minmax(0, 1fr) auto; margin-top: 6px }
+.setup .say label { color: var(--ink-3); font-size: 13px }
+.setup .say button { justify-self: start }
+.setup .recent li { display: flex; gap: 12px; padding-block: 6px; font-size: 14px; line-height: 1.38 }
+.setup .recent span span { display: block; color: var(--ink-2) }
+.setup .recent .small-button { display: block; min-height: 32px }
+.setup time { color: var(--ink-3); font-size: 13.5px; font-variant-numeric: tabular-nums }
+.setup .timeline li { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px; padding-block: 5px; font-size: 14px }
+.setup .timeline b { margin-left: 6px; color: var(--ink-3); font-weight: 400 }
+.setup .timeline b::before { content: '×' }
+.setup .timeline + .small-button { min-height: 32px }
+.setup .voice { font-size: 16px; line-height: 1.4 }
+.setup .voice + .small { margin-top: 6px }
+.setup .held .up { display: inline; min-height: 0; margin: 0; color: var(--ink) }
+.setup .total { font-size: 19px; line-height: 1.3; font-weight: 600; font-variant-numeric: tabular-nums }
+.setup .legend { display: flex; flex-wrap: wrap; gap: 2px 16px; margin-top: 6px; color: var(--ink-2); font-size: 13.5px; font-variant-numeric: tabular-nums }
+.setup .helper summary { gap: 11px; padding-block: 5px; font-weight: 500; line-height: 1.36 }
+.setup .helper summary::after { flex: none; margin-left: 0 }
+.setup .helper.deeper { margin-left: 24px }
+.setup .about-helper > :is(p, .long) + h3 { margin-top: 10px }
+.setup .about-helper > .small { margin-top: 8px }
+
+/* ---------- permit ---------- */
+.setup .permit { display: grid; gap: 10px; justify-items: start }
+.setup .permit fieldset { width: 100%; margin: 0; padding: 0; border: 0 }
+.permit-row { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; padding-block: 6px; line-height: 1.38; cursor: pointer }
+.permit-row input { flex: none; width: 20px; min-height: 20px; margin: 1px 0 0; accent-color: var(--ink) }
+.setup .permit button { white-space: normal }
+
+/* ---------- settings ---------- */
+/* The fields of the settings: a title, what it changes, the value and whose it is. */
+.settings .field { display: grid; gap: 6px }
+.settings .field + :is(.field, details) { margin-top: 14px }
+.settings :is(h3, summary) + .field { margin-top: 8px }
+.settings .field + .field { padding-top: 14px; border-top: 1px solid color-mix(in srgb, var(--edge) 55%, transparent) }
+.settings .field > .field { margin: 0; padding: 0; border: 0 }
+.settings .field > * + .field { margin-top: 12px }
+/* A part of the settings stands above its fields. */
+.setup .settings h3 { margin-bottom: 10px; color: var(--ink); font-size: 17px; font-weight: 600; line-height: 1.3 }
+.settings * + h3 { margin-top: 34px }
+/* Where an open list ends must be seen. */
+.settings details[open] + details { margin-top: 18px; padding-top: 8px; border-top: 1px solid var(--edge) }
+.settings details[open] + h3 { padding-top: 22px; border-top: 1px solid var(--edge) }
+.settings details[open] > summary { font-size: 15.5px }
+.settings :is(label, .label) { font-weight: 600; font-size: 14.5px; line-height: 1.35 }
+.settings .permit-row { font-weight: 500 }
+.settings .field .main { justify-self: start }
+.settings details details { margin-top: 10px }
+.setup .settings .small { line-height: 1.38 }
+
+.settings .origin { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; color: var(--ink-3); font-size: 13.5px }
+.settings .back { min-height: 32px; color: var(--ink); text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 4px }
+
+.count { display: flex; align-items: center; justify-content: space-between; gap: 14px }
+.stepper { flex: none; display: flex; border-radius: 10px; background: var(--well) }
+.stepper input { width: 44px; padding: 0; background: none; text-align: center; font-variant-numeric: tabular-nums }
+.move { flex: none; width: 36px; min-height: 40px; border-radius: 10px; color: var(--ink-2); font-size: 17px; text-align: center }
+.move:hover:not(:disabled, [aria-disabled=true]) { background: var(--edge); color: var(--ink) }
+.move:is(:disabled, [aria-disabled=true]) { opacity: .25; cursor: default }
+
+.setup .settings .pick[aria-pressed=true] { background: var(--ink); color: var(--ground) }
+.settings .choice { align-items: center }
+
+.queue li { display: flex; align-items: center; min-height: 48px }
+.queue li > span:nth-child(2) { flex: 1; margin-right: 6px; line-height: 1.3 }
+.queue b { display: block; font-weight: 600 }
+.queue .place { flex: none; width: 22px; color: var(--ink-3); font-variant-numeric: tabular-nums }
+.queue .off b { color: var(--ink-3); text-decoration: line-through }
+
+@media (max-width: 719px) { .move { width: 44px; min-height: 44px } }
+
+/* What opencode brings: the model stands under the name, not under the tick. */
+.through .permit-row .small { display: block }
+.through .field > :not(.permit-row:first-child) { margin-left: 32px; width: auto }
+.through .field > .permit-row:not(:first-child) { min-height: 36px }
+.through select { border-right: 10px solid transparent }
+.through > .field ~ :is(.small, details) { margin-top: 14px }
+.through select:disabled { opacity: .5 }
+
+/* Who does what and why. */
+.settings .pickings > .field { margin-top: 14px }
+.lineup .queue li { align-items: baseline; padding-block: 6px }
+.lineup .place { width: 102px }
+.lineup .queue .small { display: block }
+.lineup .queue .back { flex: none }
+.setup .offers .off b { color: var(--ink-3) }
+
+/* A role that the owner makes. */
+.settings textarea { max-height: 40vh; overflow-y: auto; field-sizing: content }
+.settings textarea[rows='2'] { min-height: 62px }
+.settings textarea[rows='3'] { min-height: 86px }
+.setup .settings .examples .pick { padding-inline: 9px; font-size: 13.5px }
+.setup .settings summary { scroll-margin-top: 14px }
+.setup .settings .ceiling { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px }
+.settings .field > .both { display: grid }
+.settings .field + .both { margin-top: 14px }
+.settings .both + .wrong { margin-top: 12px }
+
+/* ---------- criteria ---------- */
+.criteria li { position: relative }
+.criteria button { display: flex; align-items: flex-start; gap: 10px; width: calc(100% + 20px); min-height: 36px; margin-left: -10px; padding: 7px 10px; border-radius: 10px; line-height: 1.38 }
+.criteria button:hover { background: var(--well) }
+
+/* The shape says it too, not only the colour. */
+.mark { flex: none; display: grid; place-items: center; width: 16px; height: 16px; margin-top: 2px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ink-3); font: 700 11px/1 system-ui, sans-serif }
+.mark[data-met=yes] { background: var(--done); color: var(--plate); box-shadow: none }
+.mark[data-met=yes]::before { content: '✓' }
+.mark[data-met=no] { background: var(--failed); color: var(--plate); box-shadow: none }
+.mark[data-met=no]::before { content: '×'; font-size: 14px }
+/* Nobody will look at it any more, but the owner. */
+.over .mark[data-met=unknown] { color: var(--waiting); box-shadow: inset 0 0 0 1.5px var(--waiting) }
+.over .mark[data-met=unknown]::before { content: '?' }
+
+.criteria .how { display: none; font-size: 14px; line-height: 1.38; color: var(--ink-2) }
+.criteria button[aria-expanded=true] + .how { display: block; padding: 0 0 8px 26px }
+@media (hover: hover) {
+  .criteria button[aria-expanded=false]:hover + .how { position: absolute; z-index: 1; left: 16px; right: 0; top: calc(100% + 2px); display: block; padding: 8px 12px; border-radius: 10px; background: var(--ink); color: var(--ground); pointer-events: none }
+}
+@media (max-width: 719px) { .criteria button { min-height: 44px; padding-block: 11px } }
+
+/* ---------- accept ---------- */
+/* The code needs more room than the settings. */
+.reviewing .setup { width: min(680px, calc(100% - 24px)); padding-bottom: 0 }
+.reviewing :is(#top, #attention) { max-width: calc(100% - 732px) }
+.reviewing #controls { right: 708px }
+.reviewing #link { left: calc(50% - 346px); max-width: min(560px, calc(100vw - 732px)) }
+/* Between a phone and a wide window the panel lies over the graph. */
+@media (max-width: 1099px) { .reviewing :is(#top, #attention, #controls) { visibility: hidden } }
+
+.setup .acceptance { margin-top: 22px }
+.acceptance .about-work:empty { display: none }
+.acceptance .about-work + section { margin-top: 22px }
+.acceptance p + p { margin-top: 6px }
+.acceptance .asked { max-height: 11.6em; overflow-y: auto }
+.facts li { display: flex; gap: 10px; padding-block: 3px }
+
+/* What the common check has shown: the outcome first, every point closed. */
+.facts-block { display: grid; gap: 6px }
+.facts-block > .facts:empty { display: none }
+.facts-sum { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; line-height: 1.35; font-weight: 600; color: var(--ink-2); overflow-wrap: anywhere }
+.facts-sum .mark { flex: none; width: 18px; height: 18px; margin-top: 1px; font-size: 11px }
+.facts-sum[data-state=ok] { color: var(--done) }
+.facts-sum[data-state=bad] { color: var(--failed) }
+.facts-sum[data-state=empty] { color: var(--ink-2) }
+.facts-sum .mark[data-met=yes] { background: var(--done); color: var(--plate); box-shadow: none }
+.facts-sum .mark[data-met=yes]::before { content: '✓' }
+.facts-sum .mark[data-met=no] { background: var(--failed); color: var(--plate); box-shadow: none }
+.facts-sum .mark[data-met=no]::before { content: '×'; font-size: 14px }
+.facts-sum .mark[data-met=unknown] { color: var(--waiting); box-shadow: inset 0 0 0 1.5px var(--waiting) }
+.facts-sum .mark[data-met=unknown]::before { content: '?'; font-size: 12px }
+
+.fact-list > li { display: block; padding: 0; border-top: 1px solid color-mix(in srgb, var(--edge) 55%, transparent) }
+.fact > summary { display: flex; align-items: flex-start; gap: 8px; min-height: 40px; padding-block: 8px; font-weight: 500; font-size: 14px; line-height: 1.38 }
+.fact > summary::after { flex: none; margin-left: 0; margin-top: 5px }
+.fact > summary:hover .fact-item { color: var(--ink) }
+.fact .mark { flex: none; width: 18px; height: 18px; margin-top: 1px; font-size: 11px }
+.fact .mark[data-met=yes] { background: var(--done); color: var(--plate); box-shadow: none }
+.fact .mark[data-met=yes]::before { content: '✓' }
+.fact .mark[data-met=no] { background: var(--failed); color: var(--plate); box-shadow: none }
+.fact .mark[data-met=no]::before { content: '×'; font-size: 14px }
+.fact .mark[data-met=unknown] { color: var(--waiting); box-shadow: inset 0 0 0 1.5px var(--waiting) }
+.fact .mark[data-met=unknown]::before { content: '?'; font-size: 12px }
+.fact-item { flex: 1 1 auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere }
+.fact[open] .fact-item { display: block; -webkit-line-clamp: unset; overflow: visible }
+.fact-state { flex: none; font-size: 13px; font-weight: 600; white-space: nowrap; color: var(--failed) }
+.fact[data-state=unknown] .fact-state { color: var(--you) }
+.fact-full { margin: 0; padding: 0 0 10px 26px; color: var(--ink-2); font-size: 13.5px; line-height: 1.42; white-space: pre-wrap; overflow-wrap: anywhere }
+
+.lost { margin-top: 12px; padding: 10px 14px; border-radius: 10px; background: color-mix(in srgb, var(--you) 14%, transparent); font-size: 14px }
+.lost p { color: var(--you); font-weight: 600 }
+.lost li { margin-top: 4px }
+.lost b { font-weight: 600 }
+
+.counts { flex: none; display: flex; gap: 8px; font-size: 13.5px; font-variant-numeric: tabular-nums }
+.counts .plus { color: var(--done) }
+.counts .minus { color: var(--failed) }
+.files .sum { display: flex; align-items: baseline; gap: 12px; margin-bottom: 4px }
+
+/* Many files of a part or a task: one line, the list and every diff open on a press. */
+.files-block > summary { gap: 6px; font-weight: 600; min-height: 40px; padding-block: 4px }
+.files-block > summary::after { flex: none; margin-left: 2px }
+.files-block .files-sum { flex: none }
+.files-block .counts { display: inline-flex; gap: 6px; font-weight: 600 }
+.files-list { display: grid; gap: 0 }
+.setup .file { border-top: 1px solid color-mix(in srgb, var(--edge) 55%, transparent) }
+.setup .file summary { gap: 12px; padding-block: 6px; font-weight: 500; line-height: 1.35 }
+.setup .file summary::after { flex: none; margin-left: 0 }
+.file .path { flex: 1 }
+.file .path span, .file .kind { color: var(--ink-3) }
+.file .kind { flex: none; font-size: 13.5px }
+.file .small { padding-bottom: 12px }
+
+.code { max-height: 60vh; margin-bottom: 14px; overflow: auto; border-radius: 10px; background: var(--ground); font: 12.5px/1.6 ui-monospace, 'SF Mono', Menlo, monospace; tab-size: 4; scrollbar-width: thin }
+.code > div { width: max-content; min-width: 100%; padding-block: 6px }
+.code > div > div { position: relative; padding: 0 14px 0 28px; white-space: pre }
+.code i { position: absolute; left: 11px; font-style: normal }
+.code .plus { background: color-mix(in srgb, var(--done) 15%, transparent) }
+.code .minus { background: color-mix(in srgb, var(--failed) 13%, transparent) }
+.code .plus i { color: var(--done) }
+.code .minus i { color: var(--failed) }
+.code .same { color: var(--ink-2) }
+.code .place { padding: 8px 14px 2px; color: var(--ink-3) }
+.code .place:first-child { padding-top: 0 }
+
+/* The decision is always at hand, however long the list of files is. */
+.decision { position: sticky; bottom: 0; z-index: 1; margin-inline: -22px; padding: 14px 22px 18px; border-top: 1px solid var(--edge); background: var(--plate) }
+.setup .decision .actions { margin-top: 10px }
+.decision .actions > :last-child:not(:only-child) { background: none; color: var(--ink-2) }
+
+@media (max-width: 719px) {
+  .reviewing .setup { width: auto; max-height: 92% }
+  .fact > summary { min-height: 44px }
+  .fact > summary::after { margin-top: 6px }
+  .decision { margin-inline: -18px; padding: 12px 18px max(14px, env(safe-area-inset-bottom)) }
+  .decision .actions > * { flex: 1 1 auto; text-align: center }
+}
+
+/* ---------- source ---------- */
+/* A source of tasks: its times, and what its last looks have come to. */
+.source .clocks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+.source .clocks input { width: 104px; font-variant-numeric: tabular-nums }
+.source .clock { display: inline-flex; align-items: center; border-radius: 10px; background: var(--well) }
+.source .when { gap: 10px }
+.source .days { display: grid; gap: 4px; margin-top: 4px }
+.source .days .pick { min-width: 40px; padding-inline: 8px; text-align: center }
+.source .actions { margin-top: 18px }
+.source-now .long { color: var(--failed) }
+.source-now > p { margin-top: 10px }
+.setup .checks li { align-items: baseline }
+.setup .checks time { flex: none; width: 92px; color: var(--ink-3); font-variant-numeric: tabular-nums }
+.setup .checks span { flex: 1 }
+.setup .checks .not { color: var(--ink-2) }
+
+/* ---------- skills ---------- */
+/* Skills in the settings, web/skills.ts */
+.skill + .skill { border-top: 1px solid color-mix(in srgb, var(--edge) 55%, transparent) }
+.skill-line { display: flex; align-items: flex-start; gap: 10px }
+.skill-line .permit-row { flex: 1; min-width: 0; overflow-wrap: anywhere }
+.skill-line .back { flex: none; min-height: 40px; font-size: 13.5px }
+.skill b { font-weight: 600 }
+.skill .weight { color: var(--ink-3); font-size: 13px; font-weight: 400; white-space: nowrap }
+.setup .skill .gist { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; font-weight: 400 }
+.setup .skill .note { color: var(--ink-2); font-weight: 400 }
+.skill.off b { color: var(--ink-3) }
+.skill.off .permit-row { cursor: default }
+.skill-ask { display: grid; gap: 6px; justify-items: start; padding: 0 0 12px 32px }
+.skill-news { justify-items: start; margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: var(--well) }
+.skill-news p { margin: 0 }
+.skill-news .quiet { background: var(--edge) }
+
+/* ---------- knows ---------- */
+/* What a crew knows: rules, materials and past tasks. web/knows.ts */
+.knows { scroll-margin-top: 14px }
+.knows .knows-part { display: grid; gap: 8px; margin-top: 18px; padding-top: 16px; border-top: 1px solid color-mix(in srgb, var(--edge) 55%, transparent) }
+.knows h4 { margin: 0; color: var(--ink); font-size: 15.5px; font-weight: 600; line-height: 1.3 }
+.knows .knows-part > .small { margin-top: -2px; line-height: 1.38 }
+.knows .knows-list { display: grid; gap: 2px }
+.knows .knows-row { display: grid; gap: 4px; padding-block: 8px }
+.knows .knows-row + .knows-row { border-top: 1px solid color-mix(in srgb, var(--edge) 45%, transparent) }
+.knows .knows-row.editing { padding-block: 6px 10px }
+.knows .knows-text { font-size: 15px; line-height: 1.38; font-weight: 500; overflow-wrap: anywhere }
+.knows .knows-text b { font-weight: 600 }
+.knows .knows-where { color: var(--ink-2); font-size: 13.5px; line-height: 1.38; overflow-wrap: anywhere }
+.knows .knows-kind { display: inline-block; padding: 1px 7px; border-radius: 6px; background: var(--well); color: var(--ink-2); font-size: 12.5px; font-weight: 600; white-space: nowrap }
+.knows .knows-when { color: var(--ink-3); font-size: 13.5px; line-height: 1.38 }
+.knows .knows-missing { color: var(--failed); font-size: 13.5px; font-weight: 600; line-height: 1.38; overflow-wrap: anywhere }
+.knows .knows-forbidden { color: var(--you); font-size: 13.5px; font-weight: 600; line-height: 1.38; overflow-wrap: anywhere }
+.knows .knows-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px }
+.knows .knows-acts button { min-height: 36px; padding: 4px 0 }
+.knows .knows-acts .main { padding-inline: 16px }
+.knows .knows-acts .back { color: var(--ink-2); text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 4px }
+.knows .knows-drop { color: var(--ink-2) }
+.knows .knows-drop:disabled { opacity: .5 }
+.knows .knows-add-row { padding: 8px 0 0 }
+.knows .knows-add-row .quiet { min-height: 40px; padding: 8px 16px }
+.knows .knows-empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 12px; border-radius: 10px; background: var(--well) }
+.knows .knows-empty p { flex: 1 1 170px; color: var(--ink-2); font-size: 14px; line-height: 1.38 }
+.knows .knows-empty .main { flex: none }
+.knows .knows-form { display: grid; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--well) }
+.knows .knows-field { display: grid; gap: 4px }
+.knows .knows-form label { color: var(--ink); font-size: 14px; font-weight: 600; line-height: 1.35 }
+.knows .knows-form input { background: var(--plate) }
+.knows .knows-form .small { margin-top: 0; font-size: 13px; line-height: 1.35 }
+.knows .knows-form .knows-acts { margin-top: 2px }
+.knows .knows-form .main { padding-inline: 16px }
+.knows .knows-deed { display: flex; align-items: flex-start; gap: 10px }
+.knows .knows-deed .knows-one { flex: 1; min-width: 0; font-size: 14.5px; line-height: 1.38; overflow-wrap: anywhere }
+.knows .knows-deed .knows-one b { font-weight: 600 }
+.knows .knows-outcome { color: var(--ink-2) }
+.knows .knows-deed.hidden .knows-one b { color: var(--ink-3) }
+.knows .knows-deed.hidden .knows-outcome { color: var(--ink-3) }
+.knows .knows-deed > button { flex: none; min-height: 36px; padding: 0; color: var(--ink-2); text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 4px }
+.knows .wrong { margin-top: 2px; padding: 10px 14px; border-radius: 10px; background: color-mix(in srgb, var(--failed) 14%, transparent); color: var(--ink); font-size: 14px; line-height: 1.38; overflow-wrap: anywhere }
+@media (max-width: 719px) {
+  .knows .knows-acts button, .knows .knows-deed > button { min-height: 44px }
+  .knows .knows-add-row .quiet { min-height: 44px }
+  .knows .knows-empty .main { flex: 1 1 auto; text-align: center }
+}
+
+/* ---------- where the page has the same names for other things ---------- */
+.setup .back::before, .setup .back::after { content: none }
+.setup .stepper input { width: 52px; border: 0; background: none }

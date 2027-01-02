@@ -2,7 +2,9 @@ import { tr } from './language.ts'
 import { button, el } from './parts.ts'
 import type { Child } from './parts.ts'
 import { door } from './kept.ts'
+import { head, tick } from './marshal-parts.ts'
 import type { Host } from './marshal-parts.ts'
+import { ABOUT, allowed, note, wanted } from './marshal-call.ts'
 
 // How the page looks is a matter of this browser, so nothing of it goes to the service. See paint.ts and themes.css.
 
@@ -10,6 +12,18 @@ export const THEMES: [id: string, name: string][] = [['system', tr('Как в с
   ['nord', 'Nord'], ['tokyo', 'Tokyo Night'], ['gruvbox', 'Gruvbox'], ['solarized', 'Solarized'], ['rose', 'Rosé Pine']]
 const FONTS: [id: string, name: string][] = [['avenir', 'Avenir'], ['system', tr('Системный')], ['round', tr('Круглый')], ['serif', tr('С засечками')], ['mono', tr('Моноширинный')]]
 const USUAL = 16
+
+/** The system asks the owner once, and after a no only he can change it, in the browser itself. */
+function notes(host: Host): HTMLElement {
+  const state = allowed(), ask = () => void Notification.requestPermission().then(answer => { if (answer === 'granted') note({ title: tr('Уведомления включены'), body: tr('Так RunMarshal будет звать вас.'), tag: 'test' }); host.draw() })
+  return el('section', 'part', el('h3', '', tr('Уведомления')),
+    state === 'none' ? el('p', 'none', tr('Этот браузер не умеет показывать уведомления.'))
+      : state === 'denied' ? el('p', '', tr('Уведомления запрещены в браузере. Нажмите на значок слева от адреса страницы и разрешите их.'))
+      : state === 'default' ? el('div', 'acts', button(tr('Включить уведомления'), 'main', ask))
+      : el('div', 'notes', ...ABOUT.map(([id, name, hint]) => tick(`note-${id}`, name, wanted(id), on => { door.set(`note-${id}`, on ? 'yes' : 'no'); host.draw() }, hint)),
+        el('div', 'acts', button(tr('Проверить'), '', () => note({ title: tr('Проверка'), body: tr('Так RunMarshal будет звать вас.'), tag: 'test' })))),
+    state !== 'none' && el('p', 'hint', tr('Приходят, пока вкладка с RunMarshal открыта, даже если вы смотрите в другое окно.')))
+}
 
 /** A new theme spreads over the page from under the finger. */
 function change(run: () => void, from?: HTMLElement): void {
@@ -21,7 +35,7 @@ function change(run: () => void, from?: HTMLElement): void {
   document.startViewTransition(paint)
 }
 
-export function lookPanel(host: Host): Child[] {
+export function lookView(host: Host): Child[] {
   const theme = door.get('look-theme') ?? 'system', font = door.get('look-font') ?? 'avenir', size = Number(door.get('look-size') ?? USUAL)
   const pick = (key: string, value: string) => (self: HTMLElement) => { change(() => { door.set(key, value); host.draw() }, self) }
   const card = ([id, name]: [string, string]) => {
@@ -38,7 +52,8 @@ export function lookPanel(host: Host): Child[] {
   const label = el('label', '', tr('Размер текста'))
   label.htmlFor = 'look-size'
   return [
-    el('header', '', el('h2', '', tr('Внешний вид')), el('p', '', tr('Запоминается в этом браузере.'))),
+    head(tr('Вид и уведомления'), tr('Запоминается в этом браузере.')),
+    notes(host),
     el('section', 'part', el('h3', '', tr('Тема')), el('div', 'swatches', ...THEMES.map(card))),
     el('section', 'part', el('h3', '', tr('Шрифт')), el('div', 'fonts', ...FONTS.map(([id, name]) => { const node = button(name, `chip${font === id ? ' on' : ''}`, pick('look-font', id)); node.dataset.font = id; node.ariaPressed = String(font === id); return node }))),
     el('section', 'part size', el('header', '', label, number), range, el('div', 'rich', el('p', '', tr('Так будут выглядеть ответы агентов: '), el('b', '', tr('жирный')), ', ', el('code', '', 'src/pay.ts'), tr(', обычный текст.')))),

@@ -1149,8 +1149,6 @@ async function pickFolder({ mac = MAC }: Deps, res: ServerResponse, around: bool
   }
 }
 
-const pageOf = ({ desk, marshal }: Record<string, unknown>) => marshal === true ? '/marshal' : desk === true ? '?desk=1' : ''
-
 async function api(deps: Deps, req: IncomingMessage, res: ServerResponse, url: URL, { open, pages, page, clones }: { open: Streams, pages: PageAccess, page: boolean, clones: Clones }): Promise<void> {
   const [, , resource, rawId, action, extra] = url.pathname.split('/')
   const id = rawId === undefined ? undefined : decodeURIComponent(rawId)
@@ -1251,7 +1249,7 @@ async function api(deps: Deps, req: IncomingMessage, res: ServerResponse, url: U
       const bare = <T extends { title: string, key?: string }>(items: T[]): T[] => items.map(item => item.key ? { ...item, title: item.key } : item)
       return ok(page ? { ...graph, places: placesFor(store, graph) } : { ...graph, crews: graph.crews.map(crew => ({ ...crew, recent: bare(crew.recent), inbox: bare(crew.inbox) })) })
     }
-    case 'POST ui': return ok({ url: `http://127.0.0.1:${req.socket.localPort}/ui${pageOf(await given())}#${pages.issue()}` })
+    case 'POST ui': return ok({ url: `http://127.0.0.1:${req.socket.localPort}/ui#${pages.issue()}` })
     case 'GET events': return events(res, deps, url.searchParams.get('task'), open, page)
     case 'GET providers': return ok(providerViews(getConfig(), health))
     case 'POST providers': {
@@ -1623,10 +1621,9 @@ export async function startServer(deps: Deps, { port = getConfig().port, showPag
     // The way back in for a page without a pass. Whoever asks gets nothing: the link goes only to the browser of the owner.
     if (req.method === 'POST' && pathname === '/ui/open') {
       if (origin !== `http://${req.headers.host}`) throw new HttpError(403, 'Войти можно только со страницы RunMarshal')
-      const { marshal } = await readJson(req, LOGIN_LIMIT)
       if (Date.now() - shownAt < SHOW_MS) throw new HttpError(429, 'Уже открываю, посмотрите в браузере')
       shownAt = Date.now()
-      await showPage(`http://127.0.0.1:${req.socket.localPort}/ui${pageOf({ marshal })}#${pages.issue()}`).catch(() => { throw new HttpError(500, 'Браузер не открылся') })
+      await showPage(`http://127.0.0.1:${req.socket.localPort}/ui#${pages.issue()}`).catch(() => { throw new HttpError(500, 'Браузер не открылся') })
       return sendJson(res, 200, { ok: true })
     }
     const given = typeof peer === 'string' ? peer : givenToken(req)

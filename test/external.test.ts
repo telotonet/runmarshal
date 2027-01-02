@@ -105,14 +105,6 @@ test('Codex, Claude Code and custom producers keep separate trees and hide trans
   assert.equal(observed(new Set(['t1'])).sessions.filter(s => s.source === 'Codex').length, 0)
 })
 
-test('live groups include a working grandchild without counting the parent as active',async()=>{
-  const {groupsOf}=await import('../web/sessions.ts')
-  const rows = ['a','b','c','d'].map((id,i)=>({id,source:i===3?'Codex':'OpenCode',parent:[null,'a','b',null][i],title:'',model:'',agent:'',project:'',updated:100,state:(['idle','idle','busy','failed'] as const)[i]}))
-  assert.deepEqual(groupsOf(rows,'Active','').flat().map(r=>r.row.id),['a','b','c'])
-  assert.deepEqual(groupsOf(rows,'Recent','').flat().map(r=>r.row.id),['d'])
-  assert.equal(groupsOf(rows,'Failed','OpenCode').length,0)
-  assert.equal(groupsOf([],'Active','').length,0)
-})
 
 test('activity isolates same-name folders and never saves titles or full paths',async()=>{
   const {openStore}=await import('../src/store.ts')

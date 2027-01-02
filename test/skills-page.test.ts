@@ -26,8 +26,8 @@ const textOf = (page: Page, id: string) => page.run<string>(`document.getElement
 test('a skill is asked about once, given by a tick, and what is closed says why', { skip: !hasChrome && 'no Chrome' }, async () => {
   const page = await chrome.open(`http://127.0.0.1:${(server.address() as AddressInfo).port}/ui?live=0#demo`, 1300, 1000)
   const crew = async () => {
-    await page.until(`document.querySelector('[data-id="shop"]')`)
-    await page.run(`document.querySelector('[data-id="shop"]').click()`)
+    await page.until(`(() => { const found = [...document.querySelectorAll('.crew')].find(node => node.textContent === 'Магазин мерча'); found?.click(); return found })()`)
+    await page.until(`(() => { const found = [...document.querySelectorAll('#drawer button')].find(node => node.textContent === 'Настройки команды'); found?.click(); return found })()`)
     await page.until(`document.getElementById('fold-work')`)
   }
   await crew()
@@ -61,9 +61,10 @@ test('a skill is asked about once, given by a tick, and what is closed says why'
   assert.deepEqual(await box('pages'), [false, true], 'for work, so not for this project')
 
   // A role shows what the whole crew has, and gets its own on top.
-  await page.run(`document.querySelector('[data-id="shop/lead"]').click()`)
-  await page.until(`document.getElementById('fold-role')`)
-  await press(page, 'fold-role')
+  await press(page, 'fold-roles')
+  await page.until(`document.getElementById('fold-lead')`)
+  await press(page, 'fold-lead')
+  await page.until(`document.getElementById('fold-skills-lead')`)
   await press(page, 'fold-skills-lead')
   await page.until(`document.getElementById('set-skill-lead-tables')`)
   assert.match(await textOf(page, 'set-skill-lead-tables'), /Есть у всей команды/)

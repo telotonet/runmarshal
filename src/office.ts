@@ -130,7 +130,7 @@ export class Office {
       case 'POST marshal/:id/press': { const { index, yes } = await body(); return this.marshal.press(key, index, yes === true) }
       case 'PATCH marshal': return this.marshal.setAi((await body()).ai), done
 
-      case 'GET outside/:id': return { entries: read(key), letters: this.reach.letters(key) }
+      case 'GET outside/:id': return { entries: read(key, 200), letters: this.reach.letters(key) }
       case 'POST outside/:id': return this.reach.say(key, String((await body()).text ?? ''))
       case 'POST hidden': {
         const { ids, on } = await body(), rows = this.sessions().sessions, now = Date.now()

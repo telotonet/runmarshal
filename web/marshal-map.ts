@@ -133,12 +133,12 @@ function menu(host: Host, { kind, ids }: MenuTarget, at: { x: number, y: number 
   if (kind === 'link') return
   const groups: Item[][] = ['empty', 'area', 'service'].includes(kind) || !first ? [
     [{ text: tr('Показать всех'), run: () => view?.fit() }, { text: tr('Расставить заново'), hint: tr('Забудет места, которые вы выбрали'), run: rearrange }],
-    [{ text: tr('Скрыть закончившие'), ...(ended.length ? {} : { off: tr('Никто ещё не закончил') }), run: () => void hide(host, ended) }, { text: tr('Внешний вид'), run: () => host.open({ kind: 'look' }) }],
+    [{ text: tr('Скрыть закончившие'), ...(ended.length ? {} : { off: tr('Никто ещё не закончил') }), run: () => void hide(host, ended) }, { text: tr('Внешний вид'), run: () => host.go('look') }],
   ] : [
     ...(crews.length === 1 ? [[{ text: tr('Открыть'), run: () => open(first) }]] : []),
     ...(sessions.length === 2 ? [[{ text: tr('Связать'), run: () => { forget('tie-'); host.open({ kind: 'tie', id: sessions[0]!, to: sessions[1]! }) } }]] : []),
     ...(sessions.length ? [[{ text: sessions.length > 1 ? tr`Скрыть с карты: ${sessions.length}` : tr('Скрыть с карты'), hint: tr('Сама сессия останется на месте'), run: () => void hide(host, sessions) }]] : []),
-    ...(!sessions.length && crews.length === 1 ? [[{ text: tr('Роли, ИИ и запреты'), run: () => host.go(`map:${first}`) }]] : []),
+    ...(!sessions.length && crews.length === 1 ? [[{ text: tr('Настройки команды'), run: () => host.open({ kind: 'setup', id: first }) }]] : []),
   ]
   if (groups.length) openMenu(crews.length > 1 ? tr`Выбрано: ${crews.length}` : first && groups.length && kind !== 'empty' ? nameOf(host, first) : tr('Карта'), groups, at)
 }
@@ -177,7 +177,7 @@ export function drawMap(host: Host, place: HTMLElement): void {
       away > 0 && button(tr`скрыто: ${away}`, 'text', () => host.go('agents')),
       news > 0 && button(`${tr('Пока вас не было')}: ${news}`, 'text', () => host.go('marshal'))),
     el('div', 'spans', ...SPANS.map(([value, title]) => { const node = button(title, `chip${String(hours) === value ? ' on' : ''}`, () => { door.set('map-hours', value); host.draw() }); node.ariaPressed = String(String(hours) === value); return node }),
-      button(tr('Показать всех'), 'chip', () => view?.fit()), finished(host).length > 1 && button(tr('Скрыть закончившие'), 'chip', () => void hide(host, finished(host)))),
+      button(tr('Показать всех'), 'chip', () => view?.fit()), button(tr('Списком'), 'chip', () => host.go('agents')), finished(host).length > 1 && button(tr('Скрыть закончившие'), 'chip', () => void hide(host, finished(host)))),
   ], redraw)
   count = digits
   fill(under!, composer(host), redraw)

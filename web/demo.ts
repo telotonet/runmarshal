@@ -15,11 +15,9 @@ import type { Outside } from '../src/external.ts'
 import type { Ais, BoardGroup, BoardRow, Clone, Config, Connections, CrewNews, CrewSkills, Criterion, FileDiff, FoundProjects, Graph, GraphCrew, GraphMember, GraphSource, Handover, Helper, LiveNode, NodeState, Party, Place, PlanModels, Resource, RoleId, Settings, SkillMark, SourceCheck, SourceConfig, SourceView, Stop, TalkRow, Task, TaskState, Through, ThroughItem, TicketText, TrackerViews } from '../src/types.ts'
 import { pageFile } from '../src/ui.ts'
 import type { GoalHandover, GoalView } from '../src/goal.ts'
-import { goalAvailability } from './goal.ts'
 import { tokensLine } from './graph.ts'
 import { officeDemo } from './marshal-demo.ts'
 import type { KnowsAnswer, KnowledgeItem } from './knows.ts'
-import { SAY_TEXTS, whereWords } from './say.ts'
 
 const MINUTE = 60_000
 
@@ -901,6 +899,9 @@ export function demoDesk(graph: Graph, words = demoWords(graph)) {
     }
     heard(crew, text, taskId, woken.map(({ task }) => task))
   }
+  /** What the words of the owner do to what the crew is at. */
+  const hearing = ({ inbox, task, members }: GraphCrew): 'asking' | 'accepting' | 'checking' | undefined =>
+    inbox.some(({ asks }) => asks === 'answer') || task?.state === 'stopped' ? 'asking' : inbox.some(({ asks }) => asks === undefined) ? 'accepting' : members.some(({ role, looks, state }) => (role === 'check' || role === 'reviewer' || looks) && state === 'checking') ? 'checking' : undefined
   const sayToTask = (taskId: string, text: string): object => {
     const crew = crewOfTask(taskId)
     if (!crew) throw new Error(tr`Нет задачи ${taskId}`)
@@ -908,17 +909,17 @@ export function demoDesk(graph: Graph, words = demoWords(graph)) {
     const all = said.get(crew.id) ?? []
     all.push(text)
     said.set(crew.id, all)
-    const item = crew.inbox.find(one => one.id === taskId), place = whereWords(crew)
+    const item = crew.inbox.find(one => one.id === taskId), place = hearing(crew)
     // A work waiting for acceptance stays the same work in the same copy.
-    if (item ? item.asks === undefined : place.action === 'say' && place.text === SAY_TEXTS.accepting) {
+    if (item ? item.asks === undefined : place === 'accepting') {
       return { ok: true, task: find(taskId) ?? crew.task }
     }
-    if (item?.asks === 'answer' || place.action === 'say' && place.text === SAY_TEXTS.asking) {
+    if (item?.asks === 'answer' || place === 'asking') {
       crew.inbox = crew.inbox.filter(one => one.id !== taskId)
       wake(crew, text, taskId)
       return { ok: true, task: find(taskId) ?? crew.task }
     }
-    if (place.action === 'say' && place.text === SAY_TEXTS.checking) {
+    if (place === 'checking') {
       const at = Date.now(), builder = crew.members.find(member => member.role === 'builder' && member.state === 'working') ?? crew.members.find(member => member.role === 'builder')
       for (const member of crew.members) if ((member.role === 'check' || member.role === 'reviewer' || member.looks) && ['checking', 'working'].includes(member.state)) {
         Object.assign(member, { state: 'done', doing: undefined, by: undefined })
@@ -1091,8 +1092,6 @@ export function demoGoal(graph: Graph) {
     const [, , kind, id, action] = path.split('/').map(decodeURIComponent)
     if (kind === 'goals' && method === 'POST') {
       const crews: string[] = Array.isArray(body.crews) ? body.crews.filter((one: unknown): one is string => typeof one === 'string') : []
-      const check = goalAvailability(graph, crews)
-      if (!check.ok) throw new Error(check.why!)
       if (crews.some(crew => !graph.crews.some(one => one.id === crew))) throw new Error(tr('Одной из этих команд больше нет на графе'))
       const text = typeof body.goal === 'string' ? body.goal.trim() : ''
       if (!text) throw new Error(tr('Что сделать вместе: пустое описание'))

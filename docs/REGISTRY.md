@@ -1,14 +1,6 @@
 # Registry
 
-Open **Overview → Registry**. The demo at `/ui?desk=1&registry=1#demo` uses an in-memory database. Its sample records disappear on restart. In the installed app the registry lives in the daemon's existing SQLite database. No external service is required for search or history.
-
-## Set up a workspace
-
-1. Open an empty registry and select **Create network template** to add English and Russian networks, six account placeholders, a monitoring hub and a Telegram bot. Templates contain no live credentials. To start from scratch choose **New record**.
-2. Give a record a stable ID such as `media-en`. Keep this ID when the name changes. Add aliases and record links. A parent places a record in the tree. A link records a separate dependency.
-3. Choose a team under **Team context** on the shared root. Children inherit that team unless overridden. Shared preferences with no team apply globally. Private cards are visible to the dashboard only. Create separate shared cards for the facts agents should see. Configured teams are discovered as private cards. A team assignment controls automatic injection. All clients with the main token can read the shared registry.
-4. Create decisions, goals, notes and preferences as records. Use a change note to explain why. The previous name becomes an alias. History retains all versions and returns the newest 100. Archiving preserves history. A change to a parent does not archive its children.
-5. To check a profile, select **Connect**, enter the provider ID and vault slot, then **Sync now**. A manual sync applies returned fields immediately. Compare the history before raising autonomy. The account must be accessible with the supplied credentials.
+The registry has no screen of its own any more: agents and scripts use it through the API and MCP. It lives in the daemon's existing SQLite database. No external service is required for search or history.
 
 ## Ask an agent
 

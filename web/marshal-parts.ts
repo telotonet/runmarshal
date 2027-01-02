@@ -4,8 +4,9 @@ import { act, button, el } from './parts.ts'
 import type { Child } from './parts.ts'
 import type { OfficeView } from '../src/office.ts'
 import type { Graph } from '../src/types.ts'
+import type { Section } from './settings.ts'
 
-export type Panel = { kind: 'run' | 'step' | 'flow' | 'session' | 'crew' | 'project' | 'check' | 'tie' | 'look', id?: string, at?: number, to?: string }
+export type Panel = { kind: 'run' | 'step' | 'flow' | 'session' | 'crew' | 'project' | 'check' | 'tie' | 'setup' | 'source' | 'accept', id?: string, at?: number, to?: string }
 export interface Host {
   office: OfficeView
   graph: Graph
@@ -145,22 +146,40 @@ export const head = (title: string, about: string, ...actions: Child[]): HTMLEle
   el('header', 'head', el('div', '', el('h1', '', title), el('p', '', about)), el('div', 'acts', ...actions))
 export const empty = (title: string, about: string, ...actions: Child[]): HTMLElement => el('div', 'empty', el('b', '', title), el('p', '', about), el('div', 'acts', ...actions))
 
-const named = (part: HTMLDetailsElement): string => part.querySelector('summary')?.textContent ?? ''
+const named = (part: HTMLDetailsElement): string => part.dataset.fold ?? part.querySelector('summary')?.textContent ?? ''
+// Forms that draw themselves. They stay as they are while their place is on the page.
+const sections = new Map<string, Section>()
+export function live(key: string, make: () => Section): HTMLElement {
+  if (!sections.has(key)) sections.set(key, make())
+  const node = el('div', 'setup')
+  node.dataset.live = key
+  return node
+}
+function settle(node: HTMLElement): void {
+  for (const place of node.querySelectorAll<HTMLElement>('[data-live]')) {
+    const section = sections.get(place.dataset.live!)!
+    if (!place.contains(section.node)) place.append(section.node)
+    section.refresh()
+  }
+  for (const [key, { node }] of sections) if (!node.isConnected) sections.delete(key)
+}
 /** New contents only when something is different: then hovers, selections and animations go on undisturbed. */
 export function fill(node: HTMLElement, children: Child[], draw: () => void): void {
   const fresh = el('div')
   fresh.append(...children.filter(child => child instanceof Node || Boolean(child)) as (Node | string)[])
-  // What the owner has unfolded stays so.
-  const unfolded = new Set([...node.querySelectorAll('details')].filter(({ open }) => open).map(named))
-  for (const part of fresh.querySelectorAll('details')) part.open ||= unfolded.has(named(part))
+  // What the owner has folded or unfolded stays so.
+  const folds = new Map([...node.querySelectorAll('details')].filter(part => !part.closest('[data-live]')).map(part => [named(part), part.open]))
+  for (const part of fresh.querySelectorAll('details')) part.open = folds.get(named(part)) ?? part.open
   const now = el('div')
   now.append(...[...node.childNodes].map(child => child.cloneNode(true)))
-  if (fresh.isEqualNode(now)) return
+  for (const place of now.querySelectorAll('[data-live]')) place.replaceChildren()
+  if (fresh.isEqualNode(now)) return settle(node)
   if (node.querySelector('button:active')) return void setTimeout(draw, 120)
   const held = node.contains(document.activeElement) ? document.activeElement as HTMLInputElement : undefined, { id, selectionStart, selectionEnd } = held ?? {}
   const scrolls = [...node.querySelectorAll<HTMLElement>('[data-scroll]')].map(part => [part.dataset.scroll, part.scrollTop, part.scrollLeft, part.scrollHeight - part.scrollTop - part.clientHeight < 60] as const)
   node.style.setProperty('--phase', `-${Date.now() % 1600}ms`)
   node.replaceChildren(...fresh.childNodes)
+  settle(node)
   for (const [name, top, left, end] of scrolls) { const part = node.querySelector<HTMLElement>(`[data-scroll="${name}"]`); if (part) part.scrollTo(left, part.dataset.end !== undefined && end ? part.scrollHeight : top) }
   const again = id ? document.getElementById(id) as HTMLInputElement | null : null
   again?.focus({ preventScroll: true })

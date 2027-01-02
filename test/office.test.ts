@@ -33,8 +33,8 @@ before(async () => {
     agents: { sh: { type: 'command', name: 'Эхо', command: ['sh', '-c', `[ -f '${home}/say' ] && cat '${home}/say' && rm '${home}/say' || echo "На связи"`] } }, teams: { default: ['sh'] }, crews: { site: { name: 'Сайт', project: site } },
   }))
   server = await start({ port: 0 })
-  const { body: { url } } = await call('POST', '/api/ui', { marshal: true }, main())
-  assert.match(url, /\/ui\/marshal#/)
+  const { body: { url } } = await call('POST', '/api/ui', {}, main())
+  assert.match(url, /\/ui#/)
   page = (await call('POST', '/ui/login', { code: url.split('#')[1] }, '')).body.token
 })
 after(async () => { await server.close(); await co.close(); rmSync(home, { recursive: true, force: true }) })

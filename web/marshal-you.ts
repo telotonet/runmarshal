@@ -105,16 +105,18 @@ export function asks(host: Host): Ask[] {
     body: () => [el('p', 'quote', row.text), el('div', 'acts', ...runs.flatMap(run => { const found = office.runs.find(({ id }) => id === run); return found ? [quiet(runName(found).slice(0, 50), () => host.attempt(() => host.api(path('unclear', id), 'POST', { run }), tr('Передал')))] : [] }),
       quiet(tr('Ни о какой'), () => host.attempt(() => host.api(path('unclear', id), 'POST', {}))))],
   })
-  for (const [index, { text, action, crew, task, goal }] of graph.attention.entries()) {
+  for (const [index, { text, action, crew, task, goal, key }] of graph.attention.entries()) {
     if (inFlow(host, task)) continue
     const id = `task-${task ?? goal ?? index}`, name = graph.crews.find(({ id }) => id === crew)?.name
     found.push({ id, title: text, about: name, at: 0, body: () => [
-      action === 'say' && task && field(tr('Ваш ответ'), area(id, '', { rows: 2 })),
+      action === 'say' && (task ?? goal) && field(tr('Ваш ответ'), area(id, '', { rows: 2 })),
       el('div', 'acts',
         action === 'say' && task && main(tr('Ответить'), () => host.attempt(async () => { await host.api(path('tasks', task) + '/say', 'POST', { text: typed(id) }); forget(id) }, tr('Передал'))),
         action === 'take' && task && main(tr('Взять'), () => host.attempt(() => host.api(path('tasks', task) + '/resume', 'POST', {}), tr('Взято'))),
         action === 'resume' && task && main(tr('Продолжить'), () => host.attempt(() => host.api(path('tasks', task) + '/resume', 'POST', {}), tr('Продолжает'))),
-        (action === 'accept' || action === 'heal' || goal || !action) && main(action === 'accept' ? tr('Посмотреть и принять') : tr('Открыть на карте'), async () => { host.go(`map:${action === 'accept' && task ? `inbox:${task}` : crew ?? ''}`) }),
+        action === 'say' && goal && main(tr('Ответить'), () => host.attempt(async () => { await host.api(path('tasks', goal) + '/say', 'POST', { text: typed(id) }); forget(id) }, tr('Передал'))),
+        action === 'accept' && (task ?? goal) && main(tr('Посмотреть и принять'), async () => host.open({ kind: 'accept', id: (task ?? goal)! })),
+        action === 'heal' && main(tr('Проверить ещё раз'), () => host.attempt(() => host.api('/api/heal', 'POST', { key }), tr('Пауза снята, пробуем снова'))),
         crew && action !== 'accept' && button(tr('Команда'), 'text', () => host.open({ kind: 'crew', id: crew }))),
     ] })
   }
@@ -122,9 +124,9 @@ export function asks(host: Host): Ask[] {
 }
 
 export function youView(host: Host): Child[] {
-  const all = asks(host), silent = 'Notification' in window && Notification.permission === 'default'
+  const all = asks(host), silent = 'Notification' in window && Notification.permission !== 'granted'
   return [head(tr('Ждут вас'), all.length ? tr('Письма, MR и тикеты уходят только после вашего слова. Текст можно поправить прямо здесь.') : tr('Сюда попадает всё, что не может идти дальше без вас.'),
-    silent && button(tr('Звать меня уведомлением'), 'text', () => { void Notification.requestPermission().then(() => host.draw()) })),
+    silent && button(tr('Звать меня уведомлением'), 'text', () => host.go('look'))),
     all.length ? el('div', 'ask-list', ...all.map(({ id, title, about, at, body }) => { const card = el('article', 'ask', el('header', '', el('b', '', title), at > 0 && el('time', '', ago(at))), about && el('p', 'about', about), ...body()); card.id = id; return card }))
       : empty(tr('Никто не ждёт'), tr('Когда команде понадобится решение, письмо или ваше «да», это появится здесь.'))]
 }

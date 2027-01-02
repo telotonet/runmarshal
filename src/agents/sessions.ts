@@ -141,6 +141,8 @@ function claudeLine(line: any, helper = false): Entry[] {
   // background tasks and other agents also write "user" lines
   const typed = helper || !line.origin?.kind || line.origin.kind === 'human'
   return parts.flatMap(part => {
+    // The last words of a helper go to its lead through a tool.
+    if (part.type === 'tool_use' && part.name === 'SubagentHandback' && typeof part.input?.message === 'string') return said(at, part.input.message)
     if (part.type === 'tool_use') return [used(at, part.name, part.input)]
     if (part.type === 'tool_result') return [got(at, part.content, !part.is_error)]
     if (part.type !== 'text') return []

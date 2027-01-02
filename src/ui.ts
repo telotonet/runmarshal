@@ -95,12 +95,12 @@ const HEADERS = {
 // A name has no dots or slashes, so nothing outside web/ can be asked for. Imports between modules keep their .ts.
 export function pageFile(pathname: string): { headers: Record<string, string>, body: string } | undefined {
   const [, name, kind] = /^\/ui\/([a-z][a-z0-9-]*)\.(js|ts|css|svg)$/.exec(pathname) ?? []
-  const marshal = pathname === '/ui/marshal'
-  if (pathname !== '/ui' && !marshal && !name) return undefined
-  const [file, type] = marshal ? ['marshal.html', 'text/html'] : !name ? [process.env.RUNMARSHAL_LANG === 'ru' ? 'index.ru.html' : 'index.html', 'text/html'] : kind === 'css' ? [`${name}.css`, 'text/css']
+  const page = pathname === '/ui' || pathname === '/ui/marshal'
+  if (!page && !name) return undefined
+  const [file, type] = page ? ['marshal.html', 'text/html'] : kind === 'css' ? [`${name}.css`, 'text/css']
     : kind === 'svg' ? [`${name}.svg`, 'image/svg+xml'] : [`${name}.ts`, 'text/javascript']
   try {
-    const read = readFileSync(join(WEB, file), 'utf8'), text = marshal && process.env.RUNMARSHAL_LANG !== 'ru' ? read.replace('lang="ru"', 'lang="en"') : read
+    const read = readFileSync(join(WEB, file), 'utf8'), text = page && process.env.RUNMARSHAL_LANG !== 'ru' ? read.replace('lang="ru"', 'lang="en"') : read
     return { headers: { ...HEADERS, 'content-type': `${type}; charset=utf-8` }, body: type === 'text/javascript' ? stripTypeScriptTypes(text) : text }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined

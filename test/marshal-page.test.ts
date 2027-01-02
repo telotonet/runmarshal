@@ -105,7 +105,7 @@ test('a page opens again without a link, and one without a pass has a button tha
   await shut.run(`[...document.querySelectorAll('#main button')].find(node => node.textContent === 'Войти').click()`)
   await shut.until(`document.querySelector('#toast')?.innerText.includes('Открыл')`)
   assert.equal(opened.length, 1)
-  assert.match(opened[0], /\/ui\/marshal#[\w-]{32}$/)
+  assert.match(opened[0], /\/ui#[\w-]{32}$/)
   const page = await chrome.open(opened[0], 1100, 800)
   await page.until(`document.querySelector('.blank:not([hidden])')?.innerText.includes('Сейчас никто не работает')`)
   await page.run(`location.hash = 'marshal'`)
@@ -141,12 +141,10 @@ test('a session that the owner has started himself is on the map, and a press le
   t.after(async () => { await chrome.close(); await server.close(); rmSync(home, { recursive: true, force: true }) })
   const link = await fetch(`http://127.0.0.1:${server.port}/api/ui`, { method: 'POST', headers: { authorization: `Bearer ${readFileSync(join(home, 'token'), 'utf8')}` }, body: '{}' })
   const page = await chrome.open((await link.json() as { url: string }).url, 1200, 800)
-  await page.until(`document.querySelector('#headline')?.textContent === '1 сессия в работе'`)
-  await page.until(`(() => { const found = [...document.querySelectorAll('#graph button, #graph [role=button], #graph li')].find(node => (node.ariaLabel ?? node.textContent).includes('Чиню корзину')); found?.click(); return found })()`)
-  await page.until(`document.querySelector('#panel')?.innerText.includes('Смотрю код')`)
-  assert.match(await page.run<string>(`document.querySelector('#panel').innerText`), /Claude Code · shop · opus[^]*Почини корзину/)
-  await page.run(`[...document.querySelectorAll('#panel button')].find(node => node.textContent === 'Открыть разговор').click()`)
-  await page.until(`location.pathname === '/ui/marshal' && document.querySelector('#drawer h2')?.textContent === 'Чиню корзину'`)
+  await page.until(`document.querySelector('.over')?.innerText.includes('1 агент работает')`)
+  await page.until(`(() => { const found = document.querySelector('.graph [data-id$="abc/lead"]'); found?.click(); return found })()`)
+  await page.until(`document.querySelector('#drawer .script')?.innerText.includes('Смотрю код')`)
+  await page.until(`document.querySelector('#drawer h2')?.textContent === 'Чиню корзину'`)
 
   // Put away on the real service: the files of the session stay as they were.
   const ask = async (path: string, body?: object) => {

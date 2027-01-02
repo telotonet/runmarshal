@@ -67,11 +67,13 @@ function check(name: string, query: string, [width, height]: readonly [number, n
 }
 
 const pause = (ms: number) => new Promise(done => setTimeout(done, ms))
-const ready = (page: Page) => page.until(`document.getElementById('graph').dataset.still && document.querySelector('[data-id]')?.offsetWidth`)
+const ready = (page: Page) => page.until(`document.querySelector('.graph')?.dataset.still && document.querySelector('.crew')`)
 const by = (id: string) => `document.getElementById(${JSON.stringify(id)})`
 const circle = (page: Page, id: string) => page.run(`document.querySelector('[data-id="${id}"]').click()`)
 const openCrew = async (page: Page, id: string) => {
-  await circle(page, id)
+  await page.until(`document.querySelector('.crew')`)
+  await page.run(`[...document.querySelectorAll('.crew')].find(node => node.textContent === '${({ shop: 'Магазин мерча', bot: 'Бот записи', site: 'Сайт студии' } as Record<string, string>)[id]}').click()`)
+  await page.until(`(() => { const found = [...document.querySelectorAll('#drawer button')].find(node => node.textContent === 'Настройки команды'); found?.click(); return found })()`)
   await page.until(by('knows-rules-list'))
 }
 const press = async (page: Page, id: string) => { await page.until(by(id)); await page.run(`${by(id)}.click()`) }
@@ -81,7 +83,7 @@ const type = async (page: Page, id: string, text: string) => {
 }
 const made = async (count: number) => { const end = Date.now() + 5000; while (calls.length < count && Date.now() < end) await pause(20); return calls }
 const fresh = ({ streams, graph }: World) => { graph.at++; for (const stream of streams) stream.write('event: task\ndata: {}\n\n'); return graph.at }
-const seen = (page: Page, at: number) => page.until(`document.getElementById('graph').dataset.at === '${at}'`)
+const seen = (page: Page, at: number) => page.until(`document.getElementById('main').dataset.at === '${at}'`)
 const [ENTER, TAB] = [['Enter', 13, '\r'], ['Tab', 9]] as [string, number, string?][]
 const picture = async (page: Page, name: string) => {
   const { data } = await page.say('Page.captureScreenshot', { format: 'png' })
@@ -396,10 +398,10 @@ const contrast = `(() => {
 for (const [size, place] of [[DESK, 'desktop'], [PHONE, 'phone']] as const) for (const theme of ['light', 'dark'] as const) {
   check(`обе темы и ширина ${size[0]} px: всё видно, текст читается, горизонтальной прокрутки нет, ${place}, ${theme}`, '', size, async page => {
     await openCrew(page, 'shop')
-    const panelFits = await page.run(`document.getElementById('panel').scrollWidth <= document.getElementById('panel').clientWidth`)
+    const panelFits = await page.run(`document.getElementById('drawer').scrollWidth <= document.getElementById('drawer').clientWidth`)
     assert.equal(panelFits, true, 'the panel scrolls only down')
     if (size === PHONE) assert.equal(await page.run('document.documentElement.scrollWidth'), 390, 'nothing sticks out on a phone')
-    assert.deepEqual(await page.run(`(() => { const panel = document.getElementById('panel').getBoundingClientRect(); return [...document.querySelectorAll('#knows *')].filter(node => node.offsetWidth && node.getBoundingClientRect().right > panel.right + 0.5).map(node => node.id || node.className || node.tagName) })()`), [], 'nothing sticks out of the panel')
+    assert.deepEqual(await page.run(`(() => { const panel = document.getElementById('drawer').getBoundingClientRect(); return [...document.querySelectorAll('#knows *')].filter(node => node.offsetWidth && node.getBoundingClientRect().right > panel.right + 0.5).map(node => node.id || node.className || node.tagName) })()`), [], 'nothing sticks out of the panel')
     assert.deepEqual(await page.run(contrast), [], 'every text is readable')
     await page.run(`document.getElementById('knows').scrollIntoView({ block: 'start' })`)
     await pause(80)

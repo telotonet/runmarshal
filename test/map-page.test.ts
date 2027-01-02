@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import type { AddressInfo } from 'node:net'
 import { after, before, test } from 'node:test'
 import type { Outside } from '../src/external.ts'
+import { ended } from '../web/marshal-call.ts'
 import { veil, working } from '../src/external.ts'
 import type { Pair } from '../src/reach.ts'
 import { demo, serve } from '../web/demo.ts'
@@ -150,13 +151,13 @@ test('an answer is drawn as its Markdown says, and nothing of it becomes a tag o
 test('a theme, a font and a size are chosen with the mouse and stay after a reload', { skip: !hasChrome, timeout: 30_000 }, async () => {
   const page = await open('look')
   const press = (text: string) => page.until(`(() => { const found = [...document.querySelectorAll('button')].find(node => node.textContent === ${JSON.stringify(text)}); found?.click(); return found })()`)
-  await press('Внешний вид')
+  await page.run(`location.hash = 'look'`)
   await press('Monokai')
   await page.until(`document.documentElement.dataset.theme === 'monokai'`)
   await press('С засечками')
   await page.run(`const range = document.querySelector('#look-size'); range.value = '19'; range.dispatchEvent(new Event('input')); 0`)
   await page.run(`window.old = true; location.reload(); 0`)
-  await page.until(`!window.old && document.querySelector('.graph')`)
+  await page.until(`!window.old && document.querySelector('#rail .item')`)
   assert.deepEqual(await page.run(`[document.documentElement.dataset.theme, document.documentElement.dataset.font, getComputedStyle(document.body).backgroundColor, Math.round(19 / 15 * 100) / 100 === Math.round(getComputedStyle(document.documentElement).getPropertyValue('--k') * 100) / 100]`), ['monokai', 'serif', 'rgb(29, 30, 25)', true])
   await page.run(`localStorage.clear(); 0`)
   await page.close()
@@ -186,4 +187,37 @@ test('the largest text does not widen the page on a phone', { skip: !hasChrome, 
   }
   await page.run(`localStorage.clear(); 0`)
   await page.close()
+})
+
+test('the talk of a helper: words in full, steps in one line, and what the owner has folded stays folded', { skip: !hasChrome, timeout: 60_000 }, async () => {
+  const page = await open('talk')
+  const entries = [{ at: 1, kind: 'user', text: 'Найди каналы' }, ...Array.from({ length: 60 }, (_, i) => [{ at: 2 + i, kind: 'tool', text: `Read: notes/${i}.md` }, { at: 2 + i, kind: 'tool_end', text: 'строка\nещё строка' }]).flat(), { at: 90, kind: 'text', text: '**Вывод:** есть\n\n| а | б |\n|---|---|\n| 1 | 2 |' }]
+  await page.run(`const real = fetch; window.fetch = (url, init) => String(url).includes('/api/outside/') ? Promise.resolve(new Response(JSON.stringify({ entries: ${JSON.stringify(entries)} }))) : real(url, init); 0`)
+  await page.run(`location.hash = 'session:' + encodeURIComponent('Claude Code:s1')`)
+  await page.until(`document.querySelector('#drawer .script table')`)
+  assert.equal(await page.run(`document.querySelector('.steps summary').textContent`), '60 действий · Читает файл')
+  await page.run(`document.querySelector('.steps summary').click()`)
+  await page.until(`document.querySelector('.steps').open`)
+  assert.ok(await page.run<number>(`Math.min(...[...document.querySelectorAll('.steps .tool')].map(node => node.getBoundingClientRect().height))`) > 14, 'no line is pressed flat')
+  const helpers = `[...document.querySelectorAll('#drawer details.helpers')][0]`
+  assert.equal(await page.run(`${helpers}.open`), false, 'the helpers are folded from the start')
+  for (const open of [true, false]) {
+    await page.run(`${helpers}.querySelector('summary').click()`)
+    await page.until(`${helpers}.open === ${open}`)
+    // Something new has come, and the panel is drawn again.
+    await page.run(`window.before = ${helpers}; document.querySelector('.steps').append('.'); location.hash = '${open ? 'marshal' : 'agents'}'`)
+    await page.until(`${helpers} !== before`)
+    assert.equal(await page.run(`${helpers}.open`), open)
+  }
+  await page.close()
+})
+
+test('the browser calls about whoever worked long and has ended with his helpers, once', () => {
+  const since = new Map<string, number>(), busy = [row('a'), row('h', { parent: 'a' }), row('b'), row('c', { hidden: true })]
+  const names = (rows: Outside[], at: number) => ended(since, rows, at).map(({ id }) => id)
+  assert.deepEqual(names(busy, 0), [])
+  const waits = [row('a', { state: 'idle' }), row('h', { parent: 'a' }), row('b', { state: 'idle' }), row('c', { state: 'idle', hidden: true })]
+  assert.deepEqual(names(waits, 30_000), [], 'b was quick, and a waits for its helper')
+  assert.deepEqual(names(waits.map(one => ({ ...one, state: 'idle' as const })), 70_000), ['a'])
+  assert.deepEqual(names(waits.map(one => ({ ...one, state: 'idle' as const })), 80_000), [])
 })

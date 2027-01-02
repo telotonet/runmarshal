@@ -95,7 +95,7 @@ function opencodePlace(id: string): { dir: string, model?: string } | undefined 
 export function read(key: string, limit = 80): Pick<JournalEntry, 'at' | 'kind' | 'text'>[] {
   const place = locate(key)
   const found = key.startsWith('Claude Code:agent-') ? helperSession(key.slice(12)) : place && latestSession(place.program, place.dir, place.id)
-  return (found?.entries ?? []).slice(-limit).map(({ at, kind, text }) => ({ at, kind, text: clean(text).slice(0, 6000) }))
+  return (found?.entries ?? []).slice(-limit).map(({ at, kind, text }) => ({ at, kind, text: clean(text).slice(0, kind === 'user' || kind === 'text' ? 12_000 : 400) }))
 }
 
 /** What the session is about, in the words that are in it. */

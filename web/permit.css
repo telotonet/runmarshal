@@ -1,5 +1,0 @@
-#panel .permit { display: grid; gap: 10px; justify-items: start }
-#panel .permit fieldset { width: 100%; margin: 0; padding: 0; border: 0 }
-.permit-row { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; padding-block: 6px; line-height: 1.38; cursor: pointer }
-.permit-row input { flex: none; width: 20px; min-height: 20px; margin: 1px 0 0; accent-color: var(--ink) }
-#panel .permit button { white-space: normal }

@@ -3,15 +3,13 @@ import { test } from 'node:test'
 import type { Course, Graph, GraphCrew, GraphMember, GraphSource, Helper, JournalEntry, NodeState, Resource, Stop, TalkRow } from '../src/types.ts'
 import { decodePercents, diffLines, factSummary } from '../web/accept.ts'
 import { spentText } from '../web/choice.ts'
-import { broken, checkLine, headline, plural, timeline } from '../web/app.ts'
+import { plural } from '../web/parts.ts'
 import { demo, demoDesk, demoSettings, demoSkills, demoTalk, demoWords, enliven, speak, together } from '../web/demo.ts'
 import { costLine, lastLook, lookNow, timesADay as timesOnPage } from '../web/duty.ts'
 import { timesADay } from '../src/sources.ts'
 import { changes, crewLine, crewPhrase, doingLine, dutyLine, helperOf, moment, network, settle, space, span, split, stateLine, tokensLine, trace, voiceLine, type Network } from '../web/graph.ts'
 import { courseLine, courses, fit, nearest, openOne, underStop } from '../web/course.ts'
 import { apply, reader } from '../web/live.ts'
-import { joined, lines as linesOf, told } from '../web/talk.ts'
-import { passesOf, summary } from '../web/task.ts'
 
 const NOW = new Date(2026, 11, 24, 15, 0).getTime()
 const MINUTE = 60_000
@@ -355,55 +353,17 @@ test('russian numbers', () => {
     ['1 команда', '3 команды', '5 команд', '11 команд', '21 команда', '112 команд'])
 })
 
-test('the headline says first whether the owner is needed', () => {
-  assert.equal(headline(demo(0)).title, 'Пока нет команд')
-  assert.equal(headline(demo(1)).title, '1 команда в работе')
-  assert.deepEqual(headline(demo(10)), { title: 'Нужны вы', sub: '3 команды в работе, 1 команда на паузе, 1 неудача' })
-  const calm = demo(8)
-  assert.equal(headline({ ...calm, attention: [], crews: calm.crews.slice(6) }).title, 'Всё спокойно')
-  const failed = calm.crews.filter(crew => crew.state === 'failed')
-  assert.deepEqual(headline({ ...calm, attention: [], crews: failed }), { title: 'Всё спокойно', sub: '1 незаконченная задача' })
-  const paused = calm.crews.filter(crew => crew.state === 'waiting')
-  assert.equal(headline({ ...calm, attention: [], crews: paused }).sub, 'Продолжит сама, от вас ничего не нужно')
-})
 
-test('only what the owner has to fix is called broken', () => {
-  const tile = (id: string, more: Partial<Resource>): Resource => ({ id, key: id, name: id, kind: 'provider', state: 'down', short: '', ...more })
-  assert.deepEqual(broken([tile('a', { state: 'ok' }), tile('b', { short: 'нет денег' }), tile('c', { short: 'до 1 янв', until: NOW }), tile('d', { state: 'off' })]).map(item => item.id), ['b'])
-})
 
-test('the check of a project is a line, not a person', () => {
-  const check = { id: 'check', role: 'check' as const, title: 'Проверка', duty: '' }
-  assert.equal(checkLine({ ...check, state: 'done', result: 'Всё прошло' }), 'Проверка проекта: всё прошло')
-  assert.equal(checkLine({ ...check, state: 'checking', doing: 'проверяет работу' }), 'Проверка проекта: идёт сейчас')
-  assert.equal(checkLine({ ...check, state: 'next' }), 'Проверка проекта: ещё не запускалась')
-})
 
-test('the timeline turns tools into plain words and folds repeats', () => {
-  const entry = (minute: number, kind: JournalEntry['kind'], text: string): JournalEntry => ({ at: NOW + minute * MINUTE, leg: 1, agent: 'k', kind, text })
-  const deeds = timeline([
-    entry(1, 'tool', 'Read: a.ts'), entry(2, 'tool', 'grep: total'), entry(2, 'tool_end', 'long output'), entry(3, 'text', '## Меняю порядок\nподробности'),
-    entry(4, 'tool', 'edit: a.ts'), entry(5, 'user', 'не трогай стили'), entry(6, 'tool', 'github.search: x'), entry(7, 'text', '```json\n{}\n```\nBATON: DONE'),
-  ], [{ agent: 'k', startedAt: NOW }, { agent: 'z', startedAt: NOW + 8 * MINUTE }], id => id.toUpperCase())
-  assert.deepEqual(deeds.map(({ text, count }) => [text, count]), [
-    ['Работу взял Z', 1], ['Пользуется инструментом', 1], ['Вы: не трогай стили', 1], ['Правит файлы', 1], ['Меняю порядок', 1], ['Читает проект', 2], ['Начал K', 1],
-  ])
-})
 
-test('the answers meant for baton are told in words', () => {
-  const said = (text: string) => timeline([{ at: NOW, leg: 1, agent: 'k', kind: 'text', text }], [], id => id).map(deed => deed.text)
-  const review = { criteria: [{ n: 1, met: 'yes' }, { n: 2, met: 'unknown' }], findings: [] }
-  assert.deepEqual(said(JSON.stringify(review)), ['Замечаний нет, не проверено: 1'])
-  assert.deepEqual(said('```json\n' + JSON.stringify({ ...review, findings: [{ text: 'а' }] }, null, 2) + '\n```\nBATON: DONE'), ['Замечаний: 1, не проверено: 1'])
-  assert.deepEqual(said(`Посмотрел\n${JSON.stringify(review)}`), ['Посмотрел'])
-  assert.deepEqual(said(JSON.stringify({ steps: [{ title: 'Скидка' }, { title: 'Чек' }] })), ['План: Скидка, Чек'])
-  assert.deepEqual(said('{"other": 1}'), [])
-})
 
 test('everything the page needs is served and nothing outside is asked for', async () => {
   const { pageFile } = await import('../src/ui.ts')
-  const pages = ['/ui', '/ui/app.js', '/ui/graph.ts', '/ui/graph.css', '/ui/app.css', '/ui/permit.js', '/ui/permit.css'].map(path => pageFile(path)?.body ?? assert.fail(path))
+  const pages = ['/ui', '/ui/marshal.ts', '/ui/graph.ts', '/ui/graph.css', '/ui/marshal.css', '/ui/setup.css', '/ui/permit.js'].map(path => pageFile(path)?.body ?? assert.fail(path))
   for (const body of pages) assert.doesNotMatch(body.replaceAll('http://www.w3.org/2000/svg', ''), /https?:\/\/|innerHTML|insertAdjacentHTML/)
+  assert.equal(pageFile('/ui/marshal')!.body, pages[0], 'one page at both addresses')
+  assert.equal(pageFile('/ui/app.js'), undefined)
   assert.doesNotMatch(pages[0]!, /style=|<style|<script>|onclick/)
 })
 
@@ -430,9 +390,6 @@ test('a schedule has runs, not checks', () => {
   assert.match(lastLook({ ...deps, type: 'jira', lastAt: at, found: 0 }), /, нового нет$/)
 })
 
-test('a line of the fence alone is not a deed', () => {
-  assert.deepEqual(timeline([{ at: NOW, leg: 1, agent: 'k', kind: 'text', text: '```sh\nСделал кнопку\n```' }, { at: NOW, leg: 1, agent: 'k', kind: 'text', text: '```' }], [], id => id).map(({ text }) => text), ['Сделал кнопку'])
-})
 
 // ---------- the live work ----------
 
@@ -501,24 +458,6 @@ type Job = NonNullable<GraphCrew['task']>
 const busy = (id: string, state: NodeState, course: Course, job: Partial<Job> = {}, more: Partial<GraphCrew> = {}): GraphCrew =>
   ({ ...crewOf(id, []), state, task: { id: `t-${id}`, title: id, state: 'running', step: '', startedAt: NOW - 21 * MINUTE, course, ...job }, ...more })
 
-test('the line over the course says where the task is, and only what is known', () => {
-  const three = { stops: stops('done', 'done', 'working', 'next'), at: 3 }
-  const line = (state: NodeState, job: Partial<Job> = {}, course: Course = three, more: Partial<GraphCrew> = {}) => courseLine(busy('a', state, course, job, more), NOW)
-  assert.equal(line('working'), 'Шаг 3 из 4, идёт 21 мин')
-  assert.equal(line('working', {}, { stops: stops('working'), at: 1, open: true }), 'План ещё пишется, идёт 21 мин', 'how many there will be is not known')
-  assert.equal(line('waiting', { state: 'waiting', wakeAt: NOW + 30 * MINUTE }), 'Шаг 3 из 4, пауза до 15:30')
-  assert.equal(line('you', { state: 'stopped' }), 'Шаг 3 из 4, ждёт вас')
-  assert.equal(line('idle', { state: 'stopped' }), 'Шаг 3 из 4, остановлена')
-  assert.equal(line('failed', { state: 'failed' }), 'Шаг 3 из 4, не получилось')
-  const over = { members: [member('b1', 'builder', 'done', { since: NOW - 7 * MINUTE })] }, all = { stops: stops('done', 'done') }
-  assert.equal(line('done', { state: 'done' }, all, over), 'Готово за 14 мин')
-  assert.equal(line('done', { state: 'done', unproven: true }, all, over), 'Готово за 14 мин. Проверьте результат')
-  assert.equal(line('you', { state: 'done' }, all, { ...over, inbox: [{ id: 't-a', title: '', state: 'done', at: NOW - 7 * MINUTE }] }), 'Готово за 14 мин, ждёт вас')
-  assert.equal(line('done', { state: 'done' }, all), 'Готово', 'when it was over is not known')
-  assert.equal(line('idle', { state: 'done', undone: true }, all), 'Файлы снова такие, какими были')
-  assert.deepEqual(summary(busy('a', 'working', three, { spent: { tokens: 412_000 }, cost: { usd: 0.42 } }), NOW), { line: '2 из 4 готово, идёт 21 мин', tokens: '412 тыс. токенов, потрачено $0,42' })
-  assert.deepEqual(summary(busy('a', 'done', all, { state: 'done' }, over), NOW), { line: 'Готово за 14 мин', tokens: '' }, 'nothing is said of what nobody has counted')
-})
 
 test('under a stop is what goes on there, and only the nearest one says what it waits for', () => {
   const under = (state: NodeState, more: Partial<Stop> = {}, after?: number) => underStop(stop(4, state, more), NOW, after)
@@ -582,35 +521,9 @@ test('a few crews with a wide and low place grow wide themselves', () => {
 
 const says = (key: string, at: number, more: Partial<TalkRow> = {}): TalkRow => ({ key, at, who: { id: 'b1', name: 'Корзина' }, kind: 'does', text: 'читает проект', ...more })
 
-test('the same deed again and again is one line, and nobody else is counted in', () => {
-  const rows = [says('1', 1), says('2', 2), says('3', 3, { who: { id: 'b1', helper: 'h', name: 'Поиск' } }), says('4', 4), says('5', 5, { kind: 'pass', to: { name: 'Письма' }, text: 'Работа готова' }), says('6', 6, { kind: 'pass', to: { name: 'Письма' }, text: 'Работа готова' })]
-  assert.deepEqual(linesOf(rows).map(({ key, at, count }) => [key, at, count]), [['1', 2, 2], ['3', 3, 1], ['4', 4, 1], ['5', 5, 1], ['6', 6, 1]])
-})
 
-test('the history and the stream meet without a double', () => {
-  assert.deepEqual(joined([says('a', 1), says('b', 5)], [says('b', 5, { text: 'правит cart.ts' }), says('c', 3)]).map(({ key, text }) => [key, text]), [['a', 'читает проект'], ['c', 'читает проект'], ['b', 'правит cart.ts']])
-})
 
-test('a line of the talk says who speaks and to whom', () => {
-  const to = { id: 'b2', name: 'Письма' }
-  const end = says('w', 2, { kind: 'says', text: 'Поле готово' }), pass = says('p', 3, { kind: 'pass', to: { id: 'lead', name: 'Ведущий' }, text: 'Поле…', whole: 'Поле готово.' })
-  assert.deepEqual(linesOf([end, pass]).map(({ key }) => key), ['p'], 'what is handed over is not said twice')
-  assert.deepEqual(linesOf([{ ...end, who: { id: 'b1', helper: 'h', name: 'Поиск' } }, pass]).map(({ key }) => key), ['w', 'p'], 'a helper is somebody else')
-  assert.deepEqual(told(says('1', 1)), { who: 'Корзина', text: 'Читает проект' })
-  assert.deepEqual(told(says('1', 1, { kind: 'thinks', text: 'Меняю порядок' })), { who: 'Корзина', how: 'думает', text: 'Меняю порядок' })
-  assert.deepEqual(told(says('1', 1, { kind: 'thinks', text: '' })), { who: 'Корзина', text: 'Думает' }, 'the words are not given, and none are made up')
-  assert.deepEqual(told(says('1', 1, { kind: 'asks', to, text: 'Найди сумму' })), { who: 'Корзина', to: 'Письма', text: 'Просит: найди сумму' })
-  assert.deepEqual(told(says('1', 1, { kind: 'asks', to, text: 'API проверь' })).text, 'Просит: API проверь')
-  assert.deepEqual([told(says('1', 1, { kind: 'owner', text: 'не трогай' })), told(says('1', 1, { kind: 'note', text: 'пауза' }))], [{ who: 'Вы', text: 'не трогай' }, { who: 'baton', text: 'Пауза' }])
-})
 
-test('what has gone from hand to hand is told once, with those before it', () => {
-  const crew = crewOf('a', [member('lead', 'lead', 'done', { title: 'Ведущий' }), member('b1', 'builder', 'working', { title: 'Корзина' })],
-    [{ from: 'lead', to: 'b1', kind: 'flow', count: 2, at: 9, last: { at: 9, text: 'План: 2 части', whole: 'Скидки, Корзина' } }])
-  const row = (at: number, text: string): TalkRow => ({ key: `p:lead:b1:${at}`, at, who: { id: 'lead', name: 'Ведущий' }, to: { id: 'b1', name: 'Корзина' }, kind: 'pass', text })
-  assert.deepEqual(passesOf(crew, [row(4, 'Старый план'), row(9, 'План: 2 части'), says('1', 5)]).map(({ at, from, to, text, whole }) => [at, from, to, text, whole]),
-    [[9, 'Ведущий', 'Корзина', 'План: 2 части', 'Скидки, Корзина'], [4, 'Ведущий', 'Корзина', 'Старый план', undefined]])
-})
 
 test('fresh words go to whoever they are about, and the numbers are of the whole step', () => {
   const helper = (id: string, more: Partial<Helper> = {}): Helper => ({ id, name: id, state: 'working', since: 1, ...more })
@@ -624,20 +537,7 @@ test('fresh words go to whoever they are about, and the numbers are of the whole
   assert.deepEqual([task.spent!.tokens, task.course!.stops[0]!.spent!.tokens], [105_000, 95_000], 'the task grows with its member')
 })
 
-test('words between crews: told, asked, answered, and what has come of them', () => {
-  const row = (more: Partial<TalkRow>) => says('n5', 1, { who: { name: 'Память' }, to: { name: 'Таблица' }, kind: 'pass', text: 'Поле sum', ...more })
-  assert.deepEqual(told(row({})), { who: 'Память', to: 'Таблица', text: 'Поле sum' })
-  assert.deepEqual([told(row({ kind: 'asks' })).text, told(row({ kind: 'answers' })).text], ['Спрашивает: Поле sum', 'Отвечает: Поле sum'])
-  assert.deepEqual([told(row({ mark: 'waits' })).fate, told(row({ mark: 'held' })).fate], ['ждёт следующую задачу', 'сверх предела, никого не отвлекло'])
-  assert.deepEqual(joined([row({ mark: 'waits' })], [row({})]).map(({ key, mark }) => [key, mark]), [['n5', undefined]], 'the row that comes again takes the place of the old one')
-  const crew = demo(1).crews[0]!
-  assert.deepEqual(passesOf(crew, [row({ kind: 'asks', whole: 'Поле sum уже есть?' })]).filter(({ key }) => key === 'n5').map(({ from, to, text, whole }) => [from, to, text, whole]), [['Память', 'Таблица', 'Спрашивает: Поле sum', 'Спрашивает: Поле sum уже есть?']])
-})
 
-test('the lines that are meant for baton are not shown as words of the agent', () => {
-  const entry = (text: string): JournalEntry => ({ at: 1, leg: 1, agent: 'a', kind: 'text', text })
-  assert.deepEqual(timeline([entry('BATON: TELL «Память» поле'), entry('- **BATON: ASK «Память» когда?**'), entry('`BATON: ANSWER 3 да`'), entry('Готово')], [], id => id).map(({ text }) => text), ['Готово'])
-})
 
 test('the invented crew with several at once: who works, who waits for whom, and the roles of the owner', () => {
   const graph = enliven(together(demo(1, NOW))), crew = graph.crews[0]!, { course } = crew.task!

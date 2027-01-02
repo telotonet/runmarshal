@@ -3454,6 +3454,10 @@ export function mountGraph(root: HTMLElement, options: GraphOptions = {}): Graph
   sharpen()
   const clock = setInterval(() => { if (graph) { drawMarks(); wake() } }, 20_000)
   dark.addEventListener('change', readColours, { signal: stop.signal })
+  // The words have a rim of the ground, and after a change of the theme it must not be the old one.
+  const themed = new MutationObserver(readColours)
+  themed.observe(document.documentElement, { attributeFilter: ['data-theme', 'data-font'] })
+  stop.signal.addEventListener('abort', () => themed.disconnect())
   document.addEventListener('visibilitychange', () => { last = 0; wake() }, { signal: stop.signal })
   readColours()
   fence(options.areas ?? [])

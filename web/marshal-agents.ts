@@ -55,7 +55,7 @@ export function agentsView(host: Host): Child[] {
   const box = input('agents-find', '', { hint: tr('Проект, название, программа'), type: 'search' }), most = typed('agents-all') ? 200 : 12
   box.ariaLabel = tr('Найти сессию')
   box.addEventListener('input', host.draw)
-  return [head(tr('Агенты'), tr('Команды проектов и все сессии Claude Code, Codex и OpenCode на этом компьютере. В любую можно заглянуть, написать и связать её с другой.')),
+  return [head(tr('Все агенты'), tr('То же, что на карте, но списком и за всё время.'), button(tr('На карту'), '', () => host.go('map'))),
     linkBar(host),
     office.pairs.length > 0 && !linking && el('section', 'part', el('h2', '', tr('Связаны')), el('div', 'ties', ...office.pairs.map(pair => pairView(host, pair)))),
     !linking && el('section', 'part', el('h2', '', tr('Команды проектов')), ...graph.crews.map(crew => strip({ state: crewState(crew), sign: '', title: crew.name, note: crewNote(crew), marks: crew.members.filter(({ state }) => state !== 'idle').map(({ state }) => state === 'done' ? 'done' : state === 'working' || state === 'checking' ? 'now' : state === 'you' ? 'you' : state === 'failed' ? 'bad' : 'next'), open: () => host.open({ kind: 'crew', id: crew.id }) })),
@@ -69,6 +69,7 @@ export function agentsView(host: Host): Child[] {
 
 // ---------- panels ----------
 
+const foldAs = (key: string, ...rest: Parameters<typeof fold>) => { const node = fold(...rest); node.dataset.fold = key; return node }
 function fold(title: string, open: boolean, ...children: Child[]): HTMLElement {
   const node = el('details', 'helpers', el('summary', '', title), ...children)
   node.open = open
@@ -76,6 +77,28 @@ function fold(title: string, open: boolean, ...children: Child[]): HTMLElement {
 }
 
 type Entry = { at: number, kind: string, text: string }
+/** What was said, in full, and what was done between, one line for all of it. */
+function talk(entries: Entry[], id: string): HTMLElement[] {
+  const found: HTMLElement[] = []
+  let steps: Entry[] = []
+  const flush = () => {
+    const last = steps.findLast(({ kind }) => kind === 'tool'), count = steps.filter(({ kind }) => kind === 'tool').length
+    if (steps.length) {
+      const node = fold([count ? plural(count, tr('действие'), tr('действия'), tr('действий')) : tr('Заметки'), last && actionOf({ tool: last.text.split(':')[0] })].filter(Boolean).join(' · '), false, ...steps.map(({ kind, text }) => el('p', `tool${kind === 'tool' ? '' : ' got'}`, text.slice(0, 300))))
+      node.className = 'steps'
+      node.dataset.fold = `steps-${id}-${steps[0]!.at}`
+      found.push(node)
+    }
+    steps = []
+  }
+  for (const entry of entries) {
+    if (entry.kind !== 'user' && entry.kind !== 'text') { steps.push(entry); continue }
+    flush()
+    found.push(entry.kind === 'user' ? el('div', 'word owner', rich(entry.text)) : el('div', 'word', rich(entry.text)))
+  }
+  flush()
+  return found
+}
 let read: { id: string, updated: number, entries?: Entry[], error?: string } | undefined
 
 export function sessionPanel(host: Host, id: string): Child[] | undefined {
@@ -86,7 +109,7 @@ export function sessionPanel(host: Host, id: string): Child[] | undefined {
     void host.api(`/api/outside/${encodeURIComponent(id)}`).then(({ entries }) => { now.entries = entries }, error => { now.error = error.message }).then(() => { if (read === now) host.draw() })
   }
   const say = `session-${id}`, [mark, words] = STATES[row.state], letters = host.office.letters.filter(({ to, by, state }) => to === id && by !== 'pair' && state !== 'done')
-  const list = el('div', 'script', ...(read.entries ?? []).slice(-60).map(({ kind, text, at }) => kind === 'user' ? el('div', 'word owner', el('p', '', text)) : kind === 'text' ? el('div', 'word', rich(text)) : kind === 'tool' ? el('p', 'tool', text.slice(0, 160)) : el('p', 'tool', text.slice(0, 160), ' ', clock(at))),
+  const list = el('div', 'script', ...talk(read.entries ?? [], id),
     !read.entries && el('p', 'none', read.error ?? tr('Читаю сессию…')), read.entries?.length === 0 && el('p', 'none', tr('Здесь ещё ничего не сказано.')))
   Object.assign(list.dataset, { scroll: 'script', end: '' })
   const parent = row.parent && host.office.sessions.find(other => other.id === row.parent), helpers = helpersOf(host.office.sessions, id), busy = helpers.filter(({ state }) => state === 'busy').length
@@ -99,7 +122,7 @@ export function sessionPanel(host: Host, id: string): Child[] | undefined {
     el('header', '', el('small', '', [row.source, row.project, row.model].filter(Boolean).join(' · ')), el('h2', '', sessionName(row)), el('p', mark === 'now' ? 'go' : '', `${words} · ${ago(row.updated)}`),
       el('div', 'acts links', button(tr('Связать с другой'), 'text', () => startLink(host, id)),
         button(row.hidden ? tr('Вернуть на карту') : tr('Скрыть с карты'), 'text', () => void host.attempt(() => host.api('/api/hidden', 'POST', { ids: [id], on: !row.hidden })).then(done => { if (done && !row.hidden) host.open() })))),
-    helpers.length > 0 && fold(busy ? tr`Субагенты: ${helpers.length}, работают ${busy}` : tr`Субагенты: ${helpers.length}`, busy > 0, ...helpers.slice(0, 40).map(helper =>
+    helpers.length > 0 && foldAs(`helpers-${id}`, busy ? tr`Субагенты: ${helpers.length}, работают ${busy}` : tr`Субагенты: ${helpers.length}`, false, ...helpers.slice(0, 40).map(helper =>
       strip({ state: STATES[helper.state][0], sign: '', title: helperName(helper), note: [STATES[helper.state][1], helper.state === 'busy' && actionOf(helper)].filter(Boolean).join(' · '), at: ago(helper.updated), open: () => host.open({ kind: 'session', id: helper.id }) }))),
     list, ...letters.map(({ text, state, error, id }) => el('div', 'letter', el('p', '', text.slice(0, 300)), el('small', state === 'failed' ? 'wrong' : '', state === 'waits' ? tr('Уйдёт, как только сессия закончит ход') : state === 'going' ? tr('Отвечает…') : tr`Не дошло: ${error ?? ''}`), state !== 'going' && button(tr('Убрать'), 'text', () => void host.attempt(() => host.api(`/api/letters/${id}`, 'DELETE'))))),
     el('div', 'foot', field(tr('Написать в сессию'), area(say, '', { rows: 2 }), tr('Ответ появится здесь. Если сессия открыта в терминале, там его видно после повторного входа.')), el('div', 'acts', main(tr('Отправить'), () => host.attempt(async () => { await host.api(`/api/outside/${encodeURIComponent(id)}`, 'POST', { text: typed(say) }); forget(say) })))),
@@ -121,10 +144,10 @@ export function crewPanel(host: Host, id: string): Child[] | undefined {
     el('ol', 'steps', ...crew.members.filter(({ state, role }) => state !== 'idle' || role !== 'builder').map(member => el('li', member.state === 'done' ? 'done' : member.state === 'working' || member.state === 'checking' ? 'now' : member.state === 'you' ? 'you' : member.state === 'failed' ? 'bad' : 'next', el('b', '', member.title), el('small', '', [member.doing ?? member.result ?? MEMBER[member.state], member.agent && (member.model && member.model !== member.agent ? `${member.agent} · ${member.model}` : member.agent)].filter(Boolean).join(' · '))))),
     el('div', 'foot', field(busy ? tr('Сказать команде') : tr('Новая задача'), area(say, '', { rows: 3, hint: busy ? tr('Уточнение к этой задаче или новая задача') : tr('Что сделать') })),
       el('div', 'acts', main(busy ? tr('Уточнить') : tr('Отдать'), () => send(!busy)), busy && quiet(tr('Новой задачей'), () => send(true)), busy && sure(tr('Остановить'), tr('Точно остановить?'), () => host.attempt(() => host.api(`/api/tasks/${encodeURIComponent(task.id)}/stop`, 'POST', {}))))),
-    crew.inbox.length > 0 && el('section', 'part', el('h3', '', tr('Ждёт вас')), ...crew.inbox.map(({ id, title, note, asks }) => strip({ state: 'you', sign: '', title, note, open: () => asks ? host.go('you') : host.go(`map:inbox:${id}`) }))),
+    crew.inbox.length > 0 && el('section', 'part', el('h3', '', tr('Ждёт вас')), ...crew.inbox.map(({ id, title, note, asks }) => strip({ state: 'you', sign: '', title, note, open: () => asks ? host.go('you') : host.open({ kind: 'accept', id }) }))),
     plans.length > 0 && el('section', 'part', el('h3', '', tr('По расписанию')), ...plans.map(({ name, how, nextAt }) => strip({ state: 'next', sign: nextAt ? day(nextAt) : '', title: name, note: how, open: () => host.go('time') }))),
     crew.recent.length > 0 && el('section', 'part', el('h3', '', tr('Недавно')), ...crew.recent.slice(0, 6).map(({ title, state, note, at }) => strip({ state: state === 'done' ? 'done' : state === 'failed' ? 'bad' : 'next', sign: '', title, note, at: ago(at) }))),
-    button(tr('Роли, ИИ и запреты на карте'), 'text', () => host.go(`map:${id}`)),
+    button(tr('Настройки команды'), 'text', () => host.open({ kind: 'setup', id })),
   ]
 }
 
