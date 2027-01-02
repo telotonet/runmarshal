@@ -167,6 +167,7 @@ export class Runner {
   private notify: (text: string) => void
   private live?: Live
   private active = new Map<string, Run>()
+  private early = new Map<string, { abort: AbortController, done: Promise<void> }>() // checks that go beside the plan, by task
   private memories = new Map<string, Memory>()
   private turns = new Map<string, Promise<unknown>>() // task -> the last of its parts that is being joined
   private writing = new Set<string>() // tasks into whose folder baton writes this moment
@@ -1308,7 +1309,8 @@ export class Runner {
 
   // A task that was stopped is over at once, but its agent may still be writing its last words into the files.
   private async settled(task: Task): Promise<void> {
-    await Promise.all(this.stepsOf(task).map(step => this.active.get(step.id)?.finished))
+    this.early.get(task.id)?.abort.abort()
+    await Promise.all([this.early.get(task.id)?.done, ...this.stepsOf(task).map(step => this.active.get(step.id)?.finished)])
   }
 
   private unsettled = (task: Task): boolean => this.stepsOf(task).some(({ id }) => this.active.has(id))
@@ -1506,7 +1508,8 @@ export class Runner {
       run.halt ??= 'close'
       run.abort.abort()
     }
-    await Promise.all(runs.map(run => run.finished))
+    for (const { abort } of this.early.values()) abort.abort()
+    await Promise.all([...runs.map(run => run.finished), ...[...this.early.values()].map(({ done }) => done)])
   }
 
   // Starts everything that can work now. Runs at least every minute, because timers stand still while the Mac sleeps.
@@ -2027,7 +2030,10 @@ export class Runner {
     if (parent && !copy && !looks && !begun(this.task(parent))) await snapshot(dir, baseRef(parent), `baton ${parent} 0`)
     // Nothing of a look is ever taken back or accepted, and it comes too often to keep a snapshot of each.
     if (!looks) run.baseline = begun(this.task(id)) && await resolveRef(dir, baseRef(id)) || await snapshot(dir, baseRef(id), `baton ${id} 0`)
-    if (parent && !run.halt) await this.checkBefore(this.task(id), run)
+    if (parent && !run.halt) {
+      this.checkEarly(this.task(id), run)
+      await this.checkBefore(this.task(id), run)
+    }
     if (this.task(id).state !== 'running') return
 
     while (!run.halt) {
@@ -2255,12 +2261,37 @@ export class Runner {
     return before ? { git: await summary(root.dir, before), range: `${before} ${now}` } : undefined
   }
 
+  // While the plan is being written nobody changes the files, so the check before the work can go beside it. Only one that has passed here and has left the files alone.
+  private checkEarly(step: Task, run: Run): void {
+    const { id, dir, copy, check, crew } = this.owner(step.id), known = this.store.doc<Green>('green', dir)
+    if (step.step !== 'plan' || copy || !check || known?.check !== check || this.early.has(id)) return
+    const abort = new AbortController()
+    const done = (async () => {
+      const files = await filesName(dir)
+      if (!files || abort.signal.aborted || (files === known.files && this.now() - known.at < FRESH)) return
+      const { code } = await runCheck(check, dir, abort.signal, limitsOf(getConfig(), crew).checkMinutes * MINUTE * this.scale)
+      if (code === 0 && !abort.signal.aborted && await filesName(dir) === files) this.store.putDoc<Green>('green', dir, { files, check, at: this.now() })
+    })().catch(() => {}).finally(() => this.early.delete(id))
+    this.early.set(id, { abort, done })
+    void run.finished.then(() => { if (run.halt) abort.abort() })
+  }
+
   // Whoever works later has to know whether the check was red already.
   private async checkBefore(step: Task, run: Run): Promise<void> {
     const { check, checks } = this.task(step.parent!)
     const builders = this.store.steps(step.parent!).filter(({ step }) => step === 'build')
     if (step.step !== 'build' || !check || checks?.some(({ before, ok }) => before && ok !== undefined)) return
     if (builders.some(({ id }) => this.store.legs(id).length)) return
+    const early = this.early.get(step.parent!)
+    if (early) {
+      const stop = () => early.abort.abort()
+      this.show(step.id, { note: `идёт проверка перед началом работы: ${clipLine(check, 80)}` })
+      run.abort.signal.addEventListener('abort', stop)
+      await early.done
+      run.abort.signal.removeEventListener('abort', stop)
+      this.show(step.id, { note: undefined })
+      if (run.halt) return
+    }
     // It has passed on these very files not long ago. A copy is new every time, so there it tells more.
     const green = this.owner(step.id).copy ? undefined : this.store.doc<Green>('green', this.owner(step.id).dir)
     if (green?.check === check && this.now() - green.at < FRESH && green.files === await filesName(this.owner(step.id).dir)) {

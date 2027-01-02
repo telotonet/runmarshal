@@ -314,6 +314,53 @@ test('a check that has just passed on the same files is not run again before the
   rmSync(runs)
 })
 
+test('a check that is known to leave the files alone goes beside the plan', async () => {
+  const dir = folder(), runs = `${dir}-runs`, check = `echo x >> '${runs}'`, count = () => existsSync(runs) ? readFileSync(runs, 'utf8').length / 2 : 0
+  const seen: number[] = []
+  let part = 0
+  const w = crew(dir, {
+    lead: async function* () {
+      const before = count()
+      for (let i = 0; i < 60 && count() === before; i++) await new Promise(done => setTimeout(done, 10))
+      seen.push(count() - before)
+      yield* answer({ ...ONE, review: false })
+    },
+    builder: function* (request) { writeFileSync(join(request.dir, `new${++part}`), 'x'); yield say('Сделал\nBATON: DONE'); yield end },
+  }, { crews: { site: { name: 'Сайт', project: dir, check } } })
+  w.runner.start()
+  for (const ran of [2, 2]) {
+    const before = count(), task = await w.until(w.runner.submit({ dir, prompt: 'x' }).id, 'done')
+    assert.deepEqual(task.checks!.map(({ before, ok }) => [before, ok]), [[true, true], [undefined, true]])
+    assert.equal(count() - before, ran, 'once before the work and once after it')
+    writeFileSync(join(dir, 'by-hand'), 'x')
+  }
+  assert.deepEqual(seen, [0, 1], 'the first time nobody knows yet what the check does to the files')
+  rmSync(runs)
+})
+
+test('a check beside the plan ends with the task', async () => {
+  const dir = folder(), long = `${dir}-long`, left = `${dir}-left`, check = `if [ -e '${long}' ]; then echo x > '${left}.began'; sleep 3; echo x > '${left}'; fi`
+  let part = 0
+  const w = crew(dir, {
+    lead: async function* (request) { if (part) await new Promise(done => request.signal.addEventListener('abort', done, { once: true })); yield* answer({ ...ONE, review: false }) },
+    builder: function* (request) { writeFileSync(join(request.dir, `new${++part}`), 'x'); yield say('Сделал\nBATON: DONE'); yield end },
+  }, { crews: { site: { name: 'Сайт', project: dir, check } } })
+  w.runner.start()
+  await w.until(w.runner.submit({ dir, prompt: 'x' }).id, 'done')
+  writeFileSync(join(dir, 'by-hand'), 'x')
+  writeFileSync(long, 'x')
+  const { id } = w.runner.submit({ dir, prompt: 'x' })
+  for (let i = 0; i < 300 && !existsSync(`${left}.began`); i++) await new Promise(done => setTimeout(done, 10))
+  assert.ok(existsSync(`${left}.began`))
+  const at = Date.now()
+  await w.runner.stop(id)
+  await w.runner.close()
+  assert.ok(Date.now() - at < 2500, 'nobody waits for it')
+  await new Promise(done => setTimeout(done, 3000 - (Date.now() - at)))
+  assert.ok(!existsSync(left))
+  for (const file of [long, `${left}.began`]) rmSync(file)
+})
+
 test('a check cannot push by accident either: its command may come from an agent', async () => {
   const dir = folder()
   const check = 'git remote add o git@github.com:x/y.git; git remote get-url --push o | grep ^no-push:'
