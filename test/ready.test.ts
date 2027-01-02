@@ -51,7 +51,7 @@ test('the services are asked about everything a flow will need, and nothing is w
   assert.equal(execFileSync('git', ['for-each-ref'], { cwd: bare, encoding: 'utf8' }), '', 'the push was only tried')
   assert.deepEqual([co.comments, co.posted, co.merges], [[], [], []])
 
-  co.rooms = [{ _id: 'r', t: 'p', name: 'backend', lm: new Date().toISOString() }, { _id: 'd', t: 'd', usernames: ['me', 'ivan'], lm: new Date().toISOString() }]
+  co.rooms = [{ _id: 'r', t: 'p', name: 'backend', lm: new Date().toISOString() }, { _id: 'd', t: 'd', usernames: ['me', 'ivan'], lm: new Date(Date.now() - 60_000).toISOString() }]
   assert.deepEqual(await hints(store, flow), { envs: ['dev', 'production'], statuses: ['To Do', 'In Progress', 'Done'], people: ['#backend', '@ivan'] })
 
   // Everything that could go wrong on the way is told at once, with what there is instead.
