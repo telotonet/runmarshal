@@ -82,7 +82,7 @@ test('the outcome of the task is English', () => {
   const all = look({ state: 'running', check: 't', checks: [{ at: 10 * MIN, step: 's2', ok: true }] }, [plan(2, { review: false }), build(), build(), { step: 'review', answer: GOOD }])
   const next = nextStep(all.root, all.steps.map(one => ({ ...one, state: 'done' as const })), [], all.limits)
   if (!('finish' in next) || next.finish !== 'done') return assert.fail('the task is over')
-  assert.equal(next.note, 'Done, all parts: Часть 2; Часть 3. The project checks passed. Conditions met: 1 of 1')
+  assert.equal(next.note, 'Done: Часть 2; Часть 3. The project checks passed. Conditions met: 1 of 1')
 })
 
 test('the doubts are English', () => {
