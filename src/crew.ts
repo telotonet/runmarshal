@@ -1,9 +1,9 @@
 import { warnings } from './facts.ts'
 import { isGoalNote } from './goal.ts'
 import type { GitSummary } from './git.ts'
-import { clip, clipLine, forOwner, HEARD, heardText, plainLine, quote, SENT, sentText, times, withoutVerdict } from './handoff.ts'
+import { clip, clipLine, forOwner, HEARD, heardText, plainLine, quote, SENT, sentText, withoutVerdict } from './handoff.ts'
 import type { AllLimits, Criterion, KnowledgeItem, Level, OwnRole, RoleConfig, JournalEntry, Task } from './types.ts'
-import { TONGUE } from '../web/language.ts'
+import { tr, TONGUE } from '../web/language.ts'
 
 // The order of work in a crew. Everything here is a pure function of what is in the database. See docs/FACTORY.md.
 
@@ -181,21 +181,21 @@ export function criteriaOf(steps: Task[]): Criterion[] {
 export function resultOf(step: Task): string {
   if (step.step === 'plan') {
     const plan = attempt(readPlan, step), asked = questionsOf(step).length
-    return asked ? `Вопросов к вам: ${Math.min(asked, MOST_QUESTIONS)}` : plan ? `План готов, шагов: ${plan.steps.length}` : 'План не получился, работу сделает один исполнитель'
+    return asked ? tr`Вопросов к вам: ${Math.min(asked, MOST_QUESTIONS)}` : plan ? tr`План готов, шагов: ${plan.steps.length}` : tr('План не получился, работу сделает один исполнитель')
   }
   // The answers of a common lead are JSON for baton, not words for the owner.
   if (step.step === 'agree' || step.step === 'joint') {
-    if (step.confirmed === false) return 'Ответ не удалось понять'
-    return step.step === 'joint' ? 'Общая проверка закончена' : /"questions"\s*:/.test(step.answer ?? '') ? 'Есть вопросы к вам' : /"one"\s*:/.test(step.answer ?? '') ? 'Хватит одной команды' : 'Договорённость готова'
+    if (step.confirmed === false) return tr('Ответ не удалось понять')
+    return step.step === 'joint' ? tr('Общая проверка закончена') : /"questions"\s*:/.test(step.answer ?? '') ? tr('Есть вопросы к вам') : /"one"\s*:/.test(step.answer ?? '') ? tr('Хватит одной команды') : tr('Договорённость готова')
   }
-  if (step.step === 'look') return `Нашёл: ${attempt(readFound, step)?.length ?? 'ответ не удалось понять'}`
+  if (step.step === 'look') return tr`Нашёл: ${attempt(readFound, step)?.length ?? tr('ответ не удалось понять')}`
   if (step.step === 'review') {
     const review = attempt(readReview, step)
-    if (!review) return 'Ответ не удалось понять'
+    if (!review) return tr('Ответ не удалось понять')
     const unknown = review.criteria.filter(({ met }) => met === 'unknown').length
-    return `${review.findings.length ? `Замечаний: ${review.findings.length}` : 'Замечаний нет'}${unknown ? `, не проверено: ${unknown}` : ''}`
+    return `${review.findings.length ? tr`Замечаний: ${review.findings.length}` : tr('Замечаний нет')}${unknown ? tr`, не проверено: ${unknown}` : ''}`
   }
-  return clipLine(forOwner(withoutVerdict(step.answer ?? '')), 300) || 'Готово'
+  return clipLine(forOwner(withoutVerdict(step.answer ?? '')), 300) || tr('Готово')
 }
 
 // ---------- what is next ----------
@@ -329,7 +329,7 @@ export function nextStep(root: Task, steps: Task[], journal: JournalEntry[], lim
   const words = unheard('user')
   if (words.length && open.every(({ step }) => step === 'review')) return { add: [fixDraft(root, steps, words.join('\n'))] }
   if (stuck.length < open.length) return { steps: open.filter(step => !isStuck(step)) }
-  if (stuck.length) return { finish: stuck.some(({ state }) => state === 'stopped') ? 'stopped' : 'failed', note: `${stuck[0].who}: ${stuck[0].note ?? 'не закончил'}${stuck.length > 1 ? `. Ещё не закончили: ${stuck.slice(1).map(({ who }) => who).join(', ')}` : ''}` }
+  if (stuck.length) return { finish: stuck.some(({ state }) => state === 'stopped') ? 'stopped' : 'failed', note: `${stuck[0].who}: ${stuck[0].note ?? tr('не закончил')}${stuck.length > 1 ? tr`. Ещё не закончили: ${stuck.slice(1).map(({ who }) => who).join(', ')}` : ''}` }
   steps = weighty(steps)
   const last = steps.at(-1)
   if (root.mode === 'look') return last ? { finish: 'done', note: resultOf(last), proven: true } : { add: [{ step: 'look', role: root.role ?? 'lead', title: 'Смотрит, нет ли нового', prompt: '' }] }
@@ -338,7 +338,7 @@ export function nextStep(root: Task, steps: Task[], journal: JournalEntry[], lim
       : { add: [planDraft] }
   }
   const asked = openQuestions(steps)
-  if (asked.length) return { finish: 'stopped', asks: 'answer', note: `${asked.length > 1 ? 'Вопросы' : 'Вопрос'}:\n${asked.length > 1 ? asked.map((text, i) => `${i + 1}. ${text}`).join('\n') : asked[0]}` }
+  if (asked.length) return { finish: 'stopped', asks: 'answer', note: `${asked.length > 1 ? tr('Вопросы') : tr('Вопрос')}:\n${asked.length > 1 ? asked.map((text, i) => `${i + 1}. ${text}`).join('\n') : asked[0]}` }
   const plan = planOf(steps)
   if (last.step === 'plan') {
     // What runs on this Mac is not for those who write tickets to decide.
@@ -374,7 +374,7 @@ export function nextStep(root: Task, steps: Task[], journal: JournalEntry[], lim
   const allowed = since > Math.max(...round.map(({ updatedAt }) => updatedAt)) ? Math.max(1, limits.fixes) : limits.fixes
   if (fixed < allowed) return { add: [fixDraft(root, steps, '')] }
   if (news) return news
-  const why = fixed ? `Исправляли ${times(fixed)}, а проверяющий всё ещё видит ошибки` : 'Проверяющий видит ошибки, а исправлять сам вы не разрешили'
+  const why = fixed ? tr`Исправляли ${fixed} ${fixed > 1 && fixed < 5 ? tr('раза') : tr('раз')}, а проверяющий всё ещё видит ошибки` : tr('Проверяющий видит ошибки, а исправлять сам вы не разрешили')
   return { finish: 'stopped', note: `${why}: ${clipLine(texts(serious), 300)}` }
 }
 
@@ -403,16 +403,16 @@ export function doubts(root: Task, steps: Task[]): string[] {
   const touched = steps.filter(step => step.touched).map(step => step.who)
   const round = roundOf(steps), findings = round.flatMap(findingsOf)
   return [
-    ...round.filter(step => !reviewOf(step)).map(step => isReviewer(step) ? step.state === 'failed' ? 'Без ревью: проверяющий не смог поработать' : 'Без ревью: ответ проверяющего не удалось понять'
-      : `${step.who}: ${step.state === 'failed' ? 'не получилось посмотреть работу' : 'ответ не удалось понять'}`),
-    findings.length > 0 && !findings.some(({ serious }) => serious) && `Остались мелкие замечания: ${clipLine(texts(findings), 200)}`,
-    steps[0]?.step === 'plan' && !criteriaOf(steps).length && 'Критериев не было',
-    !root.check && 'Проверки не было',
-    round.some(({ byAuthor }) => byAuthor) && 'Проверял тот же ИИ, что и делал',
-    root.changes?.files === 0 && 'Изменений в файлах не видно',
-    root.changes?.apart?.length && `Git этого не хранит: ${clipLine(root.changes.apart.join(', '), 200)}`,
+    ...round.filter(step => !reviewOf(step)).map(step => isReviewer(step) ? step.state === 'failed' ? tr('Без ревью: проверяющий не смог поработать') : tr('Без ревью: ответ проверяющего не удалось понять')
+      : `${step.who}: ${step.state === 'failed' ? tr('не получилось посмотреть работу') : tr('ответ не удалось понять')}`),
+    findings.length > 0 && !findings.some(({ serious }) => serious) && tr`Остались мелкие замечания: ${clipLine(texts(findings), 200)}`,
+    steps[0]?.step === 'plan' && !criteriaOf(steps).length && tr('Критериев не было'),
+    !root.check && tr('Проверки не было'),
+    round.some(({ byAuthor }) => byAuthor) && tr('Проверял тот же ИИ, что и делал'),
+    root.changes?.files === 0 && tr('Изменений в файлах не видно'),
+    root.changes?.apart?.length && tr`Git этого не хранит: ${clipLine(root.changes.apart.join(', '), 200)}`,
     ...root.changes ? warnings(root.changes) : [],
-    touched.length && `Файлы менялись, пока работал тот, кто должен только читать (${[...new Set(touched)].join(', ')})`,
+    touched.length && tr`Файлы менялись, пока работал тот, кто должен только читать (${[...new Set(touched)].join(', ')})`,
   ].filter(note => typeof note === 'string')
 }
 
@@ -430,9 +430,9 @@ function outcome(root: Task, steps: Task[]): string[] {
   if (parts.length < 2 || steps.some(({ step, prompt }) => step === 'fix' && prompt)) return said(steps, 300)
   const criteria = criteriaOf(steps), met = criteria.filter(({ met }) => met === 'yes').length, run = root.checks?.at(-1)
   return [
-    `Готово, все части: ${parts.map(({ title }) => clipLine(title, 60)).join('; ')}`,
-    ...run?.ok && !run.before ? ['Проверка проекта прошла'] : [],
-    ...reviewOf(steps.at(-1)) && criteria.length ? [`Условий выполнено: ${met} из ${criteria.length}`] : [],
+    tr`Готово, все части: ${parts.map(({ title }) => clipLine(title, 60)).join('; ')}`,
+    ...run?.ok && !run.before ? [tr('Проверка проекта прошла')] : [],
+    ...reviewOf(steps.at(-1)) && criteria.length ? [tr`Условий выполнено: ${met} из ${criteria.length}`] : [],
   ]
 }
 

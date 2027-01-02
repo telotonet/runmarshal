@@ -4,6 +4,7 @@ import { clipLine } from './handoff.ts'
 import { isReader, ROLES } from './roles.ts'
 import { redact } from './secrets.ts'
 import type { AllLimits, CheckRun, Course, Leg, NodeState, OwnRole, Pass, Spent, Stop, Task, TaskState } from './types.ts'
+import { tr } from '../web/language.ts'
 
 // The course of a task from the plan to the acceptance, and what one member has handed to another. Pure functions of what is in the database. See docs/LIVE.md.
 
@@ -101,7 +102,7 @@ export interface CourseLook {
 
 // The first of these is where the task stands.
 const NOW: NodeState[] = ['you', 'working', 'checking', 'waiting', 'failed']
-const JOINS = 'Соединяет свою правку с чужой'
+const JOINS = tr('Соединяет свою правку с чужой')
 const total = (times: number[]): Pick<Stop, 'ms'> => times.length ? { ms: times.reduce((sum, ms) => sum + ms, 0) } : {}
 
 /** Every stop in the order of work. Without stops the page draws no course. */
@@ -122,7 +123,7 @@ export function courseOf(look: CourseLook): Course {
   const add = (kind: Stop['kind'], title: string, of: Task[], shown: Task, patch: Partial<Stop> = {}) => {
     const state = patch.state ?? stateNow(shown)
     const line = state === 'done' ? resultOf(shown) : state === 'next' || state === 'idle' ? undefined
-      : state === 'checking' ? 'Сначала смотрит, что было до начала' : shown.note ?? (state === 'working' && shown.parent && shown.copy && !shown.copy.end && (shown.copy.behind || shown.copy.moved) ? JOINS : undefined)
+      : state === 'checking' ? tr('Сначала смотрит, что было до начала') : shown.note ?? (state === 'working' && shown.parent && shown.copy && !shown.copy.end && (shown.copy.behind || shown.copy.moved) ? JOINS : undefined)
     const since = state === 'checking' ? run!.at : state === 'working' ? look.legs(shown.id).findLast(({ endedAt }) => endedAt === undefined)?.startedAt : undefined
     const spent = sumOf(of.map(({ id }) => spentOf(look.legs(id), look.spent(id))))
     // Whoever has it now is the last, even when he had it before too.
@@ -137,12 +138,12 @@ export function courseOf(look: CourseLook): Course {
   }
 
   const plans = steps.filter(({ step }) => step === 'plan'), builds = steps.filter(({ step }) => step === 'build')
-  if (plans.length) add('plan', 'План', plans, plans.at(-1)!)
+  if (plans.length) add('plan', tr('План'), plans, plans.at(-1)!)
   // Until the lead is ready nobody knows what comes next.
   const open = !builds.length
   // A part that is the whole task would only repeat its name.
   const alone = ({ title }: Task) => builds.length === 1 && (title === root.title || title === root.ticket?.key)
-  for (const step of builds) add('build', alone(step) ? 'Работа' : step.title, [step], step)
+  for (const step of builds) add('build', alone(step) ? tr('Работа') : step.title, [step], step)
   // The places of the parts are known from here on.
   for (const { id, after } of builds) if (after) holds.get(id)!.after = after.flatMap(before => stops.indexOf(holds.get(before)!) + 1 || [])
   for (const step of steps) if (isWish(step)) add('wish', step.title, [step], step)
@@ -161,9 +162,9 @@ export function courseOf(look: CourseLook): Course {
     const found = again ? roundLine(roundOf(steps.slice(0, steps.indexOf(work)))) : looking.length > 1 && looking.every(isSeen) ? roundLine(looking) : undefined
     const more = { ...(round > 1 && { round }), ...(fixing && { fixing }), ...(found && (!again || (!isWish(work) && !held)) && !back && { line: found }) }
     const [next] = root.state === 'done' ? [] : lookers(root, steps, limits, own)
-    if (last && fixing) add('review', 'Просмотр', [...reviews, ...fixes], work, more)
-    else if (last) add('review', 'Просмотр', [...reviews, ...fixes], last, { ...more, ...(again && next && { state: ahead }) })
-    else if (next) stops.push({ id: 'review', kind: 'review', title: 'Просмотр', state: ahead, member: ownOf(next) ?? 'reviewer' })
+    if (last && fixing) add('review', tr('Просмотр'), [...reviews, ...fixes], work, more)
+    else if (last) add('review', tr('Просмотр'), [...reviews, ...fixes], last, { ...more, ...(again && next && { state: ahead }) })
+    else if (next) stops.push({ id: 'review', kind: 'review', title: tr('Просмотр'), state: ahead, member: ownOf(next) ?? 'reviewer' })
     if (root.copy) stops.push(acceptStop(root, ahead))
   }
 
@@ -192,7 +193,7 @@ function roundLine(round: Task[]): string {
   const one = round.findLast(step => ownOf(step) === undefined) ?? round.at(-1)!
   if (round.length < 2) return resultOf(one)
   const count = round.flatMap(findingsOf).length
-  return `${count ? `Замечаний: ${count}` : 'Замечаний нет'}${/, не проверено: \d+$/.exec(resultOf(one))?.[0] ?? ''}`
+  return `${count ? tr`Замечаний: ${count}` : tr('Замечаний нет')}${/, (не проверено|not checked): \d+$/.exec(resultOf(one))?.[0] ?? ''}`
 }
 
 function checkStop({ root, steps, checking, place, legs }: CourseLook, ahead: NodeState): Omit<Stop, 'n'> {
@@ -204,9 +205,9 @@ function checkStop({ root, steps, checking, place, legs }: CourseLook, ahead: No
   const state = takenBack(root) ? 'idle' : checking && fresh && fresh.ok === undefined ? 'checking' : fresh?.ok ? 'done'
     : fresh?.ok === false && !isActive(root) && !byOwner(root) ? 'failed' : ahead
   return {
-    id: 'check', kind: 'check', title: 'Проверка', state, member: place.get(work.id), ...(state === 'checking' && { since: fresh!.at }),
+    id: 'check', kind: 'check', title: tr('Проверка'), state, member: place.get(work.id), ...(state === 'checking' && { since: fresh!.at }),
     ...total(runs.flatMap(run => run.ok === undefined ? [] : lasted(run, legs(run.step)) ?? [])),
-    ...(fresh?.ok !== undefined && state !== 'idle' && { line: fresh.ok ? 'всё прошло' : 'не прошла' }),
+    ...(fresh?.ok !== undefined && state !== 'idle' && { line: fresh.ok ? tr('всё прошло') : tr('не прошла') }),
   }
 }
 
@@ -217,11 +218,11 @@ function lasted({ ms, at, leg }: CheckRun, legs: Leg[]): number | undefined {
 }
 
 function acceptStop(root: Task, ahead: NodeState): Omit<Stop, 'n'> {
-  const { copy, state } = root, stop = { id: 'accept', kind: 'accept', title: 'Приёмка' } as const
+  const { copy, state } = root, stop = { id: 'accept', kind: 'accept', title: tr('Приёмка') } as const
   if (takenBack(root) || state !== 'done') return { ...stop, state: takenBack(root) ? 'idle' : ahead }
   if (awaits(root)) return { ...stop, state: 'you' }
-  if (root.goal !== undefined && copy!.end !== 'accepted') return { ...stop, state: 'next', line: 'Примете вместе со всем общим делом' }
-  return { ...stop, state: 'done', line: copy!.end !== 'accepted' ? 'Файлы не менялись, принимать нечего' : copy!.to === 'branch' ? cut(`Работа в ветке ${copy!.branch ?? ''}`, 160) : 'Работа в папке проекта' }
+  if (root.goal !== undefined && copy!.end !== 'accepted') return { ...stop, state: 'next', line: tr('Примете вместе со всем общим делом') }
+  return { ...stop, state: 'done', line: copy!.end !== 'accepted' ? tr('Файлы не менялись, принимать нечего') : copy!.to === 'branch' ? cut(tr`Работа в ветке ${copy!.branch ?? ''}`, 160) : tr('Работа в папке проекта') }
 }
 
 // ---------- what is handed over ----------

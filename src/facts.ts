@@ -1,5 +1,6 @@
 import { changedFiles, fileAt } from './git.ts'
 import type { Changes } from './types.ts'
+import { tr } from '../web/language.ts'
 
 // What a task has done to the files, counted by the code instead of being told by an agent. See "Итог" in docs/FACTORY.md.
 
@@ -59,11 +60,11 @@ export async function changesOf(dir: string, before: string, after: string, chec
   return { files: all.length, tests, check: [], ...(check && await checkFiles(check, dir, before, after, edited.filter(file => !tests.includes(file)), all)) }
 }
 
-const names = (files: string[]): string => `${files.slice(0, 3).join(', ')}${files.length > 3 ? ` и ещё ${files.length - 3}` : ''}`
+const names = (files: string[]): string => `${files.slice(0, 3).join(', ')}${files.length > 3 ? tr` и ещё ${files.length - 3}` : ''}`
 
 /** What nobody should have to find out by himself. */
 export const warnings = ({ tests, check, program = [] }: Changes): string[] => [
-  ...(tests.length ? [`Менялись тесты: ${names(tests)}`] : []),
-  ...(check.length ? [`Менялась команда проверки: ${names(check)}`] : []),
-  ...(program.length ? [`Менялся файл, который запускает проверка: ${names(program)}`] : []),
+  ...(tests.length ? [tr`Менялись тесты: ${names(tests)}`] : []),
+  ...(check.length ? [tr`Менялась команда проверки: ${names(check)}`] : []),
+  ...(program.length ? [tr`Менялся файл, который запускает проверка: ${names(program)}`] : []),
 ]
