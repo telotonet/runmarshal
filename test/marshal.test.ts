@@ -50,7 +50,7 @@ function marshal(answers: string[], config: object = {}, project = folder(), kee
 }
 
 test('the marshal hands work out, tells what came of it, and remembers the talk', async () => {
-  const m = marshal([deed({ do: 'task', crew: 'Лавка', text: 'Починить корзину' }), 'Отдал Лавке.', 'Всё идёт.'])
+  const m = marshal([deed({ do: 'task', crew: 'Лавка', text: 'Починить корзину' }), 'Отдал Лавке.', 'Всё идёт.', 'И теперь.'])
   const word = await m.ask('почини корзину')
   assert.deepEqual([word.text, word.thinking, word.error], ['Отдал Лавке.', undefined, undefined])
   assert.deepEqual(word.deeds!.map(({ do: name, state, open }) => [name, state, open]), [['task', 'done', 'crew:shop']])
@@ -61,6 +61,12 @@ test('the marshal hands work out, tells what came of it, and remembers the talk'
   assert.match(m.heard[1].prompt, new RegExp(`«Лавка» взяла задачу ${task.id}`))
   await m.ask('как дела?')
   assert.equal(m.heard[2].resume, 's1')
+  // A new version knows more deeds, and the old talk would never learn of them.
+  const known = m.store.doc<any>('settings', 'marshal-session')
+  m.store.putDoc<any>('settings', 'marshal-session', { ...known, rules: 'of an older version' })
+  await m.ask('а теперь?')
+  assert.equal(m.heard.at(-1)!.resume, undefined)
+  assert.match(m.heard.at(-1)!.prompt, /Ты Маршал[\s\S]*почини корзину[\s\S]*а теперь\?$/)
   assert.doesNotMatch(m.heard[2].prompt, /Ты Маршал/)
   assert.match(m.heard[2].prompt, /Починить корзину/)
 })

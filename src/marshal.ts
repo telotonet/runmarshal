@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import type { Chat } from './digest.ts'
 import { aiOf, getConfig, own } from './config.ts'
 import type { Outside, Snapshot } from './external.ts'
@@ -32,7 +32,7 @@ export interface Word { id: string, at: number, by: 'owner' | 'marshal', text: s
 export interface ReportSettings { on: boolean, at: string, text?: string, told?: string }
 const REPORT = tr('Начни со слова «Отчёт». Что сделали агенты со вчера, что застряло и что ждёт меня? Коротко, по проектам. Если ничего не было, скажи это одной фразой.')
 interface Promised { id: string, told?: true }
-interface Memory { session?: string, ai?: string, turns: number }
+interface Memory { session?: string, ai?: string, turns: number, rules?: string } // `rules`: those it has begun with
 
 const ROUNDS = 6
 const KEEP = 200
@@ -193,7 +193,7 @@ export class Marshal {
       this.put({ ...word, text: wordsOf(said), deeds })
     }
     try {
-      const memory = this.store.doc<Memory>('settings', 'marshal-session'), goesOn = memory?.session && memory.ai === ai && memory.turns < FRESH
+      const memory = this.store.doc<Memory>('settings', 'marshal-session'), rules = createHash('sha256').update(this.rules()).digest('hex').slice(0, 16), goesOn = memory?.session && memory.ai === ai && memory.turns < FRESH && memory.rules === rules
       const whole = () => [this.rules(), this.view(ai), this.before(said[0], ai), `Владелец пишет:\n${text}`].filter(Boolean).join('\n\n')
       let prompt = goesOn ? [this.view(ai), `Владелец пишет:\n${text}`].join('\n\n') : whole()
       let story = '' // what has been done and said in this answer, for an AI that keeps no session
@@ -231,7 +231,7 @@ export class Marshal {
       }
       this.put({ ...word, text: wordsOf(thought.text) || tr('Готово.'), ...(deeds.length && { deeds }), thinking: undefined })
       // Words of others stay in the session of the AI and could ask for something at the next question, so that one begins anew.
-      this.store.putDoc<Memory>('settings', 'marshal-session', { session: strange ? undefined : thought.session, ai, turns: goesOn ? memory.turns + 1 : 1 })
+      this.store.putDoc<Memory>('settings', 'marshal-session', { session: strange ? undefined : thought.session, ai, turns: goesOn ? memory.turns + 1 : 1, rules })
     } catch (error) {
       if (this.closed) return
       const before = this.store.doc<Word>('word', word.id)
@@ -370,7 +370,7 @@ export class Marshal {
 Сам ты файлы не читаешь и не меняешь, инструментов у тебя нет. Всё делаешь делами: пишешь блок, служба выполняет и возвращает итог.
 Чтобы что-то сделать, добавь в ответ один блок:
 \`\`\`marshal
-[{"do": "task", "crew": "shop", "text": "…"}]
+[{"do": "task", "crew": "shop", "title": "Скидки в корзине", "text": "…"}]
 \`\`\`
 Дела:
 ${Object.entries(DEEDS).map(([name, { args, about }]) => `- ${name} ${args}: ${about}`).join('\n')}

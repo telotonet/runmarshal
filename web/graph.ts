@@ -1125,6 +1125,9 @@ export function mountGraph(root: HTMLElement, options: GraphOptions = {}): Graph
     return { x: left, y: top, w: Math.max(80, root.clientWidth - left - right), h: Math.max(80, root.clientHeight - top - bottom) }
   }
 
+  // Words may go a little over the padding of the page, but are never cut by its edge.
+  const edges = ({ x, w }: Box, over: number) => ({ left: Math.max(3, x - over), right: Math.min(root.clientWidth - 3, x + w + over) })
+
   let shape = 1
   const reshaped = (from: number) => !pins.size && Math.abs(Math.log(root.clientWidth / root.clientHeight / from)) > 0.4
   // The page with the live work leaves the graph a wide and low place, and it is filled from edge to edge.
@@ -2652,6 +2655,7 @@ export function mountGraph(root: HTMLElement, options: GraphOptions = {}): Graph
     })
     const done: Box[] = []
     // Those at work choose first, and whoever finds no place among many shortens his name or keeps it until he is pointed at.
+    const edge = edges(area, 4)
     const awake = new Set(circles.filter(({ dot: { node } }) => matters(node)).map(({ dot }) => bunchOf(dot.node)))
     const order = named().sort(([a], [b]) => Number(awake.has(b)) - Number(awake.has(a)))
     for (const [id, name] of order) {
@@ -2702,7 +2706,7 @@ export function mountGraph(root: HTMLElement, options: GraphOptions = {}): Graph
       }
       // a name does not run away from the circle that is brought to it
       const keeps = drag && name.placed && id !== drag.dot.node.crew
-      const covers = ({ box }: { box: Box }) => done.some(other => meet(box, other)) || (inside(area, middle) && (box.x < area.x - 4 || box.x + box.w > area.x + area.w + 4)) || circles.some(({ dot }) => {
+      const covers = ({ box }: { box: Box }) => done.some(other => meet(box, other)) || (inside(area, middle) && (box.x < edge.left || box.x + box.w > edge.right)) || circles.some(({ dot }) => {
         const r = sized(dot) * 0.7, { x, y } = onScreen(dot.body)
         return bunchOf(dot.node) !== id && !dot.node.ai && meet(box, { x: x - r, y: y - r, w: 2 * r, h: 2 * r })
       })
@@ -2787,8 +2791,7 @@ export function mountGraph(root: HTMLElement, options: GraphOptions = {}): Graph
     if (lively) loud = loudest()
     saying = []
     const { k } = camera, size = titleSize(), room = between(118 * k, 92, 210), area = open()
-    // a little over the padding of the page, but never cut by its edge
-    const edge = { left: Math.max(3, area.x - 6), right: Math.min(root.clientWidth - 3, area.x + area.w + 6) }
+    const edge = edges(area, 6)
     const [titles, lines, small] = [face(size, 600), face(size * 0.92), face(size * 0.88)]
     const circles = settled()
     const wiring = settledLines().map(line => ({ ...line, price: line.kind === 'relay' ? 1 : line.kind === 'link' ? lively ? 160 : 60 : 30 }))
