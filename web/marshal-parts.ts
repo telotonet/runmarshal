@@ -34,6 +34,9 @@ export function span(ms: number): string {
 }
 export const ago = (at: number): string => Date.now() - at < 60_000 ? tr('только что') : tr`${span(Date.now() - at)} назад`
 
+/** Apple machines carry ⌘, the rest carry Ctrl: a shortcut is named after what the machine has. */
+export const apple = (): boolean => /Mac|iPhone|iPad/.test(navigator.platform)
+
 // ---------- forms ----------
 
 // What is being typed outlives every redraw.
@@ -55,9 +58,23 @@ export function input(id: string, usual = '', { hint = '', type = 'text', list =
   Object.assign(node, { id, type, placeholder: hint, value: typed(id, usual), autocomplete: 'off', spellcheck: false, oninput: () => drafts.set(id, node.value) })
   return node
 }
+/** The main button that follows the field of a text, if there is one. */
+const beside = (box: HTMLTextAreaElement): HTMLButtonElement | undefined => {
+  for (let place = box.closest('.field')?.nextElementSibling; place; place = place.nextElementSibling) {
+    const found = place.querySelector<HTMLButtonElement>('button.main')
+    if (found) return found
+  }
+}
 export function area(id: string, usual = '', { hint = '', rows = 3 } = {}): HTMLTextAreaElement {
   const node = el('textarea')
   Object.assign(node, { id, placeholder: hint, rows, value: typed(id, usual), oninput: () => drafts.set(id, node.value) })
+  // ⌘Enter (Ctrl+Enter elsewhere) presses the main button beside the field like a click; a plain Enter stays a new line.
+  node.onkeydown = event => {
+    if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey) || event.isComposing) return
+    event.preventDefault()
+    beside(node)?.click()
+  }
+  node.onfocus = () => { const go = beside(node); if (go) go.title = apple() ? '⌘Enter' : 'Ctrl+Enter' }
   return node
 }
 export function choose(id: string, options: [value: string, text: string, off?: boolean][], usual = '', change?: (value: string) => void): HTMLSelectElement {

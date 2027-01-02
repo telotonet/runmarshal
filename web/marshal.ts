@@ -12,7 +12,7 @@ import { homeView, isBusy } from './marshal-chat.ts'
 import { callOwner, calls } from './marshal-call.ts'
 import { openFind } from './marshal-find.ts'
 import { checkPanel, flowPanel, flowsView, runPanel, stepPanel } from './marshal-flows.ts'
-import { empty, fill } from './marshal-parts.ts'
+import { apple, empty, fill } from './marshal-parts.ts'
 import type { Host, Panel } from './marshal-parts.ts'
 import { keysView, memoryView, skillsView, timeView } from './marshal-rest.ts'
 import { asks, youView } from './marshal-you.ts'
@@ -85,7 +85,7 @@ const host = {
 const wide = () => door.get('drawer-wide') === 'yes'
 const find = () => { if (ready) openFind(host, Object.entries(VIEWS).map(([id, [title]]) => [id, title])) }
 function search(): HTMLElement {
-  const node = button(/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K', 'keys', find)
+  const node = button(apple() ? '⌘K' : 'Ctrl K', 'keys', find)
   node.ariaLabel = node.title = tr('Найти что угодно')
   return node
 }

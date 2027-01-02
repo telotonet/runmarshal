@@ -256,6 +256,26 @@ test('a press of "Yes" is offered only where one word is an answer', () => {
   for (const text of ['Ты в России или во Вьетнаме?', 'В какой цвет покрасить?', 'Что дальше?', 'Merge it or wait?', 'Which one?', 'Жду ответа']) assert.ok(!yesOrNo(text), text)
 })
 
+test('the answer of a session is sent by ⌘Enter, while a plain Enter only breaks a line', { skip: !hasChrome, timeout: 60_000 }, async () => {
+  // A world of its own: the test above has answered the same ask and put it away already.
+  const page = await open('asks&again=1')
+  await page.run(`window.sent = []; const real = fetch; window.fetch = (url, init) => { if (init?.method === 'POST') sent.push([String(url), init.body]); return real(url, init) }; location.hash = 'you'; 0`)
+  const row = `[...document.querySelectorAll('#main.you article, #main.you details, #main.you section')].findLast(node => node.textContent.includes('Можно удалить копии за декабрь?'))`
+  await page.until(row)
+  await page.run(`{ const box = ${row}.querySelector('textarea'); box.value = 'Удаляй'; box.dispatchEvent(new Event('input', { bubbles: true })) }; 0`)
+  await page.run(`${row}.querySelector('textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); 0`)
+  await new Promise(done => setTimeout(done, 100))
+  assert.equal(await page.run('sent.length'), 0, 'a plain Enter sends nothing')
+  // The hint names the key as the machine has it, so the test says which machine this is.
+  const hint = (machine: string) => `Object.defineProperty(navigator, 'platform', { value: '${machine}', configurable: true }); { const box = ${row}.querySelector('textarea'); box.blur(); box.focus() }; [...${row}.querySelectorAll('button')].find(node => node.textContent === 'Ответить').title`
+  assert.equal(await page.run(hint('Win32')), 'Ctrl+Enter')
+  assert.equal(await page.run(hint('MacIntel')), '⌘Enter')
+  await page.run(`${row}.querySelector('textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true })); 0`)
+  await page.until('sent.length === 1')
+  assert.deepEqual(await page.run('sent'), [['/api/outside/OpenCode%3As3', JSON.stringify({ text: 'Удаляй' })]])
+  await page.close()
+})
+
 test('the browser calls about whoever worked long and has ended with his helpers, once', () => {
   const since = new Map<string, number>(), busy = [row('a'), row('h', { parent: 'a' }), row('b'), row('c', { hidden: true })]
   const names = (rows: Outside[], at: number) => ended(since, rows, at).map(({ id }) => id)
