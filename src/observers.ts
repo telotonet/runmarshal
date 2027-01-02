@@ -2,6 +2,7 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, readdir
 import { basename, join } from 'node:path'
 import { homedir } from 'node:os'
 import { paths, readInside } from './paths.ts'
+import { realPath } from './config.ts'
 import { clean, folderKey, outside, type Outside, type Snapshot } from './external.ts'
 
 const LIMIT = 100
@@ -164,6 +165,8 @@ export function observed(owned: Set<string>, now = Date.now()): Snapshot {
     ['Other', custom(join(paths().data, 'observers'), now)],
   ]
   const result = empty()
+  // There the Marshal and the others who only think keep what they were asked, so it is no session of the owner.
+  const room = join(paths().data, 'marshal'), rooms = new Set([folderKey(room), folderKey(realPath(room))])
   result.issues = []
   for (const [source, snap] of sources) {
     if (snap.error === 'unavailable') result.issues.push(source)
@@ -174,7 +177,7 @@ export function observed(owned: Set<string>, now = Date.now()): Snapshot {
       for (const row of snap.sessions) if (row.parent && hidden.has(row.parent)) hidden.add(row.id)
       if (size === hidden.size) break
     }
-    for (const s of snap.sessions) if (!hidden.has(s.id)) {
+    for (const s of snap.sessions) if (!hidden.has(s.id) && !(s.folderId && rooms.has(s.folderId))) {
       result.sessions.push({ ...s, source: s.source ?? source, id: source + ':' + s.id, parent: s.parent && source + ':' + s.parent })
     }
   }

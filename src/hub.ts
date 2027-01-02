@@ -12,7 +12,7 @@ import { workTask } from './work.ts'
 import type { Run } from './flow.ts'
 import type { Brief } from './office.ts'
 import type { Marshal, Word } from './marshal.ts'
-import { deedWords } from '../web/deeds.ts'
+import { deedRest, deedWords } from '../web/deeds.ts'
 import { tr } from '../web/language.ts'
 import { folderName, folderOf, type Outside } from './external.ts'
 
@@ -205,24 +205,25 @@ export function hubMarshal(config: Config, store: Store, { runs, letters, unclea
   }
 }
 
-const TALK = 12, TALK_TEXT = 12_000, WORD_TEXT = 3000
+const TALK = 12, TALK_BYTES = 30 * 1024, WORD_TEXT = 3000, DEED_TEXT = 2000
 
 /** The talk from the phone, the last words first when there is no room. What is said at the Mac stays there. */
 export function hubTalk(config: Config, store: Store, { on, words }: { on: boolean, words: Word[] }, people: Outside[] = [], problem = '') {
   const names = { crew: (id: string) => own(config.crews, id)?.name ?? id, session: (id: string) => people.find(row => row.id === id || row.id.endsWith(`:${id}`))?.title || tr('Сессия') }
-  let room = TALK_TEXT
   const mine = on ? words.filter(({ phone, crew }) => phone !== undefined && !(crew && crewHidden(config, store, crew))).slice(-TALK) : []
-  const rows = mine.reverse().flatMap(({ id, at, by, text, thinking, waits, error, deeds, task }) => {
-    const said = cut(text, WORD_TEXT)
-    if (room < said.length) return []
-    room -= said.length
-    return [{
-      id, at: at / 1000, by, text: said, cut: text.length > WORD_TEXT, state: thinking ? 'thinks' as const : waits ? 'waits' as const : error ? 'failed' as const : 'said' as const, why: cut(error, 400), task: task ?? '',
-      // What he is asked to agree to he sees whole.
-      deeds: (deeds ?? []).slice(0, 12).map(deed => ({ title: cut(deedWords(deed, names), 200), state: deed.state, note: cut(deed.state === 'offered' ? String(deed.args.text ?? '') : deed.state === 'failed' ? deed.said : '', 600) })),
-    }]
-  })
-  return { on, problem: cut(problem, 200), words: rows.reverse() }
+  const rows = mine.reverse().map(({ id, at, by, text, thinking, waits, error, deeds, task }) => ({
+    id, at: at / 1000, by, text: cut(text, WORD_TEXT), cut: text.length > WORD_TEXT, state: thinking ? 'thinks' as const : waits ? 'waits' as const : error ? 'failed' as const : 'said' as const, why: cut(error, 400), task: task ?? '',
+    // What he is asked to agree to he sees whole, or he is not asked there at all.
+    deeds: (deeds ?? []).slice(0, 12).map(deed => {
+      const title = deedWords(deed, names), note = deed.state === 'offered' ? deedRest(deed, title) : deed.state === 'failed' ? deed.said ?? '' : ''
+      return { title: cut(title, 250), state: deed.state, note: cut(note, DEED_TEXT), cut: title.length > 250 || note.length > DEED_TEXT }
+    }),
+  }))
+  const size = (row: object) => Buffer.byteLength(JSON.stringify(row))
+  if (rows[0] && size(rows[0]) > TALK_BYTES) rows[0].deeds = rows[0].deeds.map(deed => ({ ...deed, title: cut(deed.title, 80), note: '', cut: true }))
+  let room = TALK_BYTES
+  const fit = rows.findIndex(row => (room -= size(row)) < 0)
+  return { on, problem: cut(problem, 200), words: (fit < 0 ? rows : rows.slice(0, fit)).reverse() }
 }
 
 const DAY = 86_400_000, PEOPLE = 24, HELPERS = 8, RANK = ['now', 'asks'] // the rest go after them by the time

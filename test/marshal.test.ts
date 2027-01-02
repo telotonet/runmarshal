@@ -15,7 +15,8 @@ import type { Letter, Pair } from '../src/reach.ts'
 import { observed } from '../src/observers.ts'
 import { resolveSecret } from '../src/secrets.ts'
 import type { Deps } from '../src/server.ts'
-import { think } from '../src/think.ts'
+import { realPath } from '../src/config.ts'
+import { emptyRoom, think } from '../src/think.ts'
 import type { AgentDriver, Login, RunRequest } from '../src/types.ts'
 import { removeSecret, saveSecret, secretsFor } from '../src/vault.ts'
 import { company } from './company.ts'
@@ -461,4 +462,58 @@ test('only what was offered on the phone is agreed to from there', async () => {
   m.lead.hear({ id: 3, do: 'yes', task: there.id, key: '0' })
   await until(() => at(there.id) === 'done')
   assert.equal(at(here.id), 'offered')
+})
+
+test('his own sessions are nobody\'s work, so the talk at the Mac does not come back through them', async () => {
+  const key = session('eeee9999', realPath(emptyRoom()), 'секрет с Мака', 'ответ с Мака')
+  const m = marshal([deed({ do: 'past', days: 3 }, { do: 'session', id: key }), 'Тихо.'])
+  m.lead.setPhone(true)
+  m.lead.hear({ id: 1, do: 'say', text: 'что сделано?' })
+  await m.lead.settled()
+  assert.equal(m.heard.length, 2)
+  assert.doesNotMatch(m.heard.map(({ prompt }) => prompt.replace(key, '')).join('\n'), /с Мака|eeee9999/)
+})
+
+test('a button pressed while he still writes is pressed once, and the rest of the answer is not lost', async () => {
+  const id = session('ffff1111', folder(), 'привет', 'ок'), m = marshal([deed({ do: 'session', id }), deed({ do: 'task', crew: 'shop', text: 'раз' }, { do: 'remember', text: 'два' }), deed({ do: 'past', days: 1 }), 'Вот и всё.'])
+  const pressed: Promise<unknown>[] = []
+  m.store.on('doc', () => {
+    const word = m.lead.words().at(-1)
+    if (word?.thinking && !pressed.length && word.deeds?.every(({ state }) => state === 'offered') && word.deeds.length === 2) pressed.push(m.lead.press(word.id, 0, true), m.lead.press(word.id, 1, true))
+  })
+  const word = await m.ask('сделай')
+  await Promise.all(pressed)
+  const now = m.lead.words().find(one => one.id === word.id)!
+  assert.equal(pressed.length, 2)
+  assert.deepEqual([now.text, now.thinking, now.deeds!.map(({ state }) => state)], ['Вот и всё.', undefined, ['done', 'done']])
+  await assert.rejects(m.lead.press(word.id, 0, true), /решено/)
+  assert.equal(m.store.listTasks({ top: true }).length, 1)
+})
+
+test('a folder of a company and a flow from its Jira are not touched from the phone', async () => {
+  const bank = folder(), m = marshal([deed({ do: 'project', folder: bank }, { do: 'flow', flow: 'f1', ticket: 'BANK-7' }, { do: 'flow_new', template: 'merge', crew: 'shop', name: 'x', tracker: 'corp' }, { do: 'check', flow: 'f1' }), 'Не могу.'],
+    { projects: { [bank]: { work: true } }, trackers: { corp: { type: 'jira', url: 'https://jira.corp.example', token: 'env:NOPE' } } })
+  m.store.putDoc<any>('flow', 'f1', { id: 'f1', name: 'Тикеты банка', crew: 'shop', steps: [], tracker: 'corp' })
+  m.lead.setPhone(true)
+  m.lead.hear({ id: 1, do: 'say', text: 'собери команду' })
+  await m.lead.settled()
+  assert.doesNotMatch(m.heard[0].prompt, /Тикеты банка/)
+  assert.deepEqual(m.lead.words().at(-1)!.deeds!.map(({ do: name, state }) => [name, state]), [['project', 'failed'], ['flow', 'failed'], ['flow_new', 'failed']])
+  assert.doesNotMatch(JSON.stringify(m.lead.words().at(-1)!.deeds!.map(({ said }) => said)) + m.heard[1].prompt, /corp\.example|Тикеты банка/)
+  assert.equal(m.flows.runs().length, 0)
+})
+
+test('the switch stops what is already on its way, and a word that waited is not lost at a restart', async () => {
+  const m = marshal(['Раз.', 'Два.'])
+  m.lead.setPhone(true)
+  m.lead.say('на Маке')
+  m.lead.hear({ id: 1, do: 'say', text: 'с телефона' })
+  m.lead.setPhone(false)
+  await m.lead.settled()
+  assert.deepEqual(m.lead.words().filter(({ by }) => by === 'marshal').map(({ text, error }) => [text, error !== undefined]), [['Раз.', false], ['', true]])
+  m.store.putDoc<any>('word', '9999999999999-a', { id: '9999999999999-a', at: Date.now(), by: 'owner', text: 'ждало', phone: 2, waits: true })
+  m.lead.setPhone(true)
+  m.lead.start()
+  await m.lead.settled()
+  assert.match(m.heard.at(-1)!.prompt, /ждало$/)
 })

@@ -2830,6 +2830,12 @@ const labels: Record<string, string> = {
   "Маршал в Telegram": "The Marshal in Telegram",
   "Писать Маршалу с телефона": "Write to the Marshal from the phone",
   "Спрашивать и давать задачи из приложения в Telegram. Рабочие проекты туда не попадают": "Ask questions and hand out tasks from the Telegram app. Work projects never get there",
+  "Взять в работу": "Take on the work",
+  "Пустить работу дальше": "Let the work go on",
+  "Повторить шаг работы": "Repeat the step of the work",
+  "Уточнить работу": "Add to the work",
+  "такую команду можно собрать только на Маке": "this team can only be set up on the Mac",
+  "проверить процесс можно только на Маке": "a process can only be checked on the Mac",
 }
 
 function translate(text: string): string {

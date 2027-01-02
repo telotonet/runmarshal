@@ -1,4 +1,4 @@
-import { deedWords } from './deeds.ts'
+import { deedRest, deedWords } from './deeds.ts'
 import { tr } from './language.ts'
 import { actionOf } from './outside.ts'
 import { keptHere } from './kept.ts'
@@ -28,7 +28,8 @@ export function goTo(host: Host, target: string): void {
 
 function deedLine(host: Host, word: Word, deed: Deed, index: number): HTMLElement {
   const { state, said, open } = deed, press = (yes: boolean) => host.attempt(() => host.api(`/api/marshal/${word.id}/press`, 'POST', { index, yes }))
-  const text = el('span', 'what', el('b', '', deedText(host, deed)), said && state !== 'offered' && el('small', '', said))
+  // What he agrees to stands here whole.
+  const title = deedText(host, deed), more = state === 'offered' ? deedRest(deed, title) : said, text = el('span', 'what', el('b', '', title), more && el('small', '', more))
   const node = el('div', `deed ${state}`, el('i', '', state === 'done' ? '✓' : state === 'failed' ? '!' : state === 'refused' ? '–' : '?'), text)
   if (state === 'offered') node.append(el('div', 'acts', main(tr('Сделать'), () => press(true)), quiet(tr('Не надо'), () => press(false))))
   else if (open && state === 'done') node.append(button(tr('Открыть'), 'text', () => goTo(host, open)))

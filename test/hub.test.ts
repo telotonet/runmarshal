@@ -278,7 +278,11 @@ test('the phone gets only its own part of the talk, within its room', () => {
   assert.doesNotMatch(JSON.stringify(talk), /sk-abcdefgh|на Маке|банк/i)
   assert.deepEqual(hubTalk(own, store, { on: false, words }).words, [])
   const long = hubTalk(own, store, { on: true, words: Array.from({ length: 30 }, (_, n) => ({ id: `${n}`, at: n, by: 'marshal' as const, text: 'ы'.repeat(5000), phone: true as const })) })
-  assert.deepEqual(long.words.map(({ id, cut }) => [id, cut]), [['26', true], ['27', true], ['28', true], ['29', true]])
+  assert.deepEqual(long.words.map(({ id, cut }) => [id, cut]), [['25', true], ['26', true], ['27', true], ['28', true], ['29', true]].slice(-long.words.length))
+  // However much he offers, the link must not choke on it, and what is not shown whole is not asked about.
+  const offers = hubTalk(own, store, { on: true, words: Array.from({ length: 12 }, (_, n) => ({ id: `${n}`, at: n, by: 'marshal' as const, text: 'ы'.repeat(3000), phone: true as const, deeds: Array.from({ length: 12 }, () => ({ do: 'say', args: { text: 'ж'.repeat(5000) }, state: 'offered' as const })) })) })
+  for (const { words } of [long, offers]) assert.ok(words.length && Buffer.byteLength(JSON.stringify(words)) < 32 * 1024)
+  assert.ok(offers.words.at(-1)!.deeds.every(({ cut }) => cut))
 })
 
 test('words from the phone reach the marshal, and why one was not taken goes back', async () => {
