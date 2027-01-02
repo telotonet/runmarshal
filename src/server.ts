@@ -1543,7 +1543,7 @@ async function api(deps: Deps, req: IncomingMessage, res: ServerResponse, url: U
       }
       case 'GET tasks/:id/work': {
         const config = getConfig(), known = task!.crew !== undefined && Object.hasOwn(config.crews, task!.crew)
-        return ok({ ...await taskResult(deps, id!), at: task!.updatedAt, ...(takenBack(task!) && { undone: true }), files: await runner.diffs(id!).catch(() => undefined), stops: known && task!.mode !== 'goal' ? wayOf(config, store, health, task!).stops : [] })
+        return ok({ ...await taskResult(deps, id!), at: task!.updatedAt, ...(known && { crew: task!.crew }), ...(takenBack(task!) ? { undone: true } : task!.mode !== 'goal' && (!task!.copy || (task!.copy.end === 'accepted' && !task!.copy.branch)) && { undoable: true }), files: await runner.diffs(id!).catch(() => undefined), stops: known && task!.mode !== 'goal' ? wayOf(config, store, health, task!).stops : [] })
       }
       case 'GET tasks/:id/handover': return ok(await runner.handover(id!))
       case 'GET tasks/:id/talk': return ok(talkOf(store, task!, limitOf(url, 60), Number(url.searchParams.get('before')) || undefined,

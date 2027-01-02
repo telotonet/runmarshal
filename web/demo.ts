@@ -979,7 +979,7 @@ export function demoDesk(graph: Graph, words = demoWords(graph)) {
         if (!item) return undefined
         const stop = (n: number, id: string, kind: Stop['kind'], title: string, who: string, ms: number, line: string): Stop => ({ n, id, kind, title, who, state: 'done', ms, line, spent: { tokens: ms / 12 } })
         return {
-          id: key, title: item.title, state: item.state, note: item.note, at: item.at, check: tr('прошла'),
+          id: key, title: item.title, state: item.state, note: item.note, at: item.at, check: tr('прошла'), crew: crew!.id, undoable: true,
           answer: tr('Кнопка оплаты пряталась под клавиатурой. Теперь она **всегда видна**, проверено на трёх размерах экрана.'),
           criteria: [{ text: tr('С телефона можно оплатить заказ'), met: 'yes', how: tr('прошёл оплату на экране 375 точек') }, { text: tr('На компьютере ничего не поменялось'), met: 'yes', how: tr('сравнил снимки до и после') }],
           files: [{ path: 'src/pay/button.css', kind: 'changed', added: 2, removed: 1, lines: ['@@ -4,2 +4,3 @@ .pay', '-  position: absolute;', '+  position: sticky;', '+  bottom: env(keyboard-inset-height, 0);'] }] satisfies FileDiff[],

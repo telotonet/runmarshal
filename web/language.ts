@@ -2759,7 +2759,7 @@ const labels: Record<string, string> = {
   "Например: только про магазин и бота": "For example: only the shop and the bot",
   "Пересказать": "Sum it up",
   "Прочитай сессию": "Read the session",
-  "» и перескажи коротко: что просили, что вышло, что осталось": "\" and sum it up: what was asked, what came of it, what is left",
+  "и перескажи коротко: что просили, что вышло, что осталось": "and sum it up: what was asked, what came of it, what is left",
   "Хватит одной команды": "One team is enough",
   "Готово, все части:": "Done, all parts:",
   "Проверка проекта прошла": "The project checks passed",

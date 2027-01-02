@@ -707,6 +707,14 @@ test('a task for a crew: what is passed on, waiting for the result, undo', async
   assert.deepEqual([later.state, later.files, later.check, later.steps], ['done', ['calc.py'], 'проверки нет', []])
   const whole = (await call('GET', `/api/tasks/${task.id}/work`)).body
   assert.deepEqual([whole.state, whole.files[0].lines[1], whole.stops, typeof whole.at], ['done', '+print(4)', [], 'number'], 'the same with the lines and the way')
+  const offers = async () => { const { crew, undoable, undone } = (await call('GET', `/api/tasks/${task.id}/work`)).body; return [crew, undoable, undone] }
+  store.updateTask(task.id, { crew: 'x' })
+  assert.deepEqual(await offers(), ['x', true, undefined])
+  for (const [copy, offered] of [[{ to: 'folder', made: 1 }, undefined], [{ to: 'folder', made: 1, end: 'accepted' }, true], [{ to: 'branch', made: 1, end: 'accepted', branch: 'b' }, undefined]] as const) {
+    store.updateTask(task.id, { copy } as Partial<Task>)
+    assert.deepEqual(await offers(), ['x', offered, undefined], 'only what has come to the folder can be taken back')
+  }
+  store.updateTask(task.id, { copy: undefined })
   assert.equal(store.listenerCount('task'), 0, 'nobody keeps listening')
   store.updateTask(task.id, { check: 'npm test', checks: [{ at: 1, step: 's', ok: false }] })
   assert.equal((await call('GET', `/api/tasks/${task.id}/result?wait=x`)).body.check, 'не прошла')

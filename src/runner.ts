@@ -1996,6 +1996,7 @@ export class Runner {
     if (run.halt || run.abort.signal.aborted) return undefined
     const how = code === undefined ? `не уложилась в ${checkMinutes} мин` : `код ${code}`
     if (code === 0 && files && await filesName(step.dir) === files) this.store.putDoc<Green>('green', step.dir, { files, check, at: this.now() })
+    else if (code !== 0) this.store.dropDoc('green', step.dir) // the same files may fail today: something around them has changed
     record({ ok: code === 0, output: code === 0 ? undefined : redact(`${how}\n${output}`).slice(-CHECK_NOTE) })
     return { ok: code === 0, why: `${how}\n${output}` }
   }

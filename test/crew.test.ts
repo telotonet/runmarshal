@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { getConfig, updateConfig } from '../src/config.ts'
@@ -276,6 +276,22 @@ test('a trifle: the lead gives one step and no review', async () => {
   assert.deepEqual(w.steps(id), ['plan', 'build'])
   assert.deepEqual([task.check, task.note], ['sleep 0.1; test -f a.txt', 'Сделал. Изменений в файлах не видно'])
   assert.ok(task.checks!.length && task.checks!.every(({ ms = 0 }) => ms >= 90 && ms < 60_000), 'how long it took')
+})
+
+test('a check that fails on the files on which it has passed before is not believed any more', async () => {
+  const dir = folder(), broken = `${dir}-broken`
+  let part = 0
+  const w = crew(dir, {
+    lead: () => answer({ ...ONE, review: false, check: `test ! -e '${broken}'` }),
+    builder: function* (request) { part++ ? writeFileSync(broken, 'x') : writeFileSync(join(request.dir, 'new'), 'x'); yield say('Сделал\nBATON: DONE'); yield end },
+  })
+  w.runner.start()
+  await w.until(w.runner.submit({ dir, prompt: 'x' }).id, 'done')
+  assert.ok(w.store.doc('green', realpathSync(dir)))
+  const { checks } = await w.until(w.runner.submit({ dir, prompt: 'x' }).id, 'stopped')
+  assert.deepEqual(checks!.slice(0, 2).map(({ before, ok }) => [before, ok]), [[true, true], [undefined, false]])
+  assert.equal(w.store.doc('green', realpathSync(dir)), undefined)
+  rmSync(broken)
 })
 
 test('a check that has just passed on the same files is not run again before the next task', async () => {
