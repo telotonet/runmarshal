@@ -531,3 +531,5 @@ input[type=checkbox]:checked:active::before { left: 11px; }
 .sections a.on { background: var(--strip); color: var(--ink); font-weight: 560; box-shadow: 0 0 0 1px var(--line); }
 #main.crews > .setup, #main.look > .part { max-width: 720px; }
 .notes { display: grid; gap: 12px; }
+.mute { display: grid; gap: 8px; color: var(--ink-2); }
+.mute code { display: block; padding: 8px 12px; margin-top: 6px; border-radius: 6px; background: var(--desk); overflow-x: auto; white-space: nowrap; user-select: all; }

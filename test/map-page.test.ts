@@ -285,6 +285,25 @@ test('the question of a session is answered from the list of what waits, and may
   await page.close()
 })
 
+test('where nothing can be written into a session from here, the page says how to answer instead of a button that fails', { skip: !hasChrome, timeout: 60_000 }, async () => {
+  const page = await open('mute')
+  await page.run(`{ const real = fetch; window.fetch = async (url, init) => { const answer = await real(url, init); if (!String(url).includes('/api/office')) return answer; const office = await answer.json()
+    office.mute = { 'Claude Code': 'missing', Codex: 'out' }; for (const row of office.sessions) { delete row.asks; if (row.id === 'Claude Code:s5') Object.assign(row, { state: 'idle', asks: 'Запушить?' }) }
+    return new Response(JSON.stringify(office), { headers: { 'content-type': 'application/json' } }) } }; location.hash = 'you'; 0`)
+  const row = `[...document.querySelectorAll('#main.you article')].find(node => node.textContent.includes('Запушить?'))`
+  const other = `[...document.querySelectorAll('#main.you article')].find(node => node.textContent.includes('Можно удалить копии'))`
+  await page.until(other)
+  await page.run(`[...${other}.querySelectorAll('button')].find(node => node.textContent === 'Убрать').click(); 0`) // the page asks for everything anew
+  await page.until(`${row}?.querySelector('.mute')`)
+  assert.deepEqual(await page.run(`[...${row}.querySelectorAll('button')].map(node => node.textContent)`), ['Открыть сессию', 'Убрать'])
+  assert.ok(!await page.run(`!!${row}.querySelector('textarea')`))
+  assert.deepEqual(await page.run(`[...${row}.querySelectorAll('.mute code')].map(node => node.textContent)`), ['npm install -g @anthropic-ai/claude-code', 'claude auth login'])
+  await page.run(`[...${row}.querySelectorAll('button')].find(node => node.textContent === 'Открыть сессию').click(); 0`)
+  await page.until(`document.querySelector('#drawer .mute')`)
+  assert.ok(!await page.run(`!!document.querySelector('#drawer textarea')`))
+  await page.close()
+})
+
 test('a press of "Yes" is offered only where one word is an answer', () => {
   for (const text of ['Можно удалить копии за декабрь?', 'Переоформить этот канал: имя, аватарку и описание?', 'Запушить?', 'Shall I delete the old copies?']) assert.ok(yesOrNo(text), text)
   for (const text of ['Ты в России или во Вьетнаме?', 'В какой цвет покрасить?', 'Что дальше?', 'Merge it or wait?', 'Which one?', 'Жду ответа']) assert.ok(!yesOrNo(text), text)

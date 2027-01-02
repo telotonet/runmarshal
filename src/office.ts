@@ -23,7 +23,7 @@ import type { Pass } from './passes.ts'
 import { examine, hints, lacks } from './ready.ts'
 import type { Check } from './ready.ts'
 import { questionIn, Reach, read, topicOf } from './reach.ts'
-import type { Letter, Pair } from './reach.ts'
+import type { Letter, Mute, Pair } from './reach.ts'
 import type { Runner } from './runner.ts'
 import type { Deps } from './server.ts'
 import { checkUrl, desks, meet, SERVICES, serviceOf, services } from './services.ts'
@@ -45,7 +45,7 @@ export interface OfficeView {
   flows: Flow[], lacks: Record<string, Check[]>, runs: Run[], // lacks: why a flow will not reach its end, by its id
    templates: typeof TEMPLATES, steps: typeof STEP_TITLES
   out: Out[], unclear: Unclear[]
-  sessions: Outside[], limited: boolean, pairs: Pair[], letters: Letter[]
+  sessions: Outside[], limited: boolean, pairs: Pair[], letters: Letter[], mute?: Record<string, Mute>
   secrets: Secret[], services: Omit<Service, 'token'>[], trackers: { id: string, name: string, host: string }[], kinds: typeof SERVICES, passes: Record<string, Pass>
   digest: DigestSettings, digests: Digest[], jobs: Job[], report: ReportSettings
   ended: { id: string, title: string, crew?: string, state: string, note?: string, at: number }[] // tasks that are over, without those of the flows
@@ -137,7 +137,7 @@ export class Office {
       words: this.marshal.words(), ai: { chosen: this.marshal.settings().ai, now: this.marshal.ai(), name: nameOf(this.marshal.ai()), all: ais },
       flows: this.flows.flows(), lacks: Object.fromEntries(this.flows.flows().map(flow => [flow.id, lacks(flow, all, trackers)])), runs: runs.slice(-200), templates: TEMPLATES, steps: STEP_TITLES,
       out: this.outbox.waiting(), unclear: this.store.docs<Unclear>('unclear').slice(-50),
-      sessions, limited: limited === true, pairs, letters: this.reach.letters(),
+      sessions, limited: limited === true, pairs, letters: this.reach.letters(), mute: this.reach.mute(),
       secrets: this.store.docs<Secret>('secret'), services: all.map(({ token: _, ...service }) => service), trackers: trackerViews(config).trackers, kinds: SERVICES, passes: this.passes.all(),
       digest: this.chat.settings(), digests: this.chat.digests(), report: this.marshal.report(), jobs: await jobs(),
       ended: this.store.listTasks({ top: true, limit: 60 }).filter(({ id, state }) => ['done', 'failed', 'stopped'].includes(state) && !ofRuns.has(id))

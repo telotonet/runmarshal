@@ -2809,6 +2809,16 @@ const labels: Record<string, string> = {
   "Не рассказывать каждый день": "Stop telling every day",
   "Рассказывать каждый день в": "Tell every day at",
   "Да": "Yes",
+  "Отсюда в": "From here nothing can be written to",
+  "не написать: на этом Маке нет команды": ": this Mac has no command",
+  "не написать: команда": ": the command",
+  "не вошла в аккаунт. Ответьте в самом приложении.": "is not signed in. Answer in the app itself.",
+  ". Ответьте в самом приложении.": ". Answer in the app itself.",
+  "Ответьте в самом приложении: отсюда в": "Answer in the app itself: from here nothing can be written to",
+  "пока не написать.": "yet.",
+  "Как отвечать отсюда": "How to answer from here",
+  "Выполните в терминале по очереди. Страница сама заметит через минуту.": "Run these in a terminal, one after the other. The page will notice within a minute.",
+  "Выполните в терминале. Страница сама заметит через минуту.": "Run this in a terminal. The page will notice within a minute.",
 }
 
 function translate(text: string): string {

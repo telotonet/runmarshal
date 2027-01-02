@@ -4,7 +4,7 @@ import { button, el } from './parts.ts'
 import type { Child } from './parts.ts'
 import { ago, area, empty, field, forget, head, input, link, main, quiet, typed, write } from './marshal-parts.ts'
 import type { Host } from './marshal-parts.ts'
-import { sessionName } from './marshal-agents.ts'
+import { muteNote, sessionName } from './marshal-agents.ts'
 import { helpersOf } from './marshal-map.ts'
 import type { Run } from '../src/flow.ts'
 import type { Out } from '../src/outbox.ts'
@@ -128,10 +128,10 @@ export function asks(host: Host): Ask[] {
   }
   for (const row of office.sessions) if (row.asks && !row.hidden && !office.letters.some(({ to, state }) => to === row.id && (state === 'waits' || state === 'going')) && !helpersOf(office.sessions, row.id).some(({ state }) => state === 'busy')) {
     const id = `session-${row.id}`, answer = (text: string) => host.attempt(async () => { await host.api(path('outside', row.id), 'POST', { text }); forget(id) }, tr('Передал'))
-    found.push({ id, title: sessionName(row), about: row.asks, at: row.updated, body: () => [field(tr('Ваш ответ'), area(id, '', { rows: 2 })), el('div', 'acts',
-      main(tr('Ответить'), () => answer(typed(id))), yesOrNo(row.asks!) && quiet(tr('Да'), () => answer(tr('Да'))),
+    found.push({ id, title: sessionName(row), about: row.asks, at: row.updated, body: () => { const silent = muteNote(host, row); return [silent ?? field(tr('Ваш ответ'), area(id, '', { rows: 2 })), el('div', 'acts',
+      !silent && main(tr('Ответить'), () => answer(typed(id))), !silent && yesOrNo(row.asks!) && quiet(tr('Да'), () => answer(tr('Да'))),
       button(tr('Открыть сессию'), 'text', () => host.open({ kind: 'session', id: row.id })),
-      button(tr('Убрать'), 'text', () => void host.attempt(() => host.api('/api/hidden', 'POST', { ids: [row.id], on: true }))))] })
+      button(tr('Убрать'), 'text', () => void host.attempt(() => host.api('/api/hidden', 'POST', { ids: [row.id], on: true }))))] } })
   }
   return found.sort((a, b) => b.at - a.at)
 }

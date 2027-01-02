@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { drivers as realDrivers } from './agents/index.ts'
+import { claudeLogin, codexLogin } from './agents/login.ts'
 import { claudeStart, firstLine, helperSession, KEEP, latestSession, linesBackwards, list, rolloutFiles } from './agents/sessions.ts'
 import { getConfig } from './config.ts'
 import type { Outside, Snapshot } from './external.ts'
@@ -13,7 +14,7 @@ import { clean, redact } from './secrets.ts'
 import type { Store } from './store.ts'
 import { turn } from './think.ts'
 import type { Drivers } from './think.ts'
-import type { AgentConfig, JournalEntry } from './types.ts'
+import type { AgentConfig, JournalEntry, Login } from './types.ts'
 import { tr } from '../web/language.ts'
 
 // Sessions the owner has started himself in Claude Code, Codex or OpenCode: to read them, to write to them and to tie two of them together.
@@ -25,6 +26,11 @@ export const MARK = '[RunMarshal]'
 const TO_OTHER = /^[*_\s]*СОСЕДУ[*_]*\s*:\s*([\s\S]+)$/im
 const PER_DAY = 12         // words of one pair
 const LONGEST = 1500
+const ASK_AGAIN = 60_000
+
+/** Why nobody can write to the sessions of a program from here: the apps of Claude and ChatGPT bring their sessions, but not the command and not its sign-in. */
+export type Mute = 'missing' | 'out'
+const signedIn = (program: Program, config: AgentConfig): Promise<Login> => program === 'claude' ? claudeLogin(config) : program === 'codex' ? codexLogin(config) : Promise.resolve('unknown')
 
 export interface Place { program: Program, id: string, dir: string, model?: string }
 
@@ -158,16 +164,36 @@ export class Reach {
   private timer?: NodeJS.Timeout
   private abort = new AbortController()
   private works = new Set<Promise<unknown>>()
+  private login: typeof signedIn
+  private mutes: { at: number, of: Record<string, Mute> } = { at: 0, of: {} }
 
-  constructor(store: Store, { drivers = realDrivers, look = () => observed(new Set()) }: { drivers?: Drivers, look?: () => Snapshot } = {}) {
+  constructor(store: Store, { drivers = realDrivers, look = () => observed(new Set()), login = drivers === realDrivers ? signedIn : async () => 'in' }: { drivers?: Drivers, look?: () => Snapshot, login?: typeof signedIn } = {}) {
     this.store = store
     this.drivers = drivers
     this.look = look
+    this.login = login
     // Whoever was writing when the service went down may have got the words: they are not sent twice.
     for (const letter of store.docs<Letter>('letter')) if (letter.state === 'going') this.put({ ...letter, state: 'failed', error: tr('служба перезапускалась, неизвестно, дошло ли') })
   }
 
-  start(): void { this.timer = setInterval(() => this.tick(), 8000); this.timer.unref() }
+  start(): void { this.timer = setInterval(() => this.tick(), 8000); this.timer.unref(); this.mute() }
+
+  /** By the name of the program, as it was known a moment ago: asking it takes a while, so nobody waits. */
+  mute(now = Date.now()): Record<string, Mute> {
+    if (now - this.mutes.at > ASK_AGAIN) { this.mutes.at = now; void this.askMute() }
+    return this.mutes.of
+  }
+
+  async askMute(): Promise<void> {
+    const agents = Object.values(getConfig().agents)
+    const rows = await Promise.all(Object.entries(PROGRAMS).map(async ([source, program]) => [source, await this.login(program, agents.find(({ type, enabled }) => type === program && enabled !== false) ?? { type: program }).catch(() => 'unknown')]))
+    this.mutes.of = Object.fromEntries(rows.filter(([, login]) => login === 'missing' || login === 'out'))
+  }
+
+  private reachable({ program }: Place): void {
+    const source = Object.keys(PROGRAMS).find(name => PROGRAMS[name] === program)!, why = this.mutes.of[source]
+    if (why) throw new Error(why === 'missing' ? tr`Отсюда в ${source} не написать: на этом Маке нет команды ${program}. Ответьте в самом приложении.` : tr`Отсюда в ${source} не написать: команда ${program} не вошла в аккаунт. Ответьте в самом приложении.`)
+  }
 
   async close(): Promise<void> {
     clearInterval(this.timer)
@@ -184,6 +210,7 @@ export class Reach {
     const place = locate(to)
     if (!place) throw new Error(tr('Эту сессию больше не найти'))
     if (!text.trim()) throw new Error(tr('Пустое сообщение'))
+    this.reachable(place)
     agentFor(place, pair ? this.others(to, pair) : [])
     const letter = this.put({ id: randomBytes(6).toString('hex'), to, text: text.trim().slice(0, 16000), by, state: 'waits', at: Date.now(), ...(pair && { pair }) })
     this.tick()
@@ -208,6 +235,7 @@ export class Reach {
     const [one, two] = [a, b].map(key => locate(key) ?? (() => { throw new Error(tr('Одну из сессий больше не найти')) })())
     agentFor(one, [two])
     agentFor(two, [one])
+    for (const place of [one, two]) this.reachable(place)
     if (this.pairs().some(pair => [pair.a, pair.b].includes(a) && [pair.a, pair.b].includes(b))) throw new Error(tr('Эти сессии уже связаны'))
     const { sessions } = this.look(), now = Date.now(), id = randomBytes(6).toString('hex')
     const about = note?.trim().slice(0, 1000)

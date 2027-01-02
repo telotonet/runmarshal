@@ -89,6 +89,16 @@ export function agentsView(host: Host): Child[] {
 
 // ---------- panels ----------
 
+const COMMANDS: Record<string, [install: string, login: string]> = { 'Claude Code': ['npm install -g @anthropic-ai/claude-code', 'claude auth login'], Codex: ['npm install -g @openai/codex', 'codex login'] }
+/** Instead of a field for the answer, when nothing can be written into the sessions of this program from here. */
+export function muteNote({ office }: Host, { source = '' }: Outside): HTMLElement | undefined {
+  const why = office.mute?.[source], commands = COMMANDS[source]
+  if (!why || !commands) return
+  return el('div', 'mute', el('p', '', tr`Ответьте в самом приложении: отсюда в ${source} пока не написать.`),
+    foldAs(`mute-${source}`, tr('Как отвечать отсюда'), false, el('p', '', why === 'missing' ? tr('Выполните в терминале по очереди. Страница сама заметит через минуту.') : tr('Выполните в терминале. Страница сама заметит через минуту.')),
+      ...commands.slice(why === 'missing' ? 0 : 1).map(command => el('code', '', command))))
+}
+
 const foldAs = (key: string, ...rest: Parameters<typeof fold>) => { const node = fold(...rest); node.dataset.fold = key; return node }
 function fold(title: string, open: boolean, ...children: Child[]): HTMLElement {
   const node = el('details', 'helpers', el('summary', '', title), ...children)
@@ -129,7 +139,7 @@ export function sessionPanel(host: Host, id: string): Child[] | undefined {
     const now = read = { id, updated: row.updated, entries: read?.id === id ? read.entries : undefined } as NonNullable<typeof read>
     void host.api(`/api/outside/${encodeURIComponent(id)}`).then(({ entries }) => { now.entries = entries }, error => { now.error = error.message }).then(() => { if (read === now) host.draw() })
   }
-  const say = `session-${id}`, [mark, words] = standing(row), letters = host.office.letters.filter(({ to, by, state }) => to === id && by !== 'pair' && state !== 'done')
+  const silent = muteNote(host, row), say = `session-${id}`, [mark, words] = standing(row), letters = host.office.letters.filter(({ to, by, state }) => to === id && by !== 'pair' && state !== 'done')
   const list = el('div', 'script', ...talk(read.entries ?? [], id),
     !read.entries && el('p', 'none', read.error ?? tr('Читаю сессию…')), read.entries?.length === 0 && el('p', 'none', tr('Здесь ещё ничего не сказано.')))
   Object.assign(list.dataset, { scroll: 'script', end: '' })
@@ -141,12 +151,12 @@ export function sessionPanel(host: Host, id: string): Child[] | undefined {
   ]
   return [
     el('header', '', el('small', '', [row.source, row.project, row.model].filter(Boolean).join(' · ')), el('h2', '', sessionName(row)), el('p', mark === 'now' ? 'go' : '', `${words} · ${ago(row.updated)}`),
-      el('div', 'acts links', host.office.ai.now !== undefined && button(tr('Пересказать'), 'text', () => void askMarshal(host, tr`Прочитай сессию ${id} и перескажи коротко: что просили, что вышло, что осталось`).then(sent => { if (sent) { host.open(); host.go('marshal') } })), button(tr('Связать с другой'), 'text', () => startLink(host, id)),
+      el('div', 'acts links', host.office.ai.now !== undefined && button(tr('Пересказать'), 'text', () => void askMarshal(host, tr`Прочитай сессию ${id} и перескажи коротко: что просили, что вышло, что осталось`).then(sent => { if (sent) { host.open(); host.go('marshal') } })), !silent && button(tr('Связать с другой'), 'text', () => startLink(host, id)),
         button(row.hidden ? tr('Вернуть на карту') : tr('Скрыть с карты'), 'text', () => void host.attempt(() => host.api('/api/hidden', 'POST', { ids: [id], on: !row.hidden })).then(done => { if (done && !row.hidden) host.open() })))),
     helpers.length > 0 && foldAs(`helpers-${id}`, busy ? tr`Субагенты: ${helpers.length}, работают ${busy}` : tr`Субагенты: ${helpers.length}`, false, ...helpers.slice(0, 40).map(helper =>
       strip({ state: STATES[helper.state][0], sign: '', title: helperName(helper), note: [STATES[helper.state][1], helper.state === 'busy' && actionOf(helper)].filter(Boolean).join(' · '), at: ago(helper.updated), open: () => host.open({ kind: 'session', id: helper.id }) }))),
     list, ...letters.map(({ text, state, error, id }) => el('div', 'letter', el('p', '', text.slice(0, 300)), el('small', state === 'failed' ? 'wrong' : '', state === 'waits' ? tr('Уйдёт, как только сессия закончит ход') : state === 'going' ? tr('Отвечает…') : tr`Не дошло: ${error ?? ''}`), state !== 'going' && button(tr('Убрать'), 'text', () => void host.attempt(() => host.api(`/api/letters/${id}`, 'DELETE'))))),
-    el('div', 'foot', field(tr('Написать в сессию'), area(say, '', { rows: 2 }), tr('Ответ появится здесь. Если сессия открыта в терминале, там его видно после повторного входа.')), el('div', 'acts', main(tr('Отправить'), () => host.attempt(async () => { await host.api(`/api/outside/${encodeURIComponent(id)}`, 'POST', { text: typed(say) }); forget(say) })))),
+    silent ?? el('div', 'foot', field(tr('Написать в сессию'), area(say, '', { rows: 2 }), tr('Ответ появится здесь. Если сессия открыта в терминале, там его видно после повторного входа.')), el('div', 'acts', main(tr('Отправить'), () => host.attempt(async () => { await host.api(`/api/outside/${encodeURIComponent(id)}`, 'POST', { text: typed(say) }); forget(say) })))),
   ]
 }
 

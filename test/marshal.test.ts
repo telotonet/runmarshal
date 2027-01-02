@@ -16,7 +16,7 @@ import { observed } from '../src/observers.ts'
 import { resolveSecret } from '../src/secrets.ts'
 import type { Deps } from '../src/server.ts'
 import { think } from '../src/think.ts'
-import type { AgentDriver, RunRequest } from '../src/types.ts'
+import type { AgentDriver, Login, RunRequest } from '../src/types.ts'
 import { removeSecret, saveSecret, secretsFor } from '../src/vault.ts'
 import { company } from './company.ts'
 import { DONE, end, folder, say, sleep, temp, world } from './world.ts'
@@ -178,6 +178,22 @@ test('a mistake is said in plain words, and deeds that are no deeds do nothing',
   assert.match(m.heard[1].prompt, /rm: такого дела нет/)
   assert.deepEqual(deedsIn('```marshal\nне json\n```'), [])
   assert.throws(() => m.lead.say('  '), /Пустое/)
+})
+
+test('a session of a program that cannot be started from here gets no letter, and the reason is told at once', async () => {
+  const dir = folder(), one = session('mute1111', dir, 'почини', 'Запушить?'), m = marshal([])
+  let login: Login = 'missing'
+  const reach = new Reach(m.store, { drivers: {} as never, login: async program => program === 'claude' ? login : 'unknown' })
+  await reach.askMute()
+  assert.deepEqual(reach.mute(), { 'Claude Code': 'missing' })
+  assert.throws(() => reach.say(one, 'да'), /Отсюда в Claude Code не написать: на этом Маке нет команды claude/)
+  assert.equal(m.store.docs('letter').length, 0)
+  login = 'out'
+  await reach.askMute()
+  assert.throws(() => reach.say(one, 'да'), /не вошла в аккаунт/)
+  login = 'in'
+  await reach.askMute()
+  assert.deepEqual(reach.mute(), {})
 })
 
 test('two sessions are tied: each learns of the other, and news goes over without an endless talk', async () => {
