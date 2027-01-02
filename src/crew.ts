@@ -492,6 +492,7 @@ export interface BriefInput {
   role: RoleConfig
   linked?: LinkedCrew[]
   own?: OwnRole[]          // for the lead
+  passed?: string          // for the lead: the check that has passed in this folder the last time
   git?: GitSummary         // everything that has changed since the task began
   range?: string           // the two commits of that difference
 }
@@ -507,7 +508,7 @@ const TOGETHER = 'Все части уже соединены в этой пап
 const ALOUD = `Перед каждым заметным делом скажи одной короткой фразой ${TONGUE.in}, что делаешь и зачем. Владелец видит эти слова.`
 
 /** The task as one step sees it. Goes under the title "Задача". */
-export function brief({ root, steps, step, journal, heard, crewDuty, agreement: givenAgreement, rules, knowledge, role, linked = [], own = [], git, range, answered, near, mayTell, said }: BriefInput): string {
+export function brief({ root, steps, step, journal, heard, crewDuty, agreement: givenAgreement, rules, knowledge, role, linked = [], own = [], passed, git, range, answered, near, mayTell, said }: BriefInput): string {
   const criteria = planOf(steps)?.done ?? []
   const builders = steps.filter(({ step }) => step === 'build')
   const place = steps.findIndex(({ id }) => id === step.id), before = steps.filter((other, index) => index < place || (index > place && isWork(other) && other.state === 'done'))
@@ -548,6 +549,7 @@ export function brief({ root, steps, step, journal, heard, crewDuty, agreement: 
     [HEARD, step.step !== 'look' && heardText(journal, answered)],
     [SENT, sentText(heard)],
   ]
+  if (step.step === 'plan' && passed && !root.check && !root.ticket) parts.push(['Проверка в прошлый раз', `Здесь уже проходила команда: ${plainLine(passed)}\nЕсли она подходит и этой задаче, повтори её в check слово в слово: тогда она пойдёт сразу, пока ты думаешь.`])
   if (step.step === 'plan' && own.length) parts.push(['Кого можно позвать', [
     list(own.filter(({ after }) => !after).map(({ title, duty, looks }) => `${title}: ${duty}${looks ? '. Только смотрит, файлы не меняет' : ''}`)),
     own.some(({ after }) => !after) && 'Чтобы отдать кому-то из них шаг, напиши его имя в who точно так же.',

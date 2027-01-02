@@ -349,7 +349,9 @@ test('when the plan chooses the check, the last one of this folder goes beside i
   const go = async () => { const before = count(), at = Date.now(); await w.until(w.runner.submit({ dir, prompt: 'x' }).id, 'done'); writeFileSync(join(dir, 'by-hand'), `${part}`); return [count() - before, Date.now() - at] }
   w.runner.start()
   assert.equal((await go())[0], 2)
+  assert.ok(!w.calls[0].prompt.includes('Проверка в прошлый раз'))
   assert.equal((await go())[0], 2, 'the one beside the plan counts as the one before the work')
+  assert.match(w.calls[2].prompt, /Проверка в прошлый раз\n[\s\S]*echo x >>[\s\S]*слово в слово/)
   writeFileSync(long, 'x')
   for (chosen of ['true', undefined]) {
     const [ran, took] = await go()

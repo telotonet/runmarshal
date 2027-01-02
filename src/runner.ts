@@ -1750,7 +1750,7 @@ export class Runner {
       root, step, steps: this.store.steps(root.id), journal: this.concerning(root, step), heard: this.store.journal(step.id).filter(({ kind }) => kind === 'user' || kind === 'aside'),
       crewDuty: crew?.duty, agreement: root.agreed, rules: crew?.rules,
       knowledge: crew && root.crew !== undefined ? knowledgeView(config, root.crew, crew.knowledge, linkedIds) : undefined,
-      role: roleOf(config, step.role!, root.crew), linked, near, own: ownRoles(config, root.crew), ...git,
+      role: roleOf(config, step.role!, root.crew), linked, near, own: ownRoles(config, root.crew), ...git, passed: this.store.doc<Green>('green', root.dir)?.check,
       mayTell: this.talking(root).some(({ from, to }) => from === root.crew && this.mayHear(root, to)),
       said: saidText(this.store.newsOf(root.id).filter(({ task, kind }) => task === root.id && kind !== 'facts')
         .map(({ to, kind, text }) => ({ name: own(config.crews, to)?.name ?? to, kind, text }))),
