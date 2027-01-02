@@ -95,7 +95,7 @@ test('a rollout that has failed is told once, and then the run waits for a good 
   co.deployed.push({ env: 'dev', iid: 1, status: 'failed' })
   await w.later(6 * 60_000)
   const fell = await w.on(id, 'Выкатка на dev', 'you')
-  assert.match(fell.by[fell.steps[fell.at].id].note!, /выкатка на dev упала: http.*job\/5/)
+  assert.match(fell.by[fell.steps[fell.at].id].note!, /^упала: http.*job\/5/)
   await flows.decide(id, { word: 'retry' })
   await w.on(id, 'Выкатка на dev', 'waits')
   await w.later(6 * 60_000)

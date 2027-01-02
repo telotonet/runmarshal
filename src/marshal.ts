@@ -45,6 +45,7 @@ const DEEDS: Record<string, { args: string, about: string, looks?: true }> = {
   say: { args: '{"task": номер, "text": слова}', about: 'уточнить идущую задачу или ответить команде на вопрос' },
   stop: { args: '{"task": номер}', about: 'остановить задачу' },
   result: { args: '{"task": номер} или {"run": номер}', about: 'подробности: что за задача или тикет, что сделано, шаги, ответ, журнал', looks: true },
+  past: { args: '{"days": 1}', about: 'что сделано за последние дни: 1 это сегодня и вчера, до 31. Для отчёта, дейлика, итогов недели', looks: true },
   order: { args: '{"crew": id, "text": "по будням в 09:00 проверяй сборку"}', about: 'завести, перенести или остановить регулярное дело команды' },
   session: { args: '{"id": id сессии}', about: 'прочитать, что происходит в сессии Claude Code, Codex или OpenCode', looks: true },
   write: { args: '{"id": id сессии, "text": слова}', about: 'написать в такую сессию' },
@@ -68,6 +69,7 @@ export class Marshal {
   private abort?: AbortController
   private work?: Promise<unknown>
   private closed = false
+  private last: number
 
   constructor(store: Store, runner: Runner, parts: Marshal['parts'], { deps, look, ask = think }: { deps: () => Deps, look: () => Snapshot, ask?: typeof think }) {
     this.store = store
@@ -76,6 +78,7 @@ export class Marshal {
     this.deps = deps
     this.look = look
     this.ask = ask
+    this.last = this.words().at(-1)?.at ?? 0
     store.on('task', this.news)
     for (const { waits, ...word } of this.words()) if (word.thinking || waits) this.put({ ...word, thinking: undefined, ...(word.thinking && { error: tr('Служба перезапускалась. Спросите ещё раз') }) })
   }
@@ -83,6 +86,11 @@ export class Marshal {
   async close(): Promise<void> { this.closed = true; this.store.off('task', this.news); this.abort?.abort(); await this.work?.catch(() => {}) }
 
   words(): Word[] { return this.store.docs<Word>('word').slice(-KEEP) }
+  // The order of words is the order of their ids, and two may come in one millisecond.
+  private next(): { id: string, at: number } {
+    this.last = Math.max(Date.now(), this.last + 1)
+    return { id: `${this.last}-${randomBytes(3).toString('hex')}`, at: this.last }
+  }
   private put(word: Word): Word { return this.store.putDoc('word', word.id, word) }
   settings(): { ai?: string } { return this.store.doc('settings', 'marshal') ?? {} }
   setAi(ai?: string): void {
@@ -117,8 +125,7 @@ export class Marshal {
     if (state === 'stopped') this.store.putDoc<Promised>('promise', id, { id, told })
     else this.store.dropDoc('promise', id)
     const what = state === 'done' ? tr`Готово: «${title}».` : asks ? tr`Нужен ваш ответ: «${title}».` : state === 'failed' ? tr`Не получилось: «${title}».` : tr`Остановлено: «${title}».`
-    const at = Date.now()
-    this.put({ id: `${at}-${randomBytes(3).toString('hex')}`, at, by: 'marshal', ai: crew && getConfig().crews[crew]?.name, text: [`**${what}**`, redact(note ?? '').slice(0, 1500)].filter(Boolean).join('\n\n'), ...(crew && { crew }), ...(tracker && { tracker }) })
+    this.put({ ...this.next(), by: 'marshal', ai: crew && getConfig().crews[crew]?.name, text: [`**${what}**`, redact(note ?? '').slice(0, 1500)].filter(Boolean).join('\n\n'), ...(crew && { crew }), ...(tracker && { tracker }) })
   }
 
   halt(): void { this.abort?.abort() }
@@ -129,15 +136,13 @@ export class Marshal {
     if (words.length > 16000) throw new Error(tr('Слишком длинно, можно до 16 000 знаков'))
     const ai = this.ai()
     if (!ai) throw new Error(tr('Отвечать некому: подключите Claude, Codex или OpenCode в настройках'))
-    const now = Date.now()
-    const word = this.put({ id: `${now}-${randomBytes(3).toString('hex')}`, at: now, by: 'owner', text: words, ...(this.work && { waits: true }) })
+    const word = this.put({ ...this.next(), by: 'owner', text: words, ...(this.work && { waits: true }) })
     return this.work ? word : this.begin([word], ai)
   }
 
   /** One answer to all that he has been told. */
   private begin(said: Word[], ai: string): Word {
-    const now = Math.max(Date.now(), said.at(-1)!.at)
-    const answer = this.put({ id: `${now + 1}-${randomBytes(3).toString('hex')}`, at: now + 1, by: 'marshal', text: '', ai: aiOf(getConfig(), ai)?.config.name ?? ai, from: ai, thinking: true })
+    const answer = this.put({ ...this.next(), by: 'marshal', text: '', ai: aiOf(getConfig(), ai)?.config.name ?? ai, from: ai, thinking: true })
     const abort = this.abort = new AbortController()
     this.work = this.answer(answer, said.map(({ text }) => text).join('\n\n'), ai, abort.signal, said).finally(() => { this.work = undefined; this.goOn() })
     return answer
@@ -259,6 +264,7 @@ export class Marshal {
           return done([`«${task.title}»: ${task.state}${task.note ? `. ${task.note}` : ''}`, ...steps.map(step => `- ${step.who ?? step.role ?? step.step}: ${step.title}, ${step.state}${step.note ? `. ${step.note.slice(0, 300)}` : ''}`),
             steps.findLast(({ answer }) => answer)?.answer?.slice(0, 3000)].filter(Boolean).join('\n'))
         }
+        case 'past': return done(this.past(ai, Math.min(31, Math.max(0, Math.round(Number(args.days ?? 1)) || 0))))
         case 'order': { const crew = crewOf(), reply = await order(this.deps(), { crew: crew.id, text: text('text') }); return done(reply.message, reply.source ? 'time' : `crew:${crew.id}`) }
         case 'session': {
           const row = this.sessions().find(({ id }) => id === text('id'))
@@ -383,6 +389,23 @@ ${Object.entries(DEEDS).map(([name, { args, about }]) => `- ${name} ${args}: ${a
     const secrets = this.store.docs<Secret>('secret')
     if (secrets.length) lines.push(`Ключи в сейфе (только имена): ${secrets.map(({ name }) => name).join(', ')}`)
     return lines.join('\n\n')
+  }
+
+  /** What has come to an end since the morning so many days ago. */
+  private past(ai: string, days: number): string {
+    const from = new Date(), when = (at: number) => new Date(at).toLocaleString('ru', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+    from.setHours(0, 0, 0, 0)
+    from.setDate(from.getDate() - days)
+    const since = from.getTime(), runs = this.parts.flows.runs(), inRuns = new Set(runs.map(({ task }) => task))
+    const works = runs.flatMap(run => {
+      const ended = run.steps.flatMap(({ id, title }) => { const at = run.by[id]?.ended; return at && at >= since ? [`${title} (${when(at)})`] : [] })
+      if (!ended.length) return []
+      const name = run.ticket.key ?? 'работа'
+      return this.runOpen(ai, run) ? [`- ${name} «${clip(run.ticket.title)}»: ${ended.join(', ')}. Сейчас: ${clip(runWords(run))}${run.merge ? `. ${run.merge.url}` : ''}`] : [`- ${name}: рабочий тикет, закрыт для тебя`]
+    })
+    const tasks = this.store.listTasks({ top: true, limit: 200 }).filter(({ id, state, updatedAt, project, crew, tracker }) => state === 'done' && updatedAt >= since && !inRuns.has(id) && this.mayHear(ai, project, crew, tracker))
+      .map(({ title, crew, updatedAt, note }) => `- ${crew}, «${clip(title)}» (${when(updatedAt)})${note ? `: ${clip(note)}` : ''}`)
+    return [`С ${when(since)}.`, works.length > 0 && `Работа в процессах, законченные шаги:\n${works.slice(-60).join('\n')}`, tasks.length > 0 && `Другие задачи команд:\n${tasks.slice(0, 60).join('\n')}`, !works.length && !tasks.length && 'Ничего не закончено.'].filter(Boolean).join('\n\n')
   }
 
   // Only what this very AI has said: another one may have been allowed to see more. Of a crew's news only the first line, the rest was written by others.

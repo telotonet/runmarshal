@@ -2615,6 +2615,7 @@ const labels: Record<string, string> = {
   "Звать меня уведомлением": "Call me with a notification",
   "выкатка на": "rollout to",
   "упала": "has failed",
+  "Что сделано со вчера? Напиши коротко, для дейлика": "What has been done since yesterday? Keep it short, for the daily",
 }
 
 function translate(text: string): string {

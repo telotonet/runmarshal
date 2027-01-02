@@ -44,7 +44,7 @@ export class Caller {
     return [
       ...Object.entries(this.passes?.all() ?? {}).flatMap(([id, { locked }]) => locked && known!.has(id) ? [{ key: `pass:${id}`, text: tr`${known!.get(id)!.title}: нужен новый ключ` }] : []),
       ...out.map(({ id, title, crew, run }) => ({ key: `out:${id}`, text: title, crew, tracker: from(run === undefined ? undefined : this.store.doc<Run>('run', run)) })),
-      ...runs.map(run => ({ key: `run:${run.id}:${run.at}:${run.state}`, text: run.state === 'asks' ? tr`${named(run)}: взять в работу?` : `${named(run)}: ${run.by[run.steps[run.at]?.id]?.note ?? tr('нужно решение')}`, crew: run.crew, tracker: from(run) })),
+      ...runs.map(run => ({ key: `run:${run.id}:${run.at}:${run.state}`, text: run.state === 'asks' ? tr`${named(run)}: взять в работу?` : [named(run), run.steps[run.at]?.title, run.by[run.steps[run.at]?.id]?.note ?? tr('нужно решение')].filter(Boolean).join(': '), crew: run.crew, tracker: from(run) })),
       ...this.store.listTasks({ top: true }).filter(task => task.asks && !inRuns.has(task.id)).map(({ id, title, crew, tracker }) => ({ key: `task:${id}`, text: tr`${title}: команда ждёт ответа`, crew, tracker })),
     ]
   }

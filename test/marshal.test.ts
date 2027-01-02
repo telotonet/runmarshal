@@ -77,6 +77,15 @@ test('what the owner says while the marshal still answers waits and is taken all
 })
 const order = ['первое', 'Первое готово.', 'второе', 'третье', 'И это тоже.']
 
+test('words of one and the same millisecond keep their order, and none is lost on the way to him', async t => {
+  const answers = Array.from({ length: 5 }, (_, at) => `ответ ${at}`), m = marshal([...answers], {}, folder(), false), still = Date.now()
+  t.mock.method(Date, 'now', () => still)
+  for (const [at] of answers.entries()) await m.ask(`вопрос ${at}`)
+  assert.deepEqual(m.lead.words().map(({ text }) => text), answers.flatMap((answer, at) => [`вопрос ${at}`, answer]))
+  const told = m.heard.at(-1)!.prompt
+  for (let at = 0; at < 4; at++) assert.match(told, new RegExp(`Владелец: вопрос ${at}\\nТы: ответ ${at}\\n`))
+})
+
 test('the marshal tells by himself how the work he has handed out came out', async () => {
   const m = marshal([deed({ do: 'task', crew: 'shop', text: 'Починить корзину' }), 'Отдал.', 'Да.'], {}, folder(), false)
   await m.ask('почини корзину')
@@ -245,6 +254,23 @@ test('a ticket of a company stays closed even in a project of his own', async ()
   await m.ask('привет')
   assert.match(m.heard[0].prompt, /PAY-1: рабочий тикет, закрыт для тебя/)
   assert.doesNotMatch(m.heard[0].prompt, /CORP-TITLE/)
+})
+
+test('he knows what has been done since yesterday, and a closed ticket is only named', async () => {
+  const m = marshal([deed({ do: 'past', days: 1 }), 'Сделано.'], { trackers: { jira: { type: 'jira', url: 'https://jira.corp.example', token: 'env:COMPANY_KEY' } } })
+  const flow = m.flows.save({ template: 'merge', crew: 'shop' }), [first, second] = flow.steps, hour = 3600_000, morning = new Date().setHours(0, 0, 0, 0)
+  const put = (id: string, ended: Record<string, number>, ticket: object, more = {}) => m.store.putDoc('run', id, { id, flow: flow.id, crew: 'shop', state: 'done', steps: flow.steps, at: flow.steps.length, by: Object.fromEntries(Object.entries(ended).map(([id, at]) => [id, { ended: at }])), facts: [], log: [], rounds: 0, heard: [], chat: [], ticket: { text: '', ...ticket }, createdAt: 1, updatedAt: 1, ...more })
+  put('a', { [first.id]: morning - 50 * hour, [second.id]: morning - 2 * hour }, { key: 'OWN-1', title: 'Чеки' }, { merge: { url: 'https://git/mr/7' } })
+  put('b', { [first.id]: morning - 50 * hour }, { key: 'OWN-2', title: 'Старое' })
+  put('c', { [first.id]: morning - hour }, { key: 'PAY-1', tracker: 'jira', title: 'CORP-TITLE' })
+  const { id } = m.runner.submit({ crew: 'shop', dir: m.project, prompt: 'Поправь шапку' })
+  m.store.updateTask(id, { state: 'done' })
+  await m.ask('что я сделал со вчера?')
+  const told = m.heard[1].prompt
+  assert.match(told, new RegExp(`OWN-1 «Чеки»: ${second.title} \\(.*\\)\\. Сейчас: готово\\. https://git/mr/7`))
+  assert.doesNotMatch(told, /OWN-2|CORP-TITLE/)
+  assert.match(told, /PAY-1: рабочий тикет, закрыт для тебя/)
+  assert.match(told, /shop, «Поправь шапку» \(/)
 })
 
 test('a limit of the chat service does not leave rooms unread for ever', async () => {

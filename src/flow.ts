@@ -569,9 +569,8 @@ export class Flows {
       const failed = await failedRollout(service, gitlab.project, env, merge.mergedAt)
       if (failed && failed.id !== state.broken) {
         state.broken = failed.id
-        const why = [tr`выкатка на ${env} упала`, failed.url].filter(Boolean).join(': ')
-        state.bad = [[why, failed.log].filter(Boolean).join('\n\n')]
-        return { you: why }
+        state.bad = [[tr`выкатка на ${env} упала`, failed.url, failed.log].filter(Boolean).join('\n\n')]
+        return { you: [tr('упала'), failed.url].filter(Boolean).join(': ') }
       }
       return { wait: (step.every ?? 10) * MINUTE, note: tr`ждём выкатку на ${env}` }
     },
