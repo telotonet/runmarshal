@@ -129,7 +129,7 @@ test('the hook starts a task only for an allowed, idle, foreign session', async 
 test('launchd: the plist is escaped, up and down use bootstrap and bootout', async () => {
   const text = plist({ node: '/n/bin/node', cli: '/a&b/cli.ts', log: '/l', home: '/h' })
   assert.match(text, /\/a&amp;b\/cli\.ts<\/string><string>serve/)
-  assert.match(text, /\/opt\/homebrew\/bin:.*\/h\/\.local\/bin/)
+  assert.match(text, /\/opt\/homebrew\/bin:.*\/h\/\.local\/bin:\/h\/\.opencode\/bin/)
   process.env.BATON_HOME = dir()
   const file = join(dir(), 'x.plist')
   let loaded = false
@@ -147,6 +147,24 @@ test('launchd: the plist is escaped, up and down use bootstrap and bootout', asy
   assert.equal(await down({ exec, uid: 1 }), true)
   assert.equal(await down({ exec, uid: 1 }), false)
   await assert.rejects(up({ file, exec: (_, [verb]) => ({ status: verb === 'print' ? 1 : 5, stderr: 'no' }), uid: 1 }), /не запустил/)
+})
+
+test('launchd: the language once chosen stays when the service is started without it', async () => {
+  const { BATON_HOME, RUNMARSHAL_LANG } = process.env
+  const file = join(dir(), 'x.plist'), exec = (_: string, [verb]: string[]) => ({ status: verb === 'print' ? 1 : 0, stderr: '' })
+  try {
+    process.env.BATON_HOME = dir()
+    delete process.env.RUNMARSHAL_LANG
+    await up({ file, exec, uid: 1 })
+    assert.doesNotMatch(readFileSync(file, 'utf8'), /RUNMARSHAL_LANG/)
+    process.env.RUNMARSHAL_LANG = 'ru'
+    await up({ file, exec, uid: 1 })
+    delete process.env.RUNMARSHAL_LANG
+    await up({ file, exec, uid: 1 })
+    assert.match(readFileSync(file, 'utf8'), /<key>RUNMARSHAL_LANG<\/key><string>ru</)
+  } finally {
+    for (const [name, value] of Object.entries({ BATON_HOME, RUNMARSHAL_LANG })) if (value === undefined) delete process.env[name]; else process.env[name] = value
+  }
 })
 
 test('launchd: another home is another service, so it never stops the owner\'s one', () => {

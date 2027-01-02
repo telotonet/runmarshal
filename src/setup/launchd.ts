@@ -25,12 +25,12 @@ export function stableNode(node: string): string {
   return existsSync(stable) && realpathSync(stable) === realpathSync(node) ? stable : node
 }
 
-export function plist(options: { node: string, cli: string, log: string, home?: string, batonHome?: string }): string {
-  const { node, cli, log, home = homedir(), batonHome } = options
+export function plist(options: { node: string, cli: string, log: string, home?: string, batonHome?: string, language?: string }): string {
+  const { node, cli, log, home = homedir(), batonHome, language } = options
   const xml = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
   const string = (value: string) => `<string>${xml(value)}</string>`
   const path = [...new Set([dirname(node), '/opt/homebrew/bin', '/opt/homebrew/sbin', join(home, '.local/bin'), join(home, '.opencode/bin'), '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin'])]
-  const env = { PATH: path.join(':'), ...(foreignHome() && { HOME: home }), ...(batonHome && { BATON_HOME: batonHome }) }
+  const env = { PATH: path.join(':'), ...(foreignHome() && { HOME: home }), ...(batonHome && { BATON_HOME: batonHome }), ...(language && { RUNMARSHAL_LANG: language }) }
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -67,7 +67,9 @@ export async function up(options: Options = {}): Promise<void> {
   const { log } = paths()
   mkdirSync(dirname(log), { recursive: true, mode: 0o700 })
   mkdirSync(dirname(file), { recursive: true })
-  const content = plist({ node: stableNode(process.execPath), cli, log, batonHome: process.env.BATON_HOME })
+  // Once chosen, the language stays when somebody restarts the service without it.
+  const language = process.env.RUNMARSHAL_LANG || /<key>RUNMARSHAL_LANG<\/key><string>(\w+)</.exec(readText(file) ?? '')?.[1]
+  const content = plist({ node: stableNode(process.execPath), cli, log, batonHome: process.env.BATON_HOME, language })
   const changed = readText(file) !== content
   const loaded = exec('launchctl', ['print', `${domain(uid)}/${label()}`]).status === 0
   if (loaded && !changed) return
