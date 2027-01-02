@@ -14,7 +14,7 @@ const PAGE_ROUTES = new Set([
   'GET registry', 'POST registry',
   'POST missions', 'GET canvas', 'POST canvas', 'DELETE canvas/:id',
   'POST orders', 'GET charts', 'POST charts', 'DELETE charts/:id',
-  'GET external', 'GET graph', 'GET board', 'GET events', 'GET tasks', 'GET tasks/:id', 'GET tasks/:id/result', 'GET tasks/:id/handover', 'GET tasks/:id/talk',
+  'GET external', 'GET graph', 'GET board', 'GET events', 'GET tasks', 'GET tasks/:id', 'GET tasks/:id/result', 'GET tasks/:id/work', 'GET tasks/:id/handover', 'GET tasks/:id/talk',
   'POST tasks/:id/stop', 'POST tasks/:id/resume', 'POST tasks/:id/say', 'POST tasks/:id/switch', 'POST tasks/:id/undo', 'POST tasks/:id/accept', 'POST tasks/:id/reject', 'POST tasks/:id/forget',
   'GET crews/:id/memory',
   'POST heal', 'POST links', 'DELETE links/:id', 'GET links/:id/news', 'POST say', 'PUT exclude', 'PUT crews/:id/exclude', 'GET crews/:id/permit', 'POST crews/:id/permit', 'GET crews/:id/connections',

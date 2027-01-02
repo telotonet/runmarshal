@@ -158,6 +158,6 @@ test('what went on while the owner was away: what has ended or broken, newest fi
   const log = (at: number, text: string, tone?: string) => ({ at, text, tone })
   const office = { crews: [{ id: 'shop', name: 'Лавка' }], ended: [{ id: 't1', title: 'Давняя', crew: 'shop', state: 'done', at: 5 }, { id: 't2', title: 'Сборка', crew: 'shop', state: 'failed', note: 'упала', at: 20 }],
     runs: [{ id: 'r1', state: 'done', ticket: { key: 'A-1', title: 'Оплата' }, log: [log(12, 'Ревью: слит', 'good'), log(30, 'Готово', 'good')] }, { id: 'r2', state: 'you', ticket: { title: 'Чеки' }, log: [log(22, 'Сделать: готово', 'good'), log(25, 'нужно ваше «да»', 'you')] }] } as unknown as OfficeView
-  assert.deepEqual(missed({ office, away: 10 }).map(({ state, sign, title, note }) => [state, sign, title, note]), [['done', 'A-1', 'Оплата', 'Готово'], ['bad', 'Лавка', 'Сборка', 'упала']])
+  assert.deepEqual(missed({ office, away: 10 }).map(({ state, sign, title, note, kind, id }) => [state, sign, title, note, kind, id]), [['done', 'A-1', 'Оплата', 'Готово', 'run', 'r1'], ['bad', 'Лавка', 'Сборка', 'упала', 'work', 't2']])
   assert.deepEqual(missed({ office }), [])
 })

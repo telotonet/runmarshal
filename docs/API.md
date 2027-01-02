@@ -94,6 +94,7 @@ curl -H "$H" $B/api/probe -d '{"ai":"codex"}'                                # �
 
 ```sh
 curl -H "$H" "$B/api/tasks/ID/result?wait=45"   # ждёт до 45 с: state, confirmed, note, answer, criteria, check, files, steps
+curl -H "$H" $B/api/tasks/ID/work               # result, строки файлов и stops: кто что делал
 curl -H "$H" $B/api/tasks/ID/handover           # работа в отдельной копии: что просили, что вышло, файлы со строками
 curl -H "$H" -X POST $B/api/tasks/ID/accept     # принять: в папку или новой веткой; 409 с причиной, если ничего не тронуто
 # что-то не сохранить (lost в handover): -d '{"agreed":["путь"]}' с путями, с потерей которых владелец согласен

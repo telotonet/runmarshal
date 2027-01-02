@@ -228,6 +228,7 @@ test('lead, two builders, check, review, correction, review: one task and one me
   const range = /git diff (\w+ \w+)/.exec(review)![1]
   assert.match(execFileSync('git', ['diff', ...range.split(' ')], { cwd: dir, encoding: 'utf8' }), /\+часть 2/)
   assert.deepEqual(await w.runner.changes(id), ['part1', 'part2', 'part3'])
+  assert.deepEqual((await w.runner.diffs(id))!.map(({ path, added, lines }) => [path, added, lines!.at(-1)]), [['part1', 1, '+часть 1'], ['part2', 1, '+часть 2'], ['part3', 1, '+часть 3']])
 })
 
 test('the course goes forward step by step, and the conversation tells who has handed over what', async () => {

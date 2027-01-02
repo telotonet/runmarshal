@@ -7,7 +7,7 @@ import type { Child } from './parts.ts'
 import { reader } from './live.ts'
 import { door, kept } from './kept.ts'
 import { enter, local, reopen, requestPage, ticket } from './peers.ts'
-import { agentsView, crewPanel, projectPanel, sessionPanel } from './marshal-agents.ts'
+import { agentsView, crewPanel, projectPanel, sessionPanel, workPanel } from './marshal-agents.ts'
 import { homeView, isBusy } from './marshal-chat.ts'
 import { callOwner, calls } from './marshal-call.ts'
 import { openFind } from './marshal-find.ts'
@@ -30,7 +30,7 @@ const SETUP = ['look', 'crews', 'flows', 'time', 'keys', 'memory', 'skills']
 const PANELS: Record<Panel['kind'], (host: Host, panel: Panel) => Child[] | undefined> = {
   run: (host, { id }) => runPanel(host, id!), step: (host, { id, at }) => stepPanel(host, id!, at!), flow: (host, { id }) => flowPanel(host, id),
   session: (host, { id }) => sessionPanel(host, id!), crew: (host, { id }) => crewPanel(host, id!), check: (host, { id }) => checkPanel(host, id!), project: host => projectPanel(host), tie: tiePanel,
-  setup: (host, { id }) => setupPanel(host, id!), source: (host, { id, to }) => sourcePanel(host, id, to), accept: (host, { id }) => acceptPanel(host, id!),
+  setup: (host, { id }) => setupPanel(host, id!), source: (host, { id, to }) => sourcePanel(host, id, to), accept: (host, { id }) => acceptPanel(host, id!), work: (host, { id }) => workPanel(host, id!),
 }
 class Locked extends Error {}
 

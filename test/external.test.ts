@@ -29,6 +29,8 @@ test('OpenCode v2: read-only live trees, cycles, stale work, private data and li
   add.run('f', 'e', 'cycle', 1, 11, null)
   add.run('g', 'h', 'secret', 1, 11, null)
   add.run('h', null, 'baton a2b3', 1, 11, null)
+  add.run('i', null, 'baton a2b3-3', 1, 11, null)
+  add.run('j', null, 'baton', 1, 11, null)
   db.exec('begin immediate; update session_v2 set time_archived=1')
   const snap = outside(new Set(), file, 700010)
   assert.equal(snap.sessions.length, 6)

@@ -48,7 +48,8 @@ export function outside(owned: Set<string>, file = join(process.env.XDG_DATA_HOM
       ORDER BY m.seq DESC,p.ordinal DESC LIMIT 1`)
     const sessions: Outside[] = []
     const hidden = new Set(owned)
-    for (const r of rows) if (/^baton [a-z][2-9][a-z][2-9]$/.test(String(r.title))) hidden.add(String(r.id))
+    // Steps of crews by the number of the task, and short questions of the service itself, which have none.
+    for (const r of rows) if (/^baton( [a-z][2-9][a-z][2-9](-\d+)*)?$/.test(String(r.title))) hidden.add(String(r.id))
     for (let i = 0; i < rows.length; i++) {
       const size = hidden.size
       for (const r of rows) if (r.parent_id && hidden.has(String(r.parent_id))) hidden.add(String(r.id))

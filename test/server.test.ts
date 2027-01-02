@@ -103,6 +103,7 @@ const deps: Deps = {
     reject: async id => { asked.push(['reject', id]) },
     handover: async id => ({ id, title: 'x', state: 'done', to: 'folder', asked: 'x', said: [], facts: [], files: [], along: [], lost: [] }),
     changes: async () => ['calc.py'],
+    diffs: async () => [{ path: 'calc.py', kind: 'changed' as const, added: 1, removed: 0, lines: ['@@ -1 +1 @@', '+print(4)'] }],
     tick: () => { asked.push(['tick']) },
   },
 }
@@ -704,6 +705,8 @@ test('a task for a crew: what is passed on, waiting for the result, undo', async
   assert.equal(now.body.state, 'queued')
   const later = (await call('GET', `/api/tasks/${task.id}/result?wait=45`)).body
   assert.deepEqual([later.state, later.files, later.check, later.steps], ['done', ['calc.py'], 'проверки нет', []])
+  const whole = (await call('GET', `/api/tasks/${task.id}/work`)).body
+  assert.deepEqual([whole.state, whole.files[0].lines[1], whole.stops, typeof whole.at], ['done', '+print(4)', [], 'number'], 'the same with the lines and the way')
   assert.equal(store.listenerCount('task'), 0, 'nobody keeps listening')
   store.updateTask(task.id, { check: 'npm test', checks: [{ at: 1, step: 's', ok: false }] })
   assert.equal((await call('GET', `/api/tasks/${task.id}/result?wait=x`)).body.check, 'не прошла')
@@ -766,7 +769,7 @@ test('the page: a code works once and gives a token that can do little', async (
   const as = (method: string, path: string, body?: unknown, headers = {}) => call(method, path, body, { authorization: `Bearer ${page}`, ...headers })
   const { body: task } = await call('POST', '/api/tasks', { dir: project, prompt: 'p' })
   const may: [string, string, unknown?][] = [
-    ['GET', '/api/graph'], ['GET', '/api/tasks'], ['GET', `/api/tasks/${task.id}`], ['GET', `/api/tasks/${task.id}/result`],
+    ['GET', '/api/graph'], ['GET', '/api/tasks'], ['GET', `/api/tasks/${task.id}`], ['GET', `/api/tasks/${task.id}/result`], ['GET', `/api/tasks/${task.id}/work`],
     ['POST', `/api/tasks/${task.id}/stop`], ['POST', `/api/tasks/${task.id}/say`, { text: 'x' }], ['POST', `/api/tasks/${task.id}/switch`, {}], ['POST', `/api/tasks/${task.id}/undo`],
     ['GET', `/api/tasks/${task.id}/handover`], ['POST', `/api/tasks/${task.id}/accept`], ['POST', `/api/tasks/${task.id}/reject`],
     ['POST', '/api/heal', {}], ['PUT', '/api/exclude', { add: ['claude'] }], ['PUT', '/api/crews/x/exclude', { add: ['codex'] }],

@@ -974,6 +974,18 @@ export function demoDesk(graph: Graph, words = demoWords(graph)) {
       }
       case 'POST tasks/:id/say': return sayToTask(key, body.text)
       case 'GET tasks': return kept(crew!).filter(({ state }) => !query.get('state') || state === query.get('state'))
+      case 'GET tasks/:id/work': {
+        const crew = graph.crews.find(({ recent }) => recent.some(({ id }) => id === key)), item = crew?.recent.find(({ id }) => id === key)
+        if (!item) return undefined
+        const stop = (n: number, id: string, kind: Stop['kind'], title: string, who: string, ms: number, line: string): Stop => ({ n, id, kind, title, who, state: 'done', ms, line, spent: { tokens: ms / 12 } })
+        return {
+          id: key, title: item.title, state: item.state, note: item.note, at: item.at, check: tr('прошла'),
+          answer: tr('Кнопка оплаты пряталась под клавиатурой. Теперь она **всегда видна**, проверено на трёх размерах экрана.'),
+          criteria: [{ text: tr('С телефона можно оплатить заказ'), met: 'yes', how: tr('прошёл оплату на экране 375 точек') }, { text: tr('На компьютере ничего не поменялось'), met: 'yes', how: tr('сравнил снимки до и после') }],
+          files: [{ path: 'src/pay/button.css', kind: 'changed', added: 2, removed: 1, lines: ['@@ -4,2 +4,3 @@ .pay', '-  position: absolute;', '+  position: sticky;', '+  bottom: env(keyboard-inset-height, 0);'] }] satisfies FileDiff[],
+          stops: [stop(1, `${key}-1`, 'plan', tr('План'), tr('Ведущий'), 120_000, tr('План готов, шагов: 1')), stop(2, `${key}-2`, 'build', tr('Кнопка оплаты'), tr('Исполнитель'), 540_000, tr('Кнопка больше не прячется')), stop(3, 'check', 'check', tr('Проверка'), '', 60_000, tr('всё прошло'))],
+        }
+      }
       case 'GET tasks/:id': {
         const found = find(key)
         if (query.get('limit') === '400') { const at = Date.now(), entry = (ago: number, kind: string, text: string) => ({ at: at - ago * 1000, leg: 0, agent: 'claude', kind, text }); return { legs: [], journal: [entry(300, 'text', tr('Смотрю, как сейчас считается сумма.')), entry(280, 'tool', 'Read: src/total.ts'), entry(250, 'tool', 'Edit: src/total.ts'), entry(200, 'text', tr('Скидка теперь вычитается **до доставки**, тест добавил.'))] } }

@@ -24,7 +24,7 @@ import { closedInside, forgetProjects, foundProjects } from './found.ts'
 import type { ServedEvent } from './gateway/engine.ts'
 import { boardOf } from './board.ts'
 import { goalResult, goalView, inGoal } from './goal.ts'
-import { aiName, buildGraph, waitsAnswer } from './graph.ts'
+import { aiName, buildGraph, waitsAnswer, wayOf } from './graph.ts'
 import { managedFile, oneProject, samePlace } from './guard.ts'
 import { capital, reasonText, remedy, serviceName, signIn, when } from './handoff.ts'
 import { Health, readFailure } from './health.ts'
@@ -55,7 +55,7 @@ import { helperRows, newsRow, rowOf, talkOf } from './talk.ts'
 import { NAMELESS } from './words.ts'
 import { calledBy, factsOf, findService, forgetFacts, isRecognized, mayUse, probe, put, ready, setApart, throughOf } from './through.ts'
 import { GatewayError } from './types.ts'
-import type { Ais, Area, Candidate, ChatEvent, ChatRequest, Config, CrewConfig, CrewNews, FailKind, Failure, Graph, Handover, Helper, JournalEntry, KnowledgeItem, Leg, LiveNode, ModelConfig, Place, ProviderConfig, RoleId, Session, TalkRow, Task, TaskState, Through } from './types.ts'
+import type { Ais, Area, Candidate, ChatEvent, ChatRequest, Config, CrewConfig, CrewNews, FailKind, Failure, FileDiff, Graph, Handover, Helper, JournalEntry, KnowledgeItem, Leg, LiveNode, ModelConfig, Place, ProviderConfig, RoleId, Session, TalkRow, Task, TaskState, Through } from './types.ts'
 import { projects } from './jira.ts'
 import { connectTracker, removeTracker, trackerOf, trackerViews } from './trackers.ts'
 import { PageAccess, pageFile, pageMay, pageOnly, sameToken } from './ui.ts'
@@ -119,6 +119,7 @@ export interface Deps {
     reject(id: string): unknown
     handover(id: string): Promise<Handover>
     changes(id: string): Promise<string[] | undefined>
+    diffs(id: string): Promise<FileDiff[] | undefined>
     tick(): unknown
   }
   callUpstream(candidate: Candidate, request: ChatRequest, signal: AbortSignal): AsyncGenerator<ChatEvent>
@@ -1539,6 +1540,10 @@ async function api(deps: Deps, req: IncomingMessage, res: ServerResponse, url: U
       case 'GET tasks/:id/result': {
         await finished(store, id!, Math.min(Number(url.searchParams.get('wait')) || 0, MAX_WAIT), res)
         return ok(await taskResult(deps, id!))
+      }
+      case 'GET tasks/:id/work': {
+        const config = getConfig(), known = task!.crew !== undefined && Object.hasOwn(config.crews, task!.crew)
+        return ok({ ...await taskResult(deps, id!), at: task!.updatedAt, files: await runner.diffs(id!).catch(() => undefined), stops: known && task!.mode !== 'goal' ? wayOf(config, store, health, task!).stops : [] })
       }
       case 'GET tasks/:id/handover': return ok(await runner.handover(id!))
       case 'GET tasks/:id/talk': return ok(talkOf(store, task!, limitOf(url, 60), Number(url.searchParams.get('before')) || undefined,

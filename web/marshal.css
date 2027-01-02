@@ -385,6 +385,14 @@ details > .form, details > ul { margin-top: 12px; }
 #drawer > .text { align-self: flex-start; }
 #drawer > .acts, #drawer .foot .acts { display: flex; }
 .need-box { border: 1px solid var(--signal); border-radius: 6px; padding: 16px; }
+#drawer header > .text { justify-self: start; }
+.signs { list-style: none; padding: 0; display: grid; gap: 8px; }
+.signs li { position: relative; padding-left: 26px; }
+.signs li::before { content: '·'; position: absolute; left: 4px; color: var(--ink-3); font-weight: 700; }
+.signs .done::before { content: '✓'; color: var(--go); }
+.signs .bad::before { content: '×'; color: var(--bad); }
+.signs b { font-weight: 500; }
+.signs p { margin: 2px 0 0; color: var(--ink-3); font-size: calc(13px * var(--k)); }
 .steps { list-style: none; padding: 0; display: grid; }
 .steps li { position: relative; padding: 4px 0 10px 26px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; }
 .steps li::before { content: ''; position: absolute; left: 3px; top: 9px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--line); background: var(--strip); z-index: 1; }

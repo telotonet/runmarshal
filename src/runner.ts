@@ -15,7 +15,7 @@ import { changesOf } from './facts.ts'
 import { chartHint, chartRequested, publishChart } from './charts.ts'
 import { checkGoalCrews, crewFrom, GOAL_AGREEMENT_MAX, GOAL_CREWS_MAX, GOAL_CREWS_MIN, GOAL_FROM_LEAD, GOAL_HALTED, goalAgreementText, goalHandover, goalNext, goalResult, goalVoice, goalView, isApplied, isGoalLead, isGoalOver, isGoalRoot, isGoalStep, mayTake, readAgreement, readJoint } from './goal.ts'
 import type { GoalHandoverInput, GoalNext, GoalPart, GoalState } from './goal.ts'
-import { addWorktree, bring, carry, changedFiles, changedSince, checkCarry, cloneModules, commitBranch, commitNext, countedFrom, filesNow, HalfWritten, inGit, isKey, lacking, mend, obstacle, onesided, removeBranch, removeWorktree, renew, resolveRef, restoreWorktree, snapshot, summary, takeBack, taken, unjoined, workRoot, worktreePath } from './git.ts'
+import { addWorktree, bring, carry, changedFiles, changedSince, checkCarry, cloneModules, commitBranch, commitNext, countedFrom, fileDiffs, filesNow, HalfWritten, inGit, isKey, lacking, mend, obstacle, onesided, removeBranch, removeWorktree, renew, resolveRef, restoreWorktree, snapshot, summary, takeBack, taken, unjoined, workRoot, worktreePath } from './git.ts'
 import type { GitSummary } from './git.ts'
 import { blockReason, buildPrompt, capital, clip, clipLine, isOurs, NOT_INSTALLED, reasonText, remedy, RESERVED, times, verdict, when } from './handoff.ts'
 import { busyWith } from './graph.ts'
@@ -36,7 +36,7 @@ import { isReader, ownRoles, roleOf } from './roles.ts'
 import { redact, redactAnswer } from './secrets.ts'
 import { packSkills, skillsFor } from './skills.ts'
 import type { Store } from './store.ts'
-import type { AgentConfig, AgentDriver, AgentEvent, AgentType, Ais, CheckRun, Config, Copy, CrewNews, FailKind, Failure, Handover, JournalEntry, Leg, Level, Link, Reason, RoleId, RunSkills, Task, TaskState, Usage } from './types.ts'
+import type { AgentConfig, AgentDriver, AgentEvent, AgentType, Ais, CheckRun, Config, Copy, CrewNews, FailKind, Failure, FileDiff, Handover, JournalEntry, Leg, Level, Link, Reason, RoleId, RunSkills, Task, TaskState, Usage } from './types.ts'
 import { plainFailure, ProjectClosed, workTask } from './work.ts'
 
 const MINUTE = 60_000
@@ -1419,6 +1419,12 @@ export class Runner {
     const task = this.owner(id)
     const range = existsSync(task.project) ? await this.range(task) : undefined
     return range && changedFiles(task.project, range.before, range.after)
+  }
+
+  /** The same with the lines, for the owner to look at. */
+  async diffs(id: string): Promise<FileDiff[] | undefined> {
+    const task = this.owner(id), range = existsSync(task.project) ? await this.range(task) : undefined
+    return range && (await fileDiffs(task.project, range.before, range.after)).map(file => ({ ...file, lines: file.lines?.map(redact) }))
   }
 
   // Takes a health key or a plain name of an agent or a provider. An agent is healed together with its account.

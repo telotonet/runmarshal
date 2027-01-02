@@ -2730,6 +2730,8 @@ const labels: Record<string, string> = {
   "Я вошёл, проверить": "I have signed in, check",
   "Пока никто не вошёл.": "Nobody has signed in yet.",
   "Нашёл, можно писать": "Found, you can write now",
+  "Кто что делал": "Who did what",
+  "Весь ответ команды": "The team's whole answer",
 }
 
 function translate(text: string): string {

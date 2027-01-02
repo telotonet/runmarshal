@@ -117,10 +117,10 @@ export function working(host: Host): HTMLElement[] {
 }
 
 /** What has ended or gone wrong since the owner was last here. What goes on and what waits for him stand apart. */
-export function missed({ office, away = Infinity }: Pick<Host, 'office' | 'away'>): { state: Mark, kind: 'crew' | 'run', id?: string, sign: string, title: string, note: string, at: number }[] {
+export function missed({ office, away = Infinity }: Pick<Host, 'office' | 'away'>): { state: Mark, kind: 'work' | 'run', id?: string, sign: string, title: string, note: string, at: number }[] {
   const names = new Map(office.crews.map(({ id, name }) => [id, name]))
   return [
-    ...office.ended.map(({ crew, state, title, note = '', at }) => ({ state: (state === 'done' ? 'done' : 'bad') as Mark, kind: 'crew' as const, id: crew, sign: names.get(crew ?? '') ?? '', title, note, at })),
+    ...office.ended.map(({ id, crew, state, title, note = '', at }) => ({ state: (state === 'done' ? 'done' : 'bad') as Mark, kind: 'work' as const, id, sign: names.get(crew ?? '') ?? '', title, note, at })),
     ...office.runs.flatMap(({ id, state, ticket, log }) => {
       const last = log.findLast(({ at, tone }) => at > away && (tone === 'good' || tone === 'bad'))
       return last && (state === 'done' || last.tone === 'bad') ? [{ state: (state === 'done' ? 'done' : 'bad') as Mark, kind: 'run' as const, id, sign: ticket.key ?? '', title: ticket.title, note: last.text, at: last.at }] : []

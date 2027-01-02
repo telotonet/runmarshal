@@ -20,7 +20,7 @@ import { ownRoles, roleOf } from './roles.ts'
 import { skillNames } from './skills.ts'
 import { sourcesOf, sourceTroubles } from './sources.ts'
 import type { Store } from './store.ts'
-import type { AgentConfig, AllLimits, Candidate, Config, Graph, GraphCrew, GraphMember, HealthRow, Helper, JournalEntry, Leg, LimitWindow, NodeState, OwnRole, Reason, Resource, Task, TaskState } from './types.ts'
+import type { AgentConfig, AllLimits, Candidate, Config, Course, Graph, GraphCrew, GraphMember, HealthRow, Helper, JournalEntry, Leg, LimitWindow, NodeState, OwnRole, Reason, Resource, Task, TaskState } from './types.ts'
 import { deedWords } from './words.ts'
 
 // What the page and Telegram draw. Everything is read from the database, nothing is remembered here.
@@ -284,6 +284,14 @@ const brief = (config: Config, store: Store, task: Task): GraphCrew['recent'][nu
   ({ id: task.id, title: cut(task.title, 120), state: task.state, ...(task.note && { note: cut(capital(task.note), 200) }), at: task.updatedAt, ...acceptedOf(task), ...refused(config, store, task),
     ...(task.ticket && unbegun(task) && { key: task.ticket.key, title: cut(`${task.ticket.key} ${task.ticket.title}`, 120) }),
     ...(task.source !== undefined && !task.asks && !unbegun(task) && { report: reportOf(task, store.steps(task.id)) }) })
+
+/** The way of one task of a crew from hand to hand, also of a task that is long over. */
+export function wayOf(config: Config, store: Store, health: Health, root: Task): Course {
+  const id = root.crew!, steps = store.steps(root.id), limits = limitsOf(config, id), legs = remembered(store)
+  const { members, place } = team(config, store, health, id, root, steps, legs, limits)
+  const policy = policyOf(config, { crew: id, task: root, linked: store.linkedTo(id).map(link => link.from) })
+  return courseOf({ root, steps, limits, own: ownRoles(config, id), checking: members.some(({ state }) => state === 'checking'), place, legs, spent: () => undefined, ai: leg => aiName(config, health, leg, policy) })
+}
 
 function crewView(config: Config, store: Store, health: Health, id: string, live?: Speaker): GraphCrew {
   const crew = config.crews[id]

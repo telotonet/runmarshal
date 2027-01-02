@@ -6,7 +6,7 @@ import type { OfficeView } from '../src/office.ts'
 import type { Graph } from '../src/types.ts'
 import type { Section } from './settings.ts'
 
-export type Panel = { kind: 'run' | 'step' | 'flow' | 'session' | 'crew' | 'project' | 'check' | 'tie' | 'setup' | 'source' | 'accept', id?: string, at?: number, to?: string }
+export type Panel = { kind: 'run' | 'step' | 'flow' | 'session' | 'crew' | 'project' | 'check' | 'tie' | 'setup' | 'source' | 'accept' | 'work', id?: string, at?: number, to?: string }
 export interface Host {
   office: OfficeView
   graph: Graph

@@ -6,9 +6,10 @@ import { ago, area, clock, day, empty, field, forget, head, input, main, quiet, 
 import type { Host, Mark } from './marshal-parts.ts'
 import type { Outside } from '../src/external.ts'
 import { actionOf } from './outside.ts'
+import { fileList } from './accept.ts'
 import { helperName, helpersOf } from './marshal-map.ts'
 import type { Pair } from '../src/reach.ts'
-import type { FoundProjects, GraphCrew, GraphMember, NodeState } from '../src/types.ts'
+import type { Criterion, FileDiff, FoundProjects, GraphCrew, GraphMember, NodeState, Stop } from '../src/types.ts'
 import { span, stateLine, tokensLine, voiceLine } from './graph.ts'
 
 // Every agent on this Mac: the crews, and the sessions the owner has opened himself in other programs. Any two of those can be tied.
@@ -131,6 +132,9 @@ export function sessionPanel(host: Host, id: string): Child[] | undefined {
   ]
 }
 
+interface Told { title: string, state: string, note?: string, answer?: string, at: number, criteria: Criterion[], files?: FileDiff[], stops: Stop[] }
+let result: { id: string, at: number, told?: Told, error?: string } | undefined
+const opened = new Set<string>(), openedFiles = new Set<string>()
 let looked: { crew: string, step: string } | undefined, work: { id: string, at: number, entries?: Entry[], error?: string } | undefined
 const MARK: Partial<Record<NodeState, string>> = { done: 'done', working: 'now', checking: 'now', you: 'you', failed: 'bad' }
 
@@ -142,13 +146,16 @@ export function nowLine(member: GraphMember | undefined, now = Date.now()): stri
 /** The way of a task from hand to hand: what came out of each part, and by a click all that was done in it. */
 function stages(host: Host, crew: GraphCrew): Child {
   const stops = crew.task?.course?.stops
-  if (!stops?.length) return el('ol', 'steps', ...crew.members.filter(({ state, role }) => state !== 'idle' || role !== 'builder').map(member => el('li', member.state === 'done' ? 'done' : member.state === 'working' || member.state === 'checking' ? 'now' : member.state === 'you' ? 'you' : member.state === 'failed' ? 'bad' : 'next', el('b', '', member.title), el('small', '', [member.doing ?? member.result ?? MEMBER[member.state], member.agent && (member.model && member.model !== member.agent ? `${member.agent} · ${member.model}` : member.agent)].filter(Boolean).join(' · ')))))
+  if (stops?.length) return way(host, crew.id, stops, crew.members)
+  return el('ol', 'steps', ...crew.members.filter(({ state, role }) => state !== 'idle' || role !== 'builder').map(member => el('li', member.state === 'done' ? 'done' : member.state === 'working' || member.state === 'checking' ? 'now' : member.state === 'you' ? 'you' : member.state === 'failed' ? 'bad' : 'next', el('b', '', member.title), el('small', '', [member.doing ?? member.result ?? MEMBER[member.state], member.agent && (member.model && member.model !== member.agent ? `${member.agent} · ${member.model}` : member.agent)].filter(Boolean).join(' · ')))))
+}
+function way(host: Host, key: string, stops: Stop[], members: GraphMember[] = []): Child {
   const now = stops.find(({ state }) => state === 'working' || state === 'checking')
   return el('ol', 'steps', ...stops.map(stop => {
-    const member = crew.members.find(({ id }) => id === stop.member), runs = stop === now, whole = !['plan', 'check', 'review', 'accept'].includes(stop.id), open = looked?.crew === crew.id && looked.step === stop.id
+    const member = members.find(({ id }) => id === stop.member), runs = stop === now, whole = !['plan', 'check', 'review', 'accept'].includes(stop.id), open = looked?.crew === key && looked.step === stop.id
     const about = [stop.kind === 'plan' || stop.kind === 'build' ? stop.who : '', runs && stop.since ? span(Date.now() - stop.since) : stop.ms ? span(stop.ms) : '', tokensLine(stop.spent)].filter(Boolean).join(' · ')
     const line = runs ? nowLine(member) ?? stop.line : stop.line
-    return el('li', MARK[stop.state] ?? 'next', whole && stop.state !== 'next' ? button(stop.title, 'text', () => { looked = open ? undefined : { crew: crew.id, step: stop.id }; host.draw() }) : el('b', '', stop.title),
+    return el('li', MARK[stop.state] ?? 'next', whole && stop.state !== 'next' ? button(stop.title, 'text', () => { looked = open ? undefined : { crew: key, step: stop.id }; host.draw() }) : el('b', '', stop.title),
       about && el('small', '', about), line && el('p', '', line), open && record(host, stop.id))
   }))
 }
@@ -163,6 +170,24 @@ function record(host: Host, id: string): HTMLElement {
 }
 
 const MEMBER: Record<string, string> = { working: tr('работает'), checking: tr('проверяет'), next: tr('следующий'), waiting: tr('ждёт'), you: tr('ждёт вас'), failed: tr('сбой'), done: tr('готово'), idle: tr('свободен') }
+/** All that is left of a task: what came out, what has changed, and the work of each. */
+export function workPanel(host: Host, id: string): Child[] {
+  if (result?.id !== id || result.at < Date.now() - 15_000) {
+    const now = result = { id, at: Date.now(), told: result?.id === id ? result.told : undefined } as NonNullable<typeof result>
+    void host.api(`/api/tasks/${encodeURIComponent(id)}/work`).then(told => { now.told = told }, error => { now.error = error.message }).then(() => { if (result === now) host.draw() })
+  }
+  const { told, error } = result
+  if (!told) return [el('p', 'none', error ?? tr('Читаю…'))]
+  const { title, note, answer, criteria, files, stops, state } = told, crew = host.graph.crews.find(({ recent, task }) => task?.id === id || recent.some(item => item.id === id))
+  return [
+    el('header', '', crew && button(crew.name, 'text', () => host.open({ kind: 'crew', id: crew.id })), el('h2', '', title), el('p', state === 'failed' ? 'wrong' : '', note), el('small', '', ago(told.at))),
+    criteria.length > 0 && el('ul', 'signs', ...criteria.map(({ text, met, how }) => el('li', met === 'yes' ? 'done' : met === 'no' ? 'bad' : 'next', el('b', '', text), how && el('p', '', how)))),
+    files && el('section', 'part files', el('h3', '', tr('Что изменилось')), fileList(files, opened, id, openedFiles)),
+    stops.length > 0 && el('section', 'part', el('h3', '', tr('Кто что делал')), way(host, id, stops)),
+    answer && foldAs(`answer-${id}`, tr('Весь ответ команды'), false, rich(answer)),
+  ]
+}
+
 export function crewPanel(host: Host, id: string): Child[] | undefined {
   const crew = host.graph.crews.find(crew => crew.id === id)
   if (!crew) return
@@ -172,7 +197,7 @@ export function crewPanel(host: Host, id: string): Child[] | undefined {
     forget(say)
   }, fresh ? tr('Задача у команды') : tr('Передал'))
   return [
-    el('header', '', el('small', '', crew.project), el('h2', '', crew.name), crew.duty && el('p', '', crew.duty), crew.locked && el('p', 'need', crew.locked)),
+    el('header', '', crew.project !== crew.name && el('small', '', crew.project), el('h2', '', crew.name), crew.duty && el('p', '', crew.duty), crew.locked && el('p', 'need', crew.locked)),
     crew.locked && el('div', 'acts', button(tr('Кому можно отдавать код'), 'main', () => host.open({ kind: 'setup', id }))),
     busy && el('section', 'part', el('h3', '', task.title), el('p', '', task.step)),
     stages(host, crew),
@@ -180,7 +205,7 @@ export function crewPanel(host: Host, id: string): Child[] | undefined {
       el('div', 'acts', main(busy ? tr('Уточнить') : tr('Отдать'), () => send(!busy)), busy && quiet(tr('Новой задачей'), () => send(true)), busy && sure(tr('Остановить'), tr('Точно остановить?'), () => host.attempt(() => host.api(`/api/tasks/${encodeURIComponent(task.id)}/stop`, 'POST', {}))))),
     crew.inbox.length > 0 && el('section', 'part', el('h3', '', tr('Ждёт вас')), ...crew.inbox.map(({ id, title, note, asks }) => strip({ state: 'you', sign: '', title, note, open: () => asks ? host.go('you') : host.open({ kind: 'accept', id }) }))),
     plans.length > 0 && el('section', 'part', el('h3', '', tr('По расписанию')), ...plans.map(({ name, how, nextAt }) => strip({ state: 'next', sign: nextAt ? day(nextAt) : '', title: name, note: how, open: () => host.go('time') }))),
-    crew.recent.length > 0 && el('section', 'part', el('h3', '', tr('Недавно')), ...crew.recent.slice(0, 6).map(({ title, state, note, at }) => strip({ state: state === 'done' ? 'done' : state === 'failed' ? 'bad' : 'next', sign: '', title, note, at: ago(at) }))),
+    crew.recent.length > 0 && el('section', 'part', el('h3', '', tr('Недавно')), ...crew.recent.slice(0, 6).map(({ id, title, state, note, at }) => strip({ state: state === 'done' ? 'done' : state === 'failed' ? 'bad' : 'next', sign: '', title, note, at: ago(at), open: () => host.open({ kind: 'work', id }) }))),
     button(tr('Настройки команды'), 'text', () => host.open({ kind: 'setup', id })),
   ]
 }
