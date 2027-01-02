@@ -253,9 +253,9 @@ function toldPanel(host: Host, pair: Pair, name: (id: string) => string): Child[
 function toldView(host: Host, { id, said, state, at, doneAt, answer, error, read }: Letter, from: string, to: string): HTMLElement {
   // What the answer says to the other side stands below as a word of its own.
   const back = answer?.replace(/^[*_\s]*СОСЕДУ[*_]*\s*:[\s\S]*$/im, '').trim()
-  return el('article', 'letter', el('small', '', `${from} → ${to} · ${ago(at)}`), said ? rich(said) : el('p', 'none', tr`Справка о том, чем занята «${from}»`),
-    state === 'waits' ? el('div', 'acts', el('small', 'need', tr`Ждёт, пока «${to}» закончит ход`), button(tr('Не передавать'), 'text', () => void host.attempt(() => host.api(`/api/letters/${id}`, 'DELETE'))))
+  return el('article', 'letter', el('small', '', `${from} → ${to} · ${ago(at)}`), said ? rich(said) : el('p', 'none', tr('Короткая справка о своей работе')),
+    state === 'waits' ? el('div', 'acts', el('small', '', tr`Ждёт, пока «${to}» закончит ход`), button(tr('Не передавать'), 'text', () => void host.attempt(() => host.api(`/api/letters/${id}`, 'DELETE'))))
       : state === 'going' ? el('small', '', tr('Читает и отвечает…'))
       : state === 'failed' ? el('small', 'wrong', tr`Не дошло: ${error ?? ''}`)
-      : back && el('div', 'back', el('small', '', [tr`Ответ «${to}»`, ago(doneAt ?? at), read && tr`${tokensLine({ tokens: read })} токенов`].filter(Boolean).join(' · ')), rich(back)))
+      : back && el('div', 'heard', el('small', '', [tr`Ответ «${to}»`, ago(doneAt ?? at), read && tr`${tokensLine({ tokens: read })} токенов`].filter(Boolean).join(' · ')), rich(back)))
 }
