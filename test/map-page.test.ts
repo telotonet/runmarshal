@@ -8,6 +8,7 @@ import type { Pair } from '../src/reach.ts'
 import { demo, serve } from '../web/demo.ts'
 import { hasChrome, openChrome } from './chrome.ts'
 import { helpersOf, mapGraph } from '../web/marshal-map.ts'
+import { sessionGroups } from '../web/marshal-agents.ts'
 import { yesOrNo } from '../web/marshal-you.ts'
 
 // The map of the first screen: every agent of this Mac with its helpers, and what the owner does with them there.
@@ -33,6 +34,16 @@ test('a session stands on the map with its helpers, whoever has just finished st
   assert.equal(graph.crews.length, 1, 'what the server has sent is not changed')
   assert.equal(working(rows), 1, 'a session that waits for its helpers is at work, and it is one')
   assert.deepEqual(helpersOf([row('a', { parent: 'b' }), row('b', { parent: 'a' })], 'a').map(({ id }) => id), ['b'], 'a ring of parents has an end')
+})
+
+test('the sessions of the list stand under headings of time, and the empty ones stay out', () => {
+  const noon = new Date().setHours(12, 0, 0, 0)
+  const rows = [row('old', { state: 'idle', updated: noon - 72 * HOUR }), row('yesterday', { state: 'idle', updated: noon - 24 * HOUR }), row('morning', { state: 'idle', updated: noon - 3 * HOUR }), row('soon', { state: 'idle', updated: noon - HOUR }), row('working', { updated: noon })]
+  assert.deepEqual(sessionGroups(rows, noon).map(([word, list]) => [word, list.map(({ id }) => id)]), [
+    ['Сейчас', ['working']], ['Сегодня', ['soon', 'morning']], ['Вчера', ['yesterday']], ['Раньше', ['old']]])
+  assert.deepEqual(sessionGroups([row('night', { updated: noon - 24 * HOUR })], noon).map(([word]) => word), ['Сейчас'], 'a session at work counts as now, however old it is')
+  assert.deepEqual(sessionGroups([row('ahead', { state: 'idle', updated: noon + HOUR })], noon).map(([word]) => word), ['Сегодня'], 'a session from the future is one of today')
+  assert.deepEqual(sessionGroups([], noon), [])
 })
 
 type Page = Awaited<ReturnType<Awaited<ReturnType<typeof openChrome>>['open']>>
@@ -127,6 +138,28 @@ test('everybody stays in his place after a reload, those who were dragged too, a
   await page.run(`location.hash = 'agents'`)
   await page.until(`(() => { const box = [...document.querySelectorAll('details')].find(node => node.innerText.includes('Скрытые: 1')); if (box) box.open = true; const found = box && [...box.querySelectorAll('button')].find(node => node.textContent === 'Вернуть'); found?.click(); return found })()`)
   await page.until(`![...document.querySelectorAll('summary')].some(node => node.textContent.startsWith('Скрытые'))`)
+  await page.close()
+})
+
+test('the list of agents stands under headings of time, and the search keeps the headings of what is left', { skip: !hasChrome, timeout: 30_000 }, async () => {
+  const page = await open('')
+  await page.run(`location.hash = 'agents'; 0`)
+  await page.until(`document.querySelector('#main.agents')`)
+  const part = `[...document.querySelectorAll('#main.agents section.part')].find(node => node.querySelector('h2')?.textContent === 'Ваши сессии')`
+  await page.until(`${part} && ${part}.querySelector('h3')`)
+  const shown = await page.run<Array<[string, string]>>(`(() => { const part = ${part}, pairs = []; let word = ''; for (const node of part.children) { if (node.tagName === 'H3') word = node.textContent; else if (String(node.className).includes('strip')) pairs.push([word, node.querySelector('b')?.textContent]) } return pairs })()`)
+  // The demo sessions were last heard of minutes ago, so the day they fall in depends on when the test runs.
+  const word = (minutes: number) => Math.round((new Date(Date.now() - minutes * 60_000).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86400_000) === -1 ? 'Вчера' : 'Сегодня'
+  assert.deepEqual(shown, [['Сейчас', 'Новый формат ответа API'], [word(7), 'Витрина на новом API'], [word(21), 'Перенос базы на новый сервер'], [word(190), 'Поиск по заметкам']], 'the helpers stand under their lead and are not listed here')
+  const find = (text: string) => page.run(`(() => { const box = document.querySelector('#agents-find'); box.value = ${JSON.stringify(text)}; box.dispatchEvent(new Event('input', { bubbles: true })) })()`)
+  await find('нет такой сессии')
+  await page.until(`${part} && ${part}.querySelector('.none')`)
+  assert.deepEqual(await page.run<string[]>(`[...${part}.querySelectorAll('h3')].map(node => node.textContent)`), [])
+  assert.equal(await page.run(`${part}.querySelector('.none').textContent`), 'Ничего не нашлось.')
+  await find('Витрина на новом API')
+  await page.until(`${part} && ${part}.querySelectorAll('h3').length === 1`)
+  assert.deepEqual(await page.run<string[]>(`[...${part}.querySelectorAll('h3')].map(node => node.textContent)`), [word(7)])
+  assert.equal(await page.run(`${part}.querySelector('.strip b').textContent`), 'Витрина на новом API')
   await page.close()
 })
 

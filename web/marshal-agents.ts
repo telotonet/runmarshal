@@ -49,6 +49,17 @@ function linkBar(host: Host): HTMLElement | false {
 const crewState = (crew: GraphCrew): Mark => crew.state === 'you' ? 'you' : crew.state === 'failed' ? 'bad' : isBusy(crew) ? 'now' : 'next'
 export const crewNote = (crew: GraphCrew) => crew.locked ? tr('закрыт, пока вы не разрешите') : crew.task && (isBusy(crew) || crew.state === 'you') ? [crew.task.title, crew.task.step].filter(Boolean).join(' · ') : crew.queued ? tr`в очереди ${crew.queued}` : crew.duty || tr('свободна')
 
+/** The sessions of the owner by the time of their last word: the ones at work now, then today, yesterday and earlier. */
+export function sessionGroups(rows: Outside[], now = Date.now()): [string, Outside[]][] {
+  const groups: [string, Outside[]][] = [[tr('Сейчас'), []], [tr('Сегодня'), []], [tr('Вчера'), []], [tr('Раньше'), []]]
+  const today = new Date(now).setHours(0, 0, 0, 0)
+  for (const row of rows) {
+    const days = Math.round((new Date(row.updated).setHours(0, 0, 0, 0) - today) / 86400_000)
+    groups[row.state === 'busy' ? 0 : days >= 0 ? 1 : days === -1 ? 2 : 3][1].push(row)
+  }
+  return groups.filter(([, list]) => list.length > 0).map(([word, list]) => [word, list.sort((a, b) => b.updated - a.updated)])
+}
+
 export function agentsView(host: Host): Child[] {
   const { office, graph } = host, find = typed('agents-find').toLowerCase(), helpers = new Map<string, number>()
   for (const { parent } of office.sessions) if (parent) helpers.set(parent, (helpers.get(parent) ?? 0) + 1)
@@ -57,12 +68,18 @@ export function agentsView(host: Host): Child[] {
   const box = input('agents-find', '', { hint: tr('Проект, название, программа'), type: 'search' }), most = typed('agents-all') ? 200 : 12
   box.ariaLabel = tr('Найти сессию')
   box.addEventListener('input', host.draw)
+  const shown: Child[] = []
+  let last = ''
+  for (const [group, row] of sessionGroups(rows).flatMap(([group, list]) => list.map(row => [group, row] as const)).slice(0, most)) {
+    if (group !== last) { last = group; shown.push(el('h3', '', group)) }
+    shown.push(sessionRow(host, row, helpers.get(row.id) ?? 0))
+  }
   return [head(tr('Все агенты'), tr('То же, что на карте, но списком и за всё время.'), button(tr('На карту'), '', () => host.go('map'))),
     linkBar(host),
     office.pairs.length > 0 && !linking && el('section', 'part', el('h2', '', tr('Связаны')), el('div', 'ties', ...office.pairs.map(pair => pairView(host, pair)))),
     !linking && el('section', 'part', el('h2', '', tr('Команды проектов')), ...graph.crews.map(crew => strip({ state: crewState(crew), sign: '', title: crew.name, note: crewNote(crew), marks: crew.members.filter(({ state }) => state !== 'idle').map(({ state }) => state === 'done' ? 'done' : state === 'working' || state === 'checking' ? 'now' : state === 'you' ? 'you' : state === 'failed' ? 'bad' : 'next'), open: () => host.open({ kind: 'crew', id: crew.id }) })),
       !graph.crews.length && empty(tr('Команд пока нет'), tr('Команда появится вместе с первым проектом.'), button(tr('Добавить проект'), 'main', () => host.open({ kind: 'project' })))),
-    el('section', 'part', el('header', '', el('h2', '', tr('Ваши сессии')), box), ...rows.slice(0, most).map(row => sessionRow(host, row, helpers.get(row.id) ?? 0)),
+    el('section', 'part', el('header', '', el('h2', '', tr('Ваши сессии')), box), ...shown,
       rows.length > most && button(tr`Показать ещё ${rows.length - most}`, 'text', () => { write('agents-all', 'yes'); host.draw() }),
       !rows.length && el('p', 'none', find ? tr('Ничего не нашлось.') : tr('Запустите Claude Code, Codex или OpenCode в любой папке, и сессия появится здесь.'))),
     away.length > 0 && !linking && el('section', 'part', fold(tr`Скрытые: ${away.length}`, false, button(tr('Вернуть все'), 'text', bring(away.map(({ id }) => id), false)),
