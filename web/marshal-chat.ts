@@ -1,6 +1,6 @@
 import { tr } from './language.ts'
 import { actionOf } from './outside.ts'
-import { kept } from './kept.ts'
+import { keptHere } from './kept.ts'
 import { button, el } from './parts.ts'
 import type { Child } from './parts.ts'
 import { asks, flowName, runName } from './marshal-you.ts'
@@ -53,8 +53,24 @@ function deedLine(host: Host, word: Word, deed: Deed, index: number): HTMLElemen
   return node
 }
 
+// Lines as they stand in the talk, where about sixty letters go into one.
+export const isLong = (text: string): boolean => text.split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / 60)), 0) > 8
+// A long word of the owner stands folded to six lines until he unfolds it, and how it stands survives a redraw.
+function ownerWord(word: Word): HTMLElement {
+  const p = el('p', '', word.text)
+  if (!isLong(word.text)) return p
+  const key = `marshal-fold-${word.id}`, open = keptHere.get(key) === 'yes'
+  const fold = el('div', `fold${open ? ' open' : ''}`, p, button(open ? tr('Свернуть') : tr('Показать всё'), 'text', self => {
+    const shown = !fold.classList.contains('open')
+    fold.classList.toggle('open', shown)
+    self.textContent = tr(shown ? 'Свернуть' : 'Показать всё')
+    shown ? keptHere.set(key, 'yes') : keptHere.drop(key)
+  }))
+  return fold
+}
+
 function wordView(host: Host, word: Word): HTMLElement {
-  if (word.by === 'owner') return el('div', 'word owner', el('p', '', word.text), word.waits && el('small', 'by', tr('отвечу, как закончу')))
+  if (word.by === 'owner') return el('div', 'word owner', ownerWord(word), word.waits && el('small', 'by', tr('отвечу, как закончу')))
   return el('div', 'word', word.thinking && !word.text && !word.deeds?.length ? el('p', 'thinking', tr('Смотрю, что происходит…')) : false,
     word.text && rich(word.text), ...(word.deeds ?? []).map((deed, index) => deedLine(host, word, deed, index)),
     word.task && el('div', 'acts', button(tr('Что сделано'), '', () => host.open({ kind: 'work', id: word.task! }))),

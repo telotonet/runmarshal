@@ -10,6 +10,7 @@ import { hasChrome, openChrome } from './chrome.ts'
 import { helpersOf, mapGraph } from '../web/marshal-map.ts'
 import { sessionGroups } from '../web/marshal-agents.ts'
 import { yesOrNo } from '../web/marshal-you.ts'
+import { isLong } from '../web/marshal-chat.ts'
 
 // The map of the first screen: every agent of this Mac with its helpers, and what the owner does with them there.
 
@@ -414,5 +415,55 @@ test('the talk with the marshal opens at its last word, on a phone too', { skip:
     assert.ok(left < 2, `${width}: the last word is in sight`)
     assert.ok(say >= 0, `${width}: and so is the field for an answer`)
   }
+  await page.close()
+})
+
+test('a word is long by the lines it takes, be it one paragraph or many', () => {
+  assert.deepEqual(['коротко', 'a\n'.repeat(7) + 'a', 'a\n'.repeat(8) + 'a', 'слово '.repeat(70), 'слово '.repeat(90)].map(isLong), [false, false, true, false, true])
+})
+
+test('a long word of the owner folds to six lines until he unfolds it, and no word of the marshal ever folds', { skip: !hasChrome, timeout: 60_000 }, async () => {
+  const page = await open('fold')
+  // The demo page drops the address of its world when it enters by the code; the test puts it back, so a reload finds the same talk.
+  await page.run(`history.replaceState(null, '', location.pathname + '?live=0&fold' + location.hash)`)
+  await page.run(`location.hash = 'marshal'`)
+  await page.until(`document.querySelector('.composer textarea')`)
+  const text = [...Array(10)].map((_, line) => `строка номер ${line + 1}`).join('\n')
+  await page.run(`(() => { const box = document.querySelector('.composer textarea'); box.value = ${JSON.stringify(text)}; box.dispatchEvent(new Event('input', { bubbles: true })) })()`)
+  await page.run(`[...document.querySelectorAll('.composer button')].find(node => node.textContent === 'Отправить').click()`)
+  const owner = `[...document.querySelectorAll('.words .word.owner')].at(-1)`
+  const fold = `${owner}?.querySelector('.fold')`
+  // The lines in sight are counted from the height of the word itself, without any measuring in the page.
+  const seen = `(() => { const p = ${owner}?.querySelector('.fold p'); if (!p) return 0; const style = getComputedStyle(p)
+    return Math.round((p.getBoundingClientRect().height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - parseFloat(style.borderTopWidth) - parseFloat(style.borderBottomWidth)) / parseFloat(style.lineHeight)) })()`
+  await page.until(`${fold}?.querySelector('button')`)
+  assert.equal(await page.run<number>(seen), 6, 'folded to six lines')
+  assert.equal(await page.run(`${fold}?.querySelector('button').textContent`), 'Показать всё')
+  await page.run(`${fold}.querySelector('button').click()`)
+  await page.until(`${fold}.querySelector('button')?.textContent === 'Свернуть'`)
+  assert.equal(await page.run<number>(seen), 10, 'unfolded shows everything')
+  await page.run(`${fold}.querySelector('button').click()`)
+  await page.until(`${fold}.querySelector('button')?.textContent === 'Показать всё'`)
+  assert.equal(await page.run<number>(seen), 6, 'folded back')
+  // What the owner has unfolded stays so when the talk is drawn again.
+  await page.run(`${fold}.querySelector('button').click()`)
+  await page.until(`${fold}.querySelector('button')?.textContent === 'Свернуть'`)
+  await page.run(`location.hash = 'map'`)
+  await page.until(`!document.querySelector('.words')`)
+  await page.run(`location.hash = 'marshal'`)
+  await page.until(`${fold}?.querySelector('button')`)
+  assert.equal(await page.run(`${fold}?.querySelector('button').textContent`), 'Свернуть', 'a redraw keeps the word unfolded')
+  // The words of the marshal stand whole however long they are.
+  await page.run(`{ const real = fetch; window.fetch = async (url, init) => { const answer = await real(url, init); if (!String(url).includes('/api/office')) return answer; const office = await answer.json()
+    if (!office.words.some(word => word.id === 'm-fold')) office.words.push({ id: 'm-fold', at: Date.now(), by: 'marshal', ai: 'Opus', text: [...Array(12)].map((_, line) => 'строка номер ' + (line + 1)).join('\\n') })
+    return new Response(JSON.stringify(office), { headers: { 'content-type': 'application/json' } }) } }; 0`)
+  await page.run(`[...document.querySelectorAll('.word .acts button')].find(node => node.textContent === 'Сделать')?.click()`)
+  const said = `[...document.querySelectorAll('.words .word:not(.owner)')].at(-1)`
+  await page.until(`${said}?.innerText.includes('строка номер 12')`)
+  assert.ok(!await page.run(`!!${said}?.querySelector('.fold')`), 'the marshal is not folded')
+  // And the fold of the owner lives through the page being served anew.
+  await page.run(`location.reload(); 0`)
+  await page.until(`${owner}?.querySelector('.fold button')?.textContent === 'Свернуть'`)
+  assert.equal(await page.run<number>(seen), 10, 'still unfolded after the page has been served anew')
   await page.close()
 })

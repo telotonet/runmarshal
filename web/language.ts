@@ -1955,6 +1955,7 @@ const labels: Record<string, string> = {
   "Ваши сессии": "Your sessions",
   "Вчера": "Yesterday",
   "Раньше": "Earlier",
+  "Показать всё": "Show all",
   "Показать ещё": "Show more",
   "Ничего не нашлось.": "Nothing found.",
   "Запустите Claude Code, Codex или OpenCode в любой папке, и сессия появится здесь.": "Start Claude Code, Codex or OpenCode in any folder and the session will show up here.",
