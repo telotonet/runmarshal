@@ -8,6 +8,7 @@ import type { Pair } from '../src/reach.ts'
 import { demo, serve } from '../web/demo.ts'
 import { hasChrome, openChrome } from './chrome.ts'
 import { helpersOf, mapGraph } from '../web/marshal-map.ts'
+import { yesOrNo } from '../web/marshal-you.ts'
 
 // The map of the first screen: every agent of this Mac with its helpers, and what the owner does with them there.
 
@@ -242,9 +243,17 @@ test('the question of a session is answered from the list of what waits, and may
   await page.run(`[...${row}.querySelectorAll('button')].find(node => node.textContent === 'Ответить').click()`)
   await page.until('sent.length')
   assert.deepEqual(await page.run('sent[0]'), ['/api/outside/OpenCode%3As3', JSON.stringify({ text: 'Удаляй' })])
+  await page.run(`[...${row}.querySelectorAll('button')].find(node => node.textContent === 'Да').click()`)
+  await page.until('sent.length === 2')
+  assert.deepEqual(await page.run('sent[1]'), ['/api/outside/OpenCode%3As3', JSON.stringify({ text: 'Да' })])
   await page.run(`[...${row}.querySelectorAll('button')].find(node => node.textContent === 'Убрать').click()`)
   await page.until(`!${row}`)
   await page.close()
+})
+
+test('a press of "Yes" is offered only where one word is an answer', () => {
+  for (const text of ['Можно удалить копии за декабрь?', 'Переоформить этот канал: имя, аватарку и описание?', 'Запушить?', 'Shall I delete the old copies?']) assert.ok(yesOrNo(text), text)
+  for (const text of ['Ты в России или во Вьетнаме?', 'В какой цвет покрасить?', 'Что дальше?', 'Merge it or wait?', 'Which one?', 'Жду ответа']) assert.ok(!yesOrNo(text), text)
 })
 
 test('the browser calls about whoever worked long and has ended with his helpers, once', () => {

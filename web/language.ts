@@ -2806,6 +2806,7 @@ const labels: Record<string, string> = {
   "`/price` отдаёт **копейки**, старое поле пока оставил.\n\n- 41 тест проходит\n- три помощника смотрят промокоды, округление и индекс\n\nСоберу их находки и поправлю, что найдут.": "`/price` returns **cents**, the old field stays for now.\n\n- 41 tests pass\n- three helpers look at promo codes, rounding and the index\n\nI'll gather what they find and fix it.",
   "Не рассказывать каждый день": "Stop telling every day",
   "Рассказывать каждый день в": "Tell every day at",
+  "Да": "Yes",
 }
 
 function translate(text: string): string {

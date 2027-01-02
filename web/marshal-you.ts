@@ -84,6 +84,10 @@ export function newKey(host: Host, id: string, done?: () => void): Child[] {
   }, tr('Ключ подходит. Работа пошла дальше'))), done && button(tr('Отмена'), '', () => { forget(box); done(); host.draw() }))]
 }
 
+const CHOICE = /(?<!\p{L})(или|либо|как\p{L}*|что|чт\p{L}|чем|чего|где|куда|когда|кто|кому|кого|сколько|почему|зачем|or|which|what|how|where|when|who|whom|whose|why)(?!\p{L})/iu
+/** One word is enough for an answer. */
+export const yesOrNo = (question: string): boolean => question.includes('?') && !CHOICE.test(question)
+
 export function asks(host: Host): Ask[] {
   const { office, graph } = host, found: Ask[] = []
   for (const [id, { locked }] of Object.entries(office.passes)) {
@@ -123,9 +127,9 @@ export function asks(host: Host): Ask[] {
     ] })
   }
   for (const row of office.sessions) if (row.asks && !row.hidden && !office.letters.some(({ to, state }) => to === row.id && (state === 'waits' || state === 'going')) && !helpersOf(office.sessions, row.id).some(({ state }) => state === 'busy')) {
-    const id = `session-${row.id}`
+    const id = `session-${row.id}`, answer = (text: string) => host.attempt(async () => { await host.api(path('outside', row.id), 'POST', { text }); forget(id) }, tr('Передал'))
     found.push({ id, title: sessionName(row), about: row.asks, at: row.updated, body: () => [field(tr('Ваш ответ'), area(id, '', { rows: 2 })), el('div', 'acts',
-      main(tr('Ответить'), () => host.attempt(async () => { await host.api(path('outside', row.id), 'POST', { text: typed(id) }); forget(id) }, tr('Передал'))),
+      main(tr('Ответить'), () => answer(typed(id))), yesOrNo(row.asks!) && quiet(tr('Да'), () => answer(tr('Да'))),
       button(tr('Открыть сессию'), 'text', () => host.open({ kind: 'session', id: row.id })),
       button(tr('Убрать'), 'text', () => void host.attempt(() => host.api('/api/hidden', 'POST', { ids: [row.id], on: true }))))] })
   }
