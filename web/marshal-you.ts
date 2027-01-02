@@ -134,7 +134,7 @@ export function asks(host: Host): Ask[] {
 
 export function youView(host: Host): Child[] {
   const all = asks(host), silent = 'Notification' in window && Notification.permission !== 'granted'
-  return [head(tr('Ждут вас'), all.length ? tr('Письма, MR и тикеты уходят только после вашего слова. Текст можно поправить прямо здесь.') : tr('Сюда попадает всё, что не может идти дальше без вас.'),
+  return [head(tr('Ждут вас'), !all.length ? tr('Сюда попадает всё, что не может идти дальше без вас.') : host.office.out.length ? tr('Письма, MR и тикеты уходят только после вашего слова. Текст можно поправить прямо здесь.') : '',
     silent && button(tr('Звать меня уведомлением'), 'text', () => host.go('look'))),
     all.length ? el('div', 'ask-list', ...all.map(({ id, title, about, at, body }) => { const card = el('article', 'ask', el('header', '', el('b', '', title), at > 0 && el('time', '', ago(at))), about && el('p', 'about', about), ...body()); card.id = id; return card }))
       : empty(tr('Никто не ждёт'), tr('Когда команде понадобится решение, письмо или ваше «да», это появится здесь.'))]

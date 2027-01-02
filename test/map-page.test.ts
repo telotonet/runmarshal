@@ -235,6 +235,7 @@ test('the talk of a helper: words in full, steps in one line, and what the owner
 test('the question of a session is answered from the list of what waits, and may be put away', { skip: !hasChrome, timeout: 60_000 }, async () => {
   const page = await open('asks')
   await page.run(`window.sent = []; const real = fetch; window.fetch = (url, init) => { if (init?.method === 'POST') sent.push([String(url), init.body]); return real(url, init) }; location.hash = 'you'; 0`)
+  await page.until(`document.querySelector('#main.you header')?.innerText.includes('Письма, MR и тикеты уходят только после вашего слова')`)
   const row = `[...document.querySelectorAll('#main.you article, #main.you details, #main.you section')].findLast(node => node.textContent.includes('Можно удалить копии за декабрь?'))`
   await page.until(row)
   await page.run(`{ const box = ${row}.querySelector('textarea'); box.value = 'Удаляй'; box.dispatchEvent(new Event('input', { bubbles: true })) }; 0`)

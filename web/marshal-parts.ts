@@ -143,7 +143,7 @@ export function strip({ state, sign, title, note, marks, at, open }: { state: Ma
 export { rich } from './rich.ts'
 
 export const head = (title: string, about: string, ...actions: Child[]): HTMLElement =>
-  el('header', 'head', el('div', '', el('h1', '', title), el('p', '', about)), el('div', 'acts', ...actions))
+  el('header', 'head', el('div', '', el('h1', '', title), about && el('p', '', about)), el('div', 'acts', ...actions))
 export const empty = (title: string, about: string, ...actions: Child[]): HTMLElement => el('div', 'empty', el('b', '', title), el('p', '', about), el('div', 'acts', ...actions))
 
 const named = (part: HTMLDetailsElement): string => part.dataset.fold ?? part.querySelector('summary')?.textContent ?? ''

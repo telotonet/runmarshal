@@ -90,6 +90,7 @@ test('the owner talks to the marshal, keeps a key, connects Jira and sets up a f
   await page.until(`window.note`)
   await page.run('window.note.onclick()')
   await shows('Пускать ли в пятницу', '#main.you')
+  assert.doesNotMatch(await page.run<string>(`document.querySelector('#main.you').innerText`), /Письма, MR/, 'nothing is being sent, so nothing is said about it')
 })
 
 test('a page opens again without a link, and one without a pass has a button that lets the owner in', { skip: !hasChrome }, async t => {
